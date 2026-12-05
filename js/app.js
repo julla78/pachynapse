@@ -13,7 +13,7 @@ import { makeBackup, readBackup, mergeProgress, cleanProgress, countReplaced, co
 import { ACCESS, MIN_CODE, validAccess, makeAccess, checkAccess } from './acces.js';
 import { STR, LANG_NAMES } from './i18n.js';
 import { pachySVG, play as pachyPlay, stop as pachyStop, nextGreeting, durationOf, reduced, FIRST } from './pachy.js';
-import { PACES, DAY, EXTRA_MIN, paceDays, simulate, today as planToday, outlook, startPlan, cleanMeasure, emptyMeasure, addTime, addTry, addWrite, addStay, rates, minutes, missedNow, markWorked, stepsLeft, milestone, dayEnd, dayIndex, OWN, SMALL, OFFER, staleIds, weakIds } from './plan.js';
+import { PACES, DAY, EXTRA_MIN, paceDays, simulate, today as planToday, outlook, startPlan, cleanMeasure, emptyMeasure, addTime, addTry, addWrite, addStay, rates, minutes, missedNow, markWorked, stepsLeft, milestone, dayEnd, dayIndex, OWN, SMALL, OFFER, staleIds, weakIds, loadAdvice } from './plan.js';
 
 const app = document.getElementById('app');
 // En ligne, l'application ne s'affiche pas à l'intérieur de la page d'un autre site (protection contre le détournement de clics).
@@ -1122,13 +1122,16 @@ function auditView(d) {
   if (nogender.length) found.push({ key: 'auNoGender', cards: nogender, warn: true });
   if (alone.length) found.push({ key: 'auAlone', cards: alone, warn: false });
   { const one = d.cards.filter(c => c.image && !c.image2 && !c.sheet2 && secondOf(c.word, c.pos, d.lang)); if (one.length) found.push({ key: 'auOneImage', cards: one, warn: false }); }
+  // Gros paquet : minutes par jour au pas du cours, jours à conseiller, taille de paquet qui tiendrait (plan.js, loadAdvice).
+  { const L = loadAdvice({ cards: d.cards.length, days: d.days, perNew: perNew(d), sec: startSec(d) });
+    if (L) found.push({ key: !L.days ? (L.advise ? 'auLoadFree' : 'auLoadFreeMax') : L.advise ? 'auLoad' : 'auLoadMax', cards: [], warn: false, args: [L.cards, L.days || PLAN_DAYS.min, L.avg, L.max, L.target, L.advise || PLAN_DAYS.max, L.split] }); }
   const warn = found.filter(f => f.warn), tips = found.filter(f => !f.warn);
   if (!found.length) return `<p class="audit ok">${t('auOk')}</p>`;
   // Chaque remarque dit quoi faire, et chaque mot est un bouton qui ouvre sa fiche : l'enseignant n'a rien à chercher.
   const word = c => `<button type="button" class="chipbtn" data-action="fix-card" data-deck="${esc(d.id)}" data-id="${esc(c.id)}" lang="${esc(d.lang)}">${esc(c.bare)}</button>`;
-  const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'] };
-  const item = f => `<li><p class="autext">${t(f.key, f.cards.length, d.cards.length, d.level)}</p>
-      <p class="audo"><b>${t('auDo')}</b> ${t(f.key + 'Do')}</p>
+  const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'], auLoad: ['edit-days', 'edit'], auLoadMax: ['edit-days', 'edit'], auLoadFree: ['edit-days', 'edit'], auLoadFreeMax: ['edit-days', 'edit'] };
+  const item = f => `<li><p class="autext">${t(f.key, ...(f.args || [f.cards.length, d.cards.length, d.level]))}</p>
+      <p class="audo"><b>${t('auDo')}</b> ${t(f.key + 'Do', ...(f.args || []))}</p>
       ${f.lines?.length ? `<ul class="aulines" lang="${esc(d.lang)}">${f.lines.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
       <p class="aucards">${f.cards.slice(0, 10).map(word).join('')}${f.cards.length > 10 ? `<span class="meta">${t('auMore', f.cards.length - 10)}</span>` : ''}${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}</p></li>`;
   return `<details class="audit${warn.length ? ' warn' : ''}"><summary>${warn.length ? t('auSum', warn.length, tips.length) : t('auSum0', tips.length)}</summary>
@@ -1228,7 +1231,7 @@ function editView() {
         <p class="sethint">${t('fRhythmHint')}</p>
         <label>${t('fDays')} <input name="days" type="number" min="${PLAN_DAYS.min}" max="${PLAN_DAYS.max}" step="1" inputmode="numeric" value="${d.days || ''}" autocomplete="off"><span class="sethint">${t('fDaysHint', PLAN_DAYS.min, PLAN_DAYS.max)}</span></label>
         <label class="pick"><input type="checkbox" name="seen"${d.seen ? ' checked' : ''}> <span>${t('fSeen')}</span></label><p class="sethint">${t('fSeenHint')}</p></fieldset>
-      ${d.days ? (e => `<p class="banner" role="status">${t('fEstimate', d.cards.length, d.days, minutes(e.avg, startSec(d)), minutes(e.max, startSec(d)), startSec(d))}</p>`)(simulate({ fresh: d.cards.length, days: d.days, perNew: perNew(d), cap: d.days })) : ''}
+      ${d.days ? (e => `<p class="banner" role="status">${t('fEstimate', d.cards.length, d.days, minutes(e.avg, startSec(d)), minutes(e.max, startSec(d)), startSec(d))}${(L => (L?.advise ? ' ' + t('fEstimateDays', L.target, L.advise) : ''))(loadAdvice({ cards: d.cards.length, days: d.days, perNew: perNew(d), sec: startSec(d) }))}</p>`)(simulate({ fresh: d.cards.length, days: d.days, perNew: perNew(d), cap: d.days })) : ''}
       <button class="primary">${t('save')}</button></form></section>
     <section class="card">
       <div class="row tools"><input type="search" data-input="search" placeholder="${t('eSearch')}" aria-label="${t('eSearch')}">
@@ -1887,7 +1890,8 @@ function activityView(step, lang) {
     else if (a.type === 'type') body = `<p class="question">${a.ask === 'm' || a.ask === 'f' ? t(a.art ? 'qTypeArtAsk' : 'qTypeAsk', `<b class="formword">${t('ask_' + a.ask)}</b>`) : t(a.situation ? 'qSitType' : a.art ? 'qTypeArt' : a.kind === 'proverbe' ? 'qTypeProverb' : a.kind === 'expression' ? 'qTypeExpr' : a.kind === 'formule' ? 'qTypeLine' : 'qType')}</p>${qIllus()}${a.situation ? `<p class="situation">${esc(a.situation)}</p>` : sense(card, lang, 'def big')}${typed}`;
     else body = `<p class="question">${t('qNumber')}</p><h2 class="word" lang="${lang}">${esc(card.bare)} ${listenBtn(card)}</h2>${typed}`;
   }
-  return `<div class="card study" style="--th:${hue(card.theme)}">${body}</div>${fb ? feedbackView(step, lang) : ''}`;
+  // Second essai d'une réponse écrite (classe « second ») : sur un petit écran, le bloc « Sens » se replie pour que la phrase reste visible (app.css).
+  return `<div class="card study${L.again && !fb && a.accepted ? ' second' : ''}" style="--th:${hue(card.theme)}">${body}</div>${fb ? feedbackView(step, lang) : ''}`;
 }
 
 // Défi d'étape : associer chaque mot à son sens. Sans chronomètre : la vitesse pousserait à deviner.
@@ -2100,7 +2104,7 @@ function typeKey(b) {
 // l'étudiant ne corrige pas l'un et échoue sur l'autre.
 function againText(L) {
   const art = L.article === 'wrong' ? 'wrong' : L.article === 'missing' ? 'missing' : '';
-  const main = L.shape ? t('tryShape') : L.form ? t(L.form === 'm' || L.form === 'f' ? 'tryForm_' + L.form : 'tryForm')
+  const main = L.prep ? t('tryPrep') : L.shape ? t('tryShape') : L.form ? t(L.form === 'm' || L.form === 'f' ? 'tryForm_' + L.form : 'tryForm')
     : L.accent ? (L.slip && L.slip !== 'accent' ? t('tryChar', esc(L.slip)) : t('tryAccent')) + (L.cap ? ' ' + t('tryCap') : '')
     : art ? '' : t('tryAgain');
   return main ? main + (art ? ' ' + t(art === 'wrong' ? 'alsoArtWrong' : 'alsoArtMissing') : '') : t(art === 'wrong' ? 'tryArtWrong' : 'tryArtMissing');
@@ -2118,7 +2122,7 @@ function submitTyped(value) {
   if (formOnly && r.retry && r.form) r = { ok: false, near: true };
   // Mesure locale : secondes entre l'affichage d'une question écrite et sa première validation (vraie séance, hors nombres).
   if (!L.again && S.stepAt && !S.session.challenge && !S.session.placement && a.type !== 'number') addWrite(S.measure, Date.now() - S.stepAt);
-  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, value }; sfx('steps'); return render(); }
+  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, prep: r.prep, value }; sfx('steps'); return render(); }
   const extra = { typed: value, shown: a.cloze ? a.answer : S.step.card.word };
   // a.aided : l'aide graduée a donné les initiales ou les premiers mots (rattrapage d'une expression ou d'un proverbe) ; la réussite compte comme aidée.
   if (r.ok && (!L.again || formOnly) && !a.aided) return ask({ ok: true, note: r.note }, extra);
@@ -2188,9 +2192,9 @@ function doneView() {
       <div class="row">${S.chWon ? '' : `<button class="secondary" data-action="challenge" data-id="${deck.id}" data-stage="${S.chStage}">${t('chRetry')}</button>`}<button class="primary" data-action="home" autofocus>${t('home')}</button></div>
     </div>`;
   }
-  if (S.session.placement) {              // test « déjà su » : ce qui est prouvé rejoint le troupeau, le reste s'apprendra ; puis le choix du pas
+  if (S.session.placement) {              // test « déjà su » : ce qui est prouvé sera confirmé un autre jour (éléphant pas encore adulte), le reste s'apprendra ; puis le choix du pas
     const { stats, deck } = S.session, left = deck.cards.filter(c => isNew(S.progress[deck.id][c.id])).length;
-    return `<div class="card done">${mascot(104, stats.known.length ? 'joy' : 'idle', 4)}
+    return `<div class="card done">${mascot(104, stats.known.length ? 'joy' : 'idle', HERD_BOX - 1)}
       <h2>${t('plcDone')}</h2>
       ${stats.known.length ? `<p class="big">${t('plcKnownN', stats.known.length)}</p><p>${stats.known.map(id => `<span class="chip" lang="${deck.lang}">${esc(deck.byId[id].word)}</span>`).join(' ')}</p>` : `<p>${t('plcNone')}</p>`}
       <p>${t('plcLeft', left)}</p>
@@ -2311,6 +2315,9 @@ function paint() {
   if (S.view === 'session' || S.view === 'done') {
     app.querySelector('[autofocus]')?.focus({ preventScroll: true });
     app.querySelector('.feedback')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    // Second essai sur un petit écran : la consigne revient en haut de la fenêtre, pour que la phrase, le message et le champ
+    // tiennent ensemble au-dessus du clavier (l'étudiant avait fait défiler la page pour atteindre « Valider »).
+    if (window.innerHeight < 700) app.querySelector('.study.second .question')?.scrollIntoView?.({ block: 'start' });
   }
 }
 
@@ -2395,6 +2402,8 @@ app.addEventListener('click', e => {
   else if (action === 'herd') { if (!S.decks.some(x => x.id === id) || !S.progress[id]) return; S.herdId = id; S.view = 'herd'; S.confirmReset = null; window.scrollTo?.(0, 0); render(); }
   else if (action === 'share') { const st = S.session.stats; navigator.clipboard?.writeText(plainSp(t('shareText', S.session.deck.name, S.session.tamed.length, st.ok, st.answered))).then(() => toast(t('copied')), () => toast(t('downloadFail'))); }
   else if (action === 'edit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; if (b.closest('form')) S.notice = null; window.scrollTo?.(0, 0); render(); }
+  // Conseil des gros paquets : « Modifier » ouvre le paquet sur le champ des jours conseillés.
+  else if (action === 'edit-days') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.notice = null; render(); const f = app.querySelector('input[name=days]'); f?.scrollIntoView?.({ block: 'center' }); f?.focus({ preventScroll: true }); }
   else if (action === 'fix-card') {      // depuis le contrôle du paquet : ouvre la fiche du mot touché
     const dk = S.decks.find(x => x.id === b.dataset.deck); if (!TEACHER || !dk || !Object.hasOwn(dk.byId, id)) return;
     const c = dk.byId[id]; S.editId = dk.id; S.cardId = id; S.draft = { image: c.image, image2: c.image2, audio: c.audio }; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render();

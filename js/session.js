@@ -1,7 +1,7 @@
 // Pachynapse — déroulement d'une session : quelles fiches, dans quel ordre, sous quelle forme.
 // Les questions se répondent par un choix ou par une réponse courte écrite (un mot ou une expression).
 import { review, isNew, isDue, boxOf, HERD_BOX, known } from './scheduler.js';
-import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm } from './match.js';
+import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped } from './match.js';
 import { kindOf, isVerb, takesHolder, choosable, longUnit } from './kinds.js';
 export { kindOf };
 import { spec, LIMITS } from './levels.js';
@@ -311,7 +311,8 @@ const ARTICLE_DUE = GENDERED_LANGS;
 export const RETRY_GAP = 5;      // mots intercalés avant le premier rattrapage d'un mot raté
 // Renvoie {ok, note} ; {retry:true, accent, slip, cap, article} pour un second essai (slip : 'accent' ou la lettre à
 // revoir ; cap : sur une majuscule ; article : 'missing' ou 'wrong', seul ou en plus d'un autre écart) ;
-// {retry:true, form} quand c'est l'autre forme du mot ; {empty:true} si rien n'est écrit.
+// {retry:true, form} quand c'est l'autre forme du mot ; {retry:true, shape} pour le bon mot à une autre forme que celle
+// de la phrase ; {retry:true, prep} pour le mot de la fiche sans sa préposition ; {empty:true} si rien n'est écrit.
 export function judge(value, a, deck, second = false) {
   if (a.type === 'number') { const c = v => String(v).replace(/[\s.,]/g, ''); return c(value) ? { ok: c(value) === c(a.answer) } : { empty: true }; }
   const lang = String(deck.lang || '').slice(0, 2), free = ACCENT_FREE.includes(lang), due = ARTICLE_DUE.includes(lang);
@@ -344,6 +345,10 @@ export function judge(value, a, deck, second = false) {
     if (l.ok) return { ok: true, note: 'form' };
     if (l.accent) r = l;
   }
+  // Le mot de la fiche sans sa préposition (« se souvenir » pour « Se souvenir de quelque chose ») : le mot est retrouvé,
+  // la préposition reste à trouver. Second essai, sans la montrer (décision du 5 décembre 2026) ; la même réponse au second
+  // essai est une erreur. Un accent à revoir dans cette réponse ne change rien : le message dit ce qui manque.
+  if (!r.ok && !r.near && !r.accent && !r.article && a.clipped?.length && (c => c.ok || c.note === 'accent')(check(value, a.clipped, near, opt))) return second ? { ok: false, near: true } : { retry: true, prep: true };
   // Le bon mot à une autre forme que celle de la phrase (« embauché » pour « embauchent ») : le mot est retrouvé, la
   // forme reste à trouver. Second essai, sans dire la forme (décision du 5 décembre 2026) ; l'infinitif, lui, est accepté
   // plus haut (lemmas). Une lettre d'écart garde son message à elle (near).
@@ -502,7 +507,7 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     const { pics: _, ...rest } = extra;
     return { answer, options, from: Object.fromEntries(keep.filter(d => d.id).map(d => [d.text, d.id])), ...rest, ...(pics ? { pics } : {}) };
   };
-  const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: [c.answer], wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
+  const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: [c.answer], wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [c.answer]), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
   // Aux niveaux A1 et A2, le sens se choisit parmi des images quand le paquet en a assez : une définition en langue
   // apprise est elle-même difficile à lire pour un débutant.
   const meanings = extra => {
@@ -546,7 +551,7 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     },
     'cloze-type': () => written(turnClozes.find(c => typable(c) && whole(c))),
     'situation-type': () => (card.situation && !bad(0) && !awaited(card.echoes?.sit).length ? written(first, { situation: card.situation }) : null),
-    type: () => (discontinuous || isNumber(card.definition) ? null : (v => (v.length ? { answer: form ? form.text : card.word, accepted: v, hint: hint(asWritten(v[0])), ...asked, gender: sex, kind, art: wantsArticle(v), ...(kind === 'formule' && card.situation && !awaited(card.echoes?.sit).length ? { situation: card.situation } : {}) } : null))(answers(form ? form.text : card.word, holds).filter(visible))),
+    type: () => (discontinuous || isNumber(card.definition) ? null : (v => (v.length ? { answer: form ? form.text : card.word, accepted: v, hint: hint(asWritten(v[0])), ...asked, gender: sex, kind, art: wantsArticle(v), clipped: clipped(form ? form.text : card.word, holds), ...(kind === 'formule' && card.situation && !awaited(card.echoes?.sit).length ? { situation: card.situation } : {}) } : null))(answers(form ? form.text : card.word, holds).filter(visible))),
     order: () => {
       for (const text of rank.map(i => exs[i])) {
         const raw = chunks(text, L.chunks);
@@ -658,7 +663,9 @@ export class Session {
     const also = new Set(plan?.also || []), chunk = plan?.chunk || null;
     const due = deck.cards.filter(c => isDue(progress[c.id], plan ? plan.dueBy : now) || (also.has(c.id) && !isNew(progress[c.id])))
       .sort((a, b) => (progress[a.id].fsrs?.due ?? 0) - (progress[b.id].fsrs?.due ?? 0)).slice(0, chunk ? Math.max(0, chunk.rev) : Infinity);
-    const reviews = due.map(c => ({ id: c.id, kind: 'quiz' }));
+    // Mot prouvé au positionnement, à confirmer un autre jour (scheduler.js, known) : la même question qu'au positionnement,
+    // écrite à partir du sens, sans aide. C'est cette réponse qui décide s'il est « déjà su ».
+    const reviews = due.map(c => ({ id: c.id, kind: 'quiz', ...(progress[c.id].recheck === true ? { force: 'type', proof: true } : {}) }));
     const again = (plan?.again || []).filter(id => deck.byId[id] && !isNew(progress[id]) && !due.some(c => c.id === id)).map(id => ({ id, kind: 'quiz', retry: true, second: true, force: 'type' }));
     // Principe de Leitner : les révisions passent avant les nouveautés. Introduire trop de mots nouveaux quand les
     // révisions s'accumulent fait s'effondrer l'apprentissage (Reddy et al., 2016) ; les seuils (10 et 20) sont un choix pratique.
@@ -727,11 +734,12 @@ export class Session {
     // pour le savoir (sur une très longue file, c'est cette construction répétée qui ferait attendre).
     const inDef = canMove && movedOf(item) < MOVES && card.definition ? (card.echoes?.def || []).filter(id => avoid.has(id)) : [];
     if (inDef.length) { requeue(this.queue, item, inDef); return AGAIN; }
-    const activity = buildActivity(this.deck, card, boxOf(this.progress[card.id]) || 1, this.rnd, { force, prefer: this.today, contrast: item.contrast, help: item.help, gate: item.gate, initials: item.initials, opening: item.opening, audio: this.audio, vary: true, turn: this.progress[card.id]?.fsrs?.reps || 0, avoid, lead: this.lead[card.id] });
+    let activity = buildActivity(this.deck, card, boxOf(this.progress[card.id]) || 1, this.rnd, { force, prefer: this.today, contrast: item.contrast, help: item.help, gate: item.gate, initials: item.initials, opening: item.opening, audio: this.audio, vary: true, turn: this.progress[card.id]?.fsrs?.reps || 0, avoid, lead: this.lead[card.id] });
     // Cette question montrerait le mot d'une fiche qui attend la sienne : elle passe après (voir « Fuites entre fiches »).
     // Construire une question coûte cher sur un très gros paquet : après BUILDS questions construites puis déplacées, la suivante est montrée.
     if (activity.echo && canMove && movedOf(item) < MOVES && ++this.built <= BUILDS) { requeue(this.queue, item, activity.echo); return AGAIN; }
     if (activity.echo) this.stats.echo++;
+    if (item.proof && activity.type === 'type') activity = { ...activity, hint: '' };      // confirmation d'un mot prouvé : aucune aide, comme au positionnement
     this.served++;
     return { item, card, activity };
   }
@@ -750,6 +758,10 @@ export class Session {
     const before = boxOf(P[card.id]);
     const record = grade => {
       const fresh = isNew(P[card.id]);
+      // Un mot prouvé au positionnement ne devient « déjà su » que par la preuve écrite sans aide (item.proof). Si la fiche ne
+      // peut plus être écrite (définition devenue un nombre, fiche en deux morceaux), ou si l'état vient d'une sauvegarde,
+      // la question posée n'est pas une preuve : le mot redevient un mot comme les autres (relecture de sécurité du 5 décembre 2026).
+      if (P[card.id]?.recheck === true && !(item.proof && activity.type === 'type' && !activity.aided)) { P[card.id] = { ...P[card.id] }; delete P[card.id].recheck; }
       P[card.id] = review(P[card.id], grade, now);
       if (fresh) { P[card.id].born = now; this.stats.fresh++; }      // sans écran de découverte, le mot naît à sa première réponse
       if (this.planned && grade !== 'good') P[card.id].weak = now;      // raté, aidé ou hésité : proposé en seconde séance le jour même
@@ -798,9 +810,14 @@ export class Session {
 
 // « Déjà su » (version 15c) : avant de choisir son pas, l'étudiant coche les mots qu'il pense savoir écrire. Chaque mot
 // coché reçoit aussitôt une question écrite à partir du sens, sans indice, le mot n'étant pas montré ; la forme exacte et
-// l'article sont exigés comme partout. Réussi du premier coup : le mot est « déjà su » (scheduler.js, known). Raté, aidé
+// l'article sont exigés comme partout. Réussi du premier coup : le mot est prouvé, et sera redemandé une fois, un autre
+// jour, avant d'être tenu pour « déjà su » (scheduler.js, known). Raté, aidé
 // par le second essai, ou impossible à écrire (expression en deux morceaux) : il reste un mot à apprendre, sans pénalité.
 // Les questions arrivent dans le désordre, pour que la liste que l'étudiant vient de lire ne lui serve pas d'appui.
+// Garde-fou (décision du 27 novembre 2026, codée le 5 décembre) : après PROOF_STOP échecs de suite, la preuve s'arrête
+// d'elle-même et les mots qui restaient à prouver deviennent des mots à apprendre. Un étudiant qui a coché trop large ne
+// passe pas dix minutes à échouer avant sa première séance. Une réussite au second essai n'est pas un échec.
+export const PROOF_STOP = 3;
 export class Placement {
   constructor(deck, progress, ids, { rnd = Math.random } = {}) {
     Object.assign(this, { deck, progress, rnd, placement: true, planned: false, today: [], tamed: [], served: 0 });
@@ -826,6 +843,8 @@ export class Placement {
     step.item.done = true; this.stats.answered++;
     if (proven) { this.stats.ok++; this.stats.known.push(card.id); this.progress[card.id] = known(now); } else this.stats.later.push(card.id);
     this.stats.streak = proven ? this.stats.streak + 1 : 0; this.stats.best = Math.max(this.stats.best, this.stats.streak);
+    this.fails = ok ? 0 : (this.fails || 0) + 1;
+    if (this.fails >= PROOF_STOP && this.queue.length) { for (const i of this.queue) this.stats.later.push(i.id); this.queue = []; this.stopped = true; }
     return this.progress[card.id];
   }
   get remaining() { return this.queue.length; }

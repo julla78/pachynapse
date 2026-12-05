@@ -134,8 +134,47 @@ export function simulate({ states = [], fresh = 0, days, from = 0, missed = 0, o
   }
   const avgPer = per.map(x => x / runs), total = avgPer.reduce((a, b) => a + b, 0), all = runs * Math.max(1, fresh);
   const out = { per: avgPer, total, avg: total / span, max: Math.max(...avgPer), days: span, seen: fresh ? seen / all : 1, again: fresh ? again / all : 1 };
-  if (key) { if (cache.size > 200) cache.clear(); cache.set(key, out); }
+  if (key) { if (cache.size >= 400) cache.delete(cache.keys().next().value); cache.set(key, out); }      // la plus ancienne entrée sort : tout vider d'un coup faisait tout recalculer au dessin suivant
   return out;
+}
+
+// ---------- Conseil des gros paquets (5 décembre 2026) ----------
+// Ce que le contrôle du paquet dit à l'enseignant quand un paquet demande plus de LOAD_MIN minutes par jour au pas du
+// cours : les minutes par jour (moyenne et jour le plus chargé), le plus petit nombre de jours à conseiller pour revenir à
+// LOAD_MIN minutes, et la taille de paquet qui tiendrait dans les jours déjà conseillés. Paquet sans jours conseillés : le
+// conseil n'existe que si quatre jours (le plan le plus court) ne suffisent pas.
+// Quinze minutes : le budget quotidien du cours pour lequel l'appli a été conçue (dix à quinze minutes) ; c'est un choix,
+// pas un résultat de recherche. Les nombres sortent du calendrier joué à blanc (simulate) : des estimations, dites comme telles.
+// La moyenne baisse quand les jours augmentent : la recherche du nombre de jours se fait par moitiés (six calculs au plus).
+export const LOAD_MIN = 15;
+// Le contrôle du paquet est redessiné pour chaque paquet de la liste de l'enseignant, à chaque geste : le résultat est gardé
+// (une entrée par paquet et par jour), et la recherche se fait sur un échantillon de mots, les étapes étant proportionnelles
+// au nombre de mots. Seuls le point de départ et le nombre de jours trouvé sont calculés sur le paquet entier, pour que les
+// nombres soient ceux que l'écran « Modifier » annonce (relecture de sécurité du 5 décembre 2026 : sans cela, vingt-six
+// gros paquets vidaient le cache de simulate à chaque dessin et figeaient l'espace enseignant plusieurs secondes).
+const advised = new Map(), SAMPLE = 80;
+export function loadAdvice({ cards = 0, days = 0, perNew = 3, sec = DEFAULT_SEC, target = LOAD_MIN, now = Date.now() } = {}) {
+  const n = int(cards, 0, 5000, 0), D = adviseDays(days), from = D || PLAN_DAYS.min; if (n < 1) return null;
+  perNew = int(perNew, 1, 5, 3); sec = num(sec) ? clamp(+sec, 4, 60) : DEFAULT_SEC; target = int(target, 1, 600, LOAD_MIN);      // rien que des nombres, quel que soit l'appelant
+  const key = [n, D, perNew, sec, target, dayStart(num(now) ? +now : Date.now())].join('|');
+  if (advised.has(key)) return advised.get(key);
+  const keep = v => { if (advised.size >= 400) advised.delete(advised.keys().next().value); advised.set(key, v); return v; };
+  const full = d => { const s = simulate({ fresh: n, days: d, perNew, cap: d, now }); return { avg: minutes(s.avg, sec), max: minutes(s.max, sec) }; };
+  const k = Math.min(n, SAMPLE), rough = d => minutes(simulate({ fresh: k, days: d, perNew, cap: d, now, runs: 2 }).avg * n / k, sec);
+  const base = full(from); if (base.avg <= target) return keep(null);
+  let advise = 0;
+  if (from < PLAN_DAYS.max && rough(PLAN_DAYS.max) <= target) {
+    let lo = from + 1, hi = PLAN_DAYS.max;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (rough(mid) <= target) hi = mid; else lo = mid + 1; }
+    // L'échantillon situe le nombre de jours à un jour près : le paquet entier tranche (trois calculs au plus de chaque côté).
+    let c = hi, tries = 0;
+    while (c > from + 1 && tries++ < 3 && full(c - 1).avg <= target) c--;
+    while (c <= PLAN_DAYS.max && tries++ < 6 && full(c).avg > target) c++;
+    advise = c <= PLAN_DAYS.max && full(c).avg <= target ? c : 0;
+  }
+  // Les étapes sont proportionnelles au nombre de mots : la taille qui tient dans les mêmes jours, arrondie à cinq mots en dessous.
+  const split = Math.max(10, Math.floor(n * target / base.avg / 5) * 5);
+  return keep({ cards: n, days: D, avg: base.avg, max: base.max, advise, split, target });
 }
 
 // ---------- Le plan d'un étudiant pour un paquet ----------
@@ -197,7 +236,7 @@ export function today(deck, P, plan, now = Date.now()) {
 }
 // Un mot « à reprendre » : déjà découvert, pas rappelé aujourd'hui, et soit pas rappelé depuis deux jours, soit jamais
 // rappelé un autre jour que celui de sa découverte. C'est ce que la reprise générale redemande.
-const placedToday = (st, t0) => st.known === true && (st.born || 0) >= t0 && (st.fsrs?.last_review || 0) <= st.born;
+const placedToday = (st, t0) => (st.known === true || st.recheck === true) && (st.born || 0) >= t0 && (st.fsrs?.last_review || 0) <= st.born;
 export function isStale(st, now = Date.now()) {
   if (isNew(st)) return false;
   const t0 = dayStart(now), last = st.fsrs?.last_review || 0;

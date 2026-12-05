@@ -762,3 +762,5 @@ button.prairie::after { position: absolute; right: 12px; top: 50%; transform: tr
 /* Fiche de découverte sur un petit téléphone (moins de 700 px de haut, par exemple 375 × 667) : le dessin passe de 180 à
    140 px, pour que le bouton « C'est noté » reste dans l'écran sans défiler (variante C, décision du 3 décembre 2026). */
 @media (max-height: 700px) { .intro .illus:not(.small) { max-height: 140px; width: auto; } }
+/* Second essai d'une phrase à trous sur un petit écran : le sens, déjà lu, se replie ; la phrase et le message restent visibles au-dessus du champ. */
+@media (max-height: 700px) { .study.second .hint { display: none; } }

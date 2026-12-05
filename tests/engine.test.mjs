@@ -1536,14 +1536,19 @@ const { isStale, staleIds, weakIds, OWN, SMALL, cleanPlan: cleanPlan15, startPla
 const { countLate, LATE_MS, cleanState: cleanState15 } = await import('../js/backup.js');
 const DAY15 = 86400000;
 
-t('15c : « déjà su », un état prouvé par écrit, qui ne revient pas avant trente-cinq jours tant qu’il est réussi sans aide', () => {
-  const st = known(T0);
-  assert.equal(st.known, true); assert.equal(st.box, 4); assert.ok(inHerd(st), 'le mot rejoint le troupeau'); assert.equal(st.born, T0);
-  assert.equal(st.fsrs.due, T0 + KNOWN_DAYS * DAY15); assert.ok(!isDue(st, T0 + 34 * DAY15) && isDue(st, T0 + 36 * DAY15));
-  const good = review(st, 'good', T0 + 5 * DAY15); assert.equal(good.known, true); assert.ok(good.fsrs.due >= T0 + 40 * DAY15 - 1000, 'réussi à la reprise générale : pas avant trente-cinq jours de plus');
-  const hard = review(st, 'hard', T0 + 5 * DAY15); assert.ok(!hard.known && hard.fsrs.due < T0 + 40 * DAY15, 'aidé ou hésitant : il redevient un mot comme les autres');
-  const again = review(st, 'again', T0 + 5 * DAY15); assert.ok(!again.known && again.box === 3 && again.fsrs.due < T0 + 8 * DAY15, 'raté : circuit normal');
-  const kept = cleanState15({ ...st, weak: T0, evil: '<img>' }, T0 + 1000); assert.equal(kept.known, true); assert.equal(kept.weak, T0); assert.ok(!('evil' in kept));
+t('15c et garde-fou : un mot prouvé par écrit est redemandé un autre jour ; confirmé, il ne revient pas avant trente-cinq jours tant qu’il est réussi sans aide', () => {
+  const st = known(T0), midnight = new Date(T0).setHours(24, 0, 0, 0);
+  assert.equal(st.recheck, true); assert.ok(!('known' in st), 'une seule réponse écrite ne suffit pas'); assert.equal(st.box, 3); assert.ok(!inHerd(st), 'pas encore dans le troupeau'); assert.equal(st.born, T0);
+  assert.equal(st.fsrs.due, midnight, 'redemandé dès le lendemain'); assert.ok(!isDue(st, midnight - 1), 'jamais le jour même'); assert.ok(isDue(st, midnight));
+  const ok1 = review(st, 'good', T0 + DAY15); assert.equal(ok1.known, true); assert.ok(!('recheck' in ok1)); assert.equal(ok1.box, 4); assert.ok(inHerd(ok1), 'confirmé un autre jour : il rejoint le troupeau');
+  assert.ok(ok1.fsrs.due >= T0 + 36 * DAY15 - 1000, 'trente-cinq jours après la confirmation');
+  const good = review(ok1, 'good', T0 + 6 * DAY15); assert.equal(good.known, true); assert.ok(good.fsrs.due >= T0 + 41 * DAY15 - 1000, 'réussi à la reprise générale : pas avant trente-cinq jours de plus');
+  const hard = review(ok1, 'hard', T0 + 6 * DAY15); assert.ok(!hard.known && hard.fsrs.due < T0 + 41 * DAY15, 'aidé ou hésitant : il redevient un mot comme les autres');
+  const again = review(ok1, 'again', T0 + 6 * DAY15); assert.ok(!again.known && again.box === 3 && again.fsrs.due < T0 + 9 * DAY15, 'raté : circuit normal');
+  const h1 = review(st, 'hard', T0 + DAY15); assert.ok(!h1.known && !h1.recheck && h1.fsrs.due < T0 + 20 * DAY15, 'confirmation aidée : un mot comme les autres');
+  const a1 = review(st, 'again', T0 + DAY15); assert.ok(!a1.known && !a1.recheck && a1.box === 2 && !inHerd(a1), 'confirmation ratée : un mot à apprendre');
+  const kept = cleanState15({ ...st, weak: T0, evil: '<img>' }, T0 + 1000); assert.equal(kept.recheck, true); assert.equal(kept.weak, T0); assert.ok(!('evil' in kept));
+  assert.equal(cleanState15({ ...ok1 }, T0 + 2 * DAY15).known, true); assert.ok(!('recheck' in cleanState15({ ...st, recheck: 'oui' }, T0)), 'ni texte ni valeur étrangère');
   assert.ok(!('known' in cleanState15({ ...st, known: 'oui' }, T0)) && !('weak' in cleanState15({ ...st, weak: '<b>' }, T0)) && !('weak' in cleanState15({ ...st, weak: true }, T0)), 'ni texte ni valeur étrangère');
   assert.equal(cleanState15({ ...st, weak: T0 + 9 * DAY15 }, T0).weak, T0, 'jamais dans le futur');
   assert.equal(shiftProgress({ a: { ...st, weak: T0 } }, DAY15).a.weak, T0 - DAY15, 'le mode essai décale aussi ce repère');
@@ -1553,7 +1558,7 @@ t('15c : test « déjà su », une question écrite sans indice par mot coché, 
   const d = planDeck(), P = {}, ids = d.cards.slice(0, 5).map(c => c.id), s = new Placement(d, P, [...ids, ids[0], 'inconnu'], { rnd: () => 0.3 });
   assert.equal(s.total, 5, 'ni doublon ni fiche étrangère'); assert.equal(s.placement, true);
   const a = s.next(); assert.equal(a.activity.type, 'type'); assert.equal(a.activity.hint, '', 'aucun indice : c’est une preuve'); assert.ok(a.activity.accepted.length > 0);
-  s.answer(a, true, T0, {}); assert.ok(P[a.card.id].known && inHerd(P[a.card.id]), 'réussi du premier coup : déjà su');
+  s.answer(a, true, T0, {}); assert.ok(P[a.card.id].recheck === true && !P[a.card.id].known && !inHerd(P[a.card.id]), 'réussi du premier coup : prouvé, à confirmer un autre jour');
   const b = s.next(); s.answer(b, true, T0, { assisted: true }); assert.equal(P[b.card.id], undefined, 'réussi au second essai : pas une preuve, le mot reste à apprendre');
   const c = s.next(); s.answer(c, false, T0, {}); assert.equal(P[c.card.id], undefined, 'raté : aucune pénalité, le mot reste nouveau');
   assert.deepEqual(s.stats.known, [a.card.id]); assert.deepEqual(s.stats.later, [b.card.id, c.card.id]); assert.equal(s.remaining, 2);
@@ -1562,7 +1567,10 @@ t('15c : test « déjà su », une question écrite sans indice par mot coché, 
   const plan = startPlan15('mid', 6, T0), T = today15(d, P, plan, T0);
   assert.equal(T.left, d.cards.length - 1); assert.equal(T.done, 0); assert.equal(T.rev, 0); assert.equal(T.fresh, newToday15(d.cards.length - 1, 6, 0, 0, 6), 'programme du premier jour : seulement les mots à apprendre');
   const all = simulate15({ fresh: 60, days: 6, single: true, cap: 6, now: T0 }).total, less = simulate15({ fresh: 45, days: 6, single: true, cap: 6, now: T0 }).total; assert.ok(less < all * 0.8, 'quinze mots déjà sus : un plan plus léger');
-  assert.equal(milestone15(d, P, plan, T0).again, 1, 'un mot déjà su compte comme rappelé');
+  assert.equal(milestone15(d, P, plan, T0).again, 0, 'prouvé aujourd’hui : pas encore rappelé un autre jour');
+  // Le lendemain, le mot prouvé est une révision du programme ; confirmé, il compte comme rappelé un autre jour.
+  const T1 = today15(d, P, plan, T0 + DAY15); assert.equal(T1.rev, 1); assert.equal(T1.revLeft, 1);
+  P[a.card.id] = review(P[a.card.id], 'good', T0 + DAY15); assert.equal(milestone15(d, P, plan, T0 + DAY15).again, 1, 'confirmé un autre jour : rappelé');
 });
 
 t('15c : reprise générale le dernier jour du plan, une seule fois, et à la demande', () => {
@@ -1673,7 +1681,8 @@ t('15c, relecture de sécurité : identifiants de fiche réservés, « déjà su
   // « déjà su » venu d’un fichier : gardé pour une fiche sans progression, jamais posé sur une fiche déjà travaillée ici.
   const mine = { a: review(undefined, 'good', T0 - DAY15) }, forged = { ...known(T0 - 1000) };
   const merged = mergeProgress(mine, { a: forged, b: forged }, T0);
-  assert.ok(merged.a.box === 4 && !('known' in merged.a), 'état plus récent repris, sans le drapeau'); assert.equal(merged.b.known, true, 'nouvel appareil : la preuve suit la sauvegarde');
+  assert.ok(merged.a.box === 3 && !('known' in merged.a) && !('recheck' in merged.a), 'état plus récent repris, sans le drapeau'); assert.equal(merged.b.recheck, true, 'nouvel appareil : la preuve suit la sauvegarde');
+  const sure = review(known(T0 - 3 * DAY15), 'good', T0 - 2000), m2 = mergeProgress(mine, { a: sure, b: sure }, T0); assert.ok(!('known' in m2.a)); assert.equal(m2.b.known, true);
   assert.equal(cleanState15({ ...mine.a, born: -1e308 }, T0).born, 0, 'naissance jamais négative');
   // Une réponse rejouée sur la même question du test « déjà su » ne change rien.
   const d2 = planDeck(), P2 = {}, pl = new Placement(d2, P2, d2.cards.slice(0, 2).map(c => c.id), { rnd: () => 0.3 }), st = pl.next();
@@ -2721,6 +2730,108 @@ t('Contrôle du paquet : beaucoup d’expressions et de proverbes, l’enseignan
   assert.equal(mk(5, 30), undefined, 'une fiche sur six : pas de conseil');
   assert.equal(mk(7, 30).cards.length, 7, 'plus d’une fiche sur cinq : conseil'); assert.equal(mk(7, 30).warn, false, 'un conseil, rien d’obligatoire');
   assert.equal(mk(14, 14).cards.length, 14, 'un paquet de proverbes seulement');
+});
+
+// ---------- Lot « Garde-fou du déjà su » (5 décembre 2026) : groupes synchrones ----------
+import { clipped as clippedGF } from '../js/match.js';
+import { PROOF_STOP } from '../js/session.js';
+t('Garde-fou : la preuve écrite s’arrête d’elle-même après trois échecs de suite', () => {
+  const d = planDeck(), ids = d.cards.slice(0, 8).map(c => c.id);
+  assert.equal(PROOF_STOP, 3);
+  const P = {}, s = new Placement(d, P, ids, { rnd: () => 0.3 }); assert.equal(s.total, 8);
+  const first = s.next(); s.answer(first, true, T0, {});
+  let x = s.next(); s.answer(x, false, T0, {}); x = s.next(); s.answer(x, false, T0, {}); assert.equal(s.remaining, 5, 'deux échecs : la preuve continue');
+  x = s.next(); s.answer(x, true, T0, { assisted: true }); assert.equal(s.remaining, 4, 'une réussite au second essai n’est pas un échec : le compte repart');
+  for (let k = 0; k < 3; k++) { x = s.next(); assert.ok(x, 'question ' + k); s.answer(x, false, T0, {}); }
+  assert.equal(s.remaining, 0, 'trois échecs de suite : arrêt'); assert.equal(s.next(), null); assert.equal(s.stopped, true);
+  assert.deepEqual(s.stats.known, [first.card.id]); assert.equal(s.stats.later.length, 7, 'les mots restants deviennent des mots à apprendre');
+  assert.equal(new Set(s.stats.later).size, 7); assert.equal(Object.keys(P).length, 1, 'aucune pénalité : rien n’est enregistré pour eux');
+  // Trois échecs sur les trois derniers mots : rien à arrêter, pas de drapeau.
+  const s2 = new Placement(d, {}, ids.slice(0, 3), { rnd: () => 0.3 }); for (let y = s2.next(); y; y = s2.next()) s2.answer(y, false, T0, {});
+  assert.ok(!s2.stopped); assert.equal(s2.stats.later.length, 3);
+});
+t('Garde-fou : un mot prouvé est redemandé à l’écrit, sans aide, un autre jour, avant d’être tenu pour su', () => {
+  const d = planDeck(), P = {}, pl = new Placement(d, P, d.cards.slice(0, 2).map(c => c.id), { rnd: () => 0.3 });
+  const a = pl.next(); pl.answer(a, true, T0, {}); const b = pl.next(); pl.answer(b, true, T0, {});
+  const idA = a.card.id, idB = b.card.id, end = t0 => new Date(t0).setHours(24, 0, 0, 0) - 1;
+  // Le jour même : il n’est pas au programme.
+  const same = new Session(d, P, { now: T0 + 3600000, rnd: () => 0.5, plan: { fresh: 0, dueBy: end(T0) } }); assert.equal(same.total, 0, 'jamais le jour même');
+  // Le lendemain : une question écrite à partir du sens, sans aide.
+  const T1 = T0 + DAY15, s = new Session(d, P, { now: T1, rnd: () => 0.5, plan: { fresh: 0, dueBy: end(T1) } }); assert.equal(s.total, 2);
+  const x = s.next(T1); assert.equal(x.item.proof, true); assert.equal(x.activity.type, 'type'); assert.equal(x.activity.hint, '', 'aucune aide'); assert.equal(x.activity.options, undefined);
+  s.answer(x, true, T1, {}); assert.equal(P[x.card.id].known, true); assert.ok(inHerd(P[x.card.id])); assert.ok(!('recheck' in P[x.card.id]));
+  assert.ok(P[x.card.id].fsrs.due >= T1 + 35 * DAY15 - 1000, 'confirmé : trente-cinq jours'); assert.deepEqual(s.stats.herd, [x.card.id], 'il rejoint le troupeau ce jour-là');
+  const y = s.next(T1); assert.equal(y.item.proof, true); s.answer(y, false, T1, {});
+  assert.ok(!P[y.card.id].known && !P[y.card.id].recheck && !inHerd(P[y.card.id]), 'raté : un mot à apprendre comme les autres'); assert.ok(P[y.card.id].fsrs.due < T1 + 8 * DAY15);
+  assert.ok(s.queue.some(i => i.id === y.card.id && i.retry), 'et redemandé dans la séance, comme toute erreur');
+  assert.ok([idA, idB].includes(x.card.id) && [idA, idB].includes(y.card.id));
+  // Hors plan (libre-service) : même question le lendemain.
+  const P2 = {}, pl2 = new Placement(d, P2, [d.cards[0].id], { rnd: () => 0.3 }); pl2.answer(pl2.next(), true, T0, {});
+  assert.equal(new Session(d, P2, { now: T0 + 1000, rnd: () => 0.5, maxNew: 0 }).total, 0);
+  const free = new Session(d, P2, { now: new Date(T0).setHours(24, 0, 0, 0) + 1000, rnd: () => 0.5, maxNew: 0 }), z = free.next(new Date(T0).setHours(24, 0, 0, 0) + 1000);
+  assert.equal(z.item.proof, true); assert.equal(z.activity.type, 'type'); assert.equal(z.activity.hint, '');
+  // Confirmation réussie au second essai seulement : pas « déjà su ».
+  free.answer(z, true, T1, { assisted: true }); assert.ok(!P2[z.card.id].known && !P2[z.card.id].recheck);
+  // Un état « à confirmer » sur une fiche qui ne peut pas être écrite (sauvegarde, fiche modifiée) : une question non écrite ne prouve rien.
+  const dn = prepare({ name: 'Nombres (A2)', lang: 'fr', level: 'A2', cards: [{ id: 'q', word: 'Quinze', pos: 'nombre', definition: '15', examples: ['J’ai [quinze] ans.'] }, ...d.cards.slice(0, 4).map(c => ({ id: c.id, word: c.word, pos: c.pos, gender: c.gender, definition: c.definition, examples: c.examples }))] });
+  const Pn = { q: known(T0) }, sn = new Session(dn, Pn, { now: T1, rnd: () => 0.5, maxNew: 0 }), qn = sn.next(T1);
+  assert.equal(qn.card.id, 'q'); assert.notEqual(qn.activity.type, 'type'); sn.answer(qn, true, T1, {});
+  assert.ok(!Pn.q.known && !Pn.q.recheck, 'pas de preuve écrite : pas « déjà su »');
+});
+t('Mot écrit sans sa préposition : second essai, sans erreur et sans montrer la préposition', () => {
+  const fr = { lang: 'fr', either: false }, en = { lang: 'en', either: false }, es = { lang: 'es', either: false };
+  assert.deepEqual(clippedGF('Se souvenir de quelque chose', fr), ['se souvenir']);
+  assert.deepEqual(clippedGF('Responsable de quelque chose', fr, ['responsables de']), ['responsable', 'responsables']);
+  assert.deepEqual(clippedGF('Penser à', fr), ['penser']); assert.deepEqual(clippedGF('Soñar con algo', es), ['soñar']);
+  assert.deepEqual(clippedGF('To look after someone', en), ['to look']);
+  assert.ok(clippedGF('To remind someone of something', en).includes('to remind sb') && clippedGF('To remind someone of something', en).includes('to remind'));
+  assert.deepEqual(clippedGF('To turn something on', en), [], 'une particule change le verbe : « to turn » reste une erreur');
+  assert.deepEqual(clippedGF('To break down', en), []); assert.deepEqual(clippedGF('Embaucher', fr), []);
+  assert.deepEqual(clippedGF('Se souvenir de quelque chose', false), [], 'seulement pour une catégorie à mot d’attente'); assert.deepEqual(clippedGF('Se souvenir de', { lang: 'xx' }), []);
+  assert.deepEqual(clippedGF('Embaucher', fr, ['fier de']), [], 'une phrase ne suffit pas : la fiche doit finir par une préposition');
+  const t0 = Date.now(); assert.ok(clippedGF('x '.repeat(5000) + 'de', fr).length <= 60); assert.ok(clippedGF('To ' + 'sb '.repeat(150) + 'of', en).length <= 60); assert.ok(Date.now() - t0 < 500, 'mot forgé : pas de gel');
+  const mk = (word, pos, examples, extra = {}) => ({ word, pos, definition: 'sens de ' + word, examples, ...extra });
+  const d = prepare({ name: 'Prépositions (B1)', lang: 'fr', level: 'B1', cards: [
+    mk('Se souvenir de quelque chose', 'verbe prépositionnel', ['Je [me souviens de] mon premier jour ici.', 'Tu [te souviens de] son nom ?']),
+    mk('Responsable de quelque chose', 'mot + préposition', ['Je suis [responsable de] la salle.', 'Les étudiants sont [responsables de] leur badge.']),
+    mk('Embaucher', 'verbe', ['Ils [embauchent] deux personnes.', 'On m’a [embauché] hier.']),
+    mk('Un loyer', 'nom', ['Je paie [un loyer].', 'Le [loyer] est cher.'], { gender: 'm' })] });
+  const by = w => d.cards.find(c => c.word === w), type = w => buildActivity(d, by(w), 5, () => 0.3, { force: 'type' });
+  const sv = type('Se souvenir de quelque chose'); assert.equal(sv.type, 'type'); assert.deepEqual(sv.clipped, ['se souvenir']);
+  assert.deepEqual(judge('se souvenir', sv, d), { retry: true, prep: true }); assert.deepEqual(judge('Se souvenir.', sv, d), { retry: true, prep: true });
+  assert.deepEqual(judge('se souvenir', sv, d, true), { ok: false, near: true }, 'la même réponse au second essai : une erreur');
+  assert.equal(judge('se souvenir de', sv, d, true).ok, true); assert.equal(judge('se souvenir de quelque chose', sv, d).ok, true);
+  assert.equal(judge('souvenir', sv, d).ok, false); assert.equal(judge('souvenir', sv, d).retry, undefined, 'un autre mot reste une erreur');
+  const rs = type('Responsable de quelque chose'); assert.deepEqual(judge('responsable', rs, d), { retry: true, prep: true }); assert.equal(judge('responsable de', rs, d).ok, true);
+  assert.deepEqual(judge('recruter', type('Embaucher'), d), { ok: false }); assert.deepEqual(type('Embaucher').clipped, []); assert.deepEqual(type('Un loyer').clipped, []);
+  // Dans une phrase à trous : la phrase a besoin de la préposition.
+  const cz = buildActivity(d, by('Responsable de quelque chose'), 3, () => 0.3, { force: 'cloze-type' });
+  if (cz.type === 'cloze-type') { const bare = cz.answer.replace(/ de$/, ''); assert.deepEqual(judge(bare, cz, d), { retry: true, prep: true }); assert.equal(judge(cz.answer, cz, d).ok, true); assert.deepEqual(judge('responsable', cz, d), { retry: true, prep: true }); }
+  assert.equal(cz.type, 'cloze-type');
+  for (const l of ['fr', 'en', 'es']) assert.ok(STR_FU[l].tryPrep, 'tryPrep (' + l + ')');
+  const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'); assert.ok(app.includes("L.prep ? t('tryPrep')") && app.includes('prep: r.prep'));
+});
+
+import { loadAdvice, LOAD_MIN } from '../js/plan.js';
+t('Conseil des gros paquets : minutes par jour, jours à conseiller, taille de paquet qui tiendrait', () => {
+  const now = new Date(2026, 11, 8, 10).getTime(), A = o => loadAdvice({ now, ...o });
+  assert.equal(LOAD_MIN, 15);
+  assert.equal(A({ cards: 14, days: 6 }), null, 'petit paquet : aucun conseil'); assert.equal(A({ cards: 60, days: 6 }), null, 'soixante mots en six jours : dans le budget');
+  assert.equal(A({ cards: 0, days: 6 }), null); assert.equal(A({ cards: 40 }), null, 'sans jours conseillés : rien tant que quatre jours suffisent');
+  const big = A({ cards: 100, days: 6 }); assert.ok(big.avg > 15 && big.max >= big.avg); assert.equal(big.days, 6); assert.ok(big.advise > 6 && big.advise <= 60);
+  assert.ok(simulate15({ fresh: 100, days: big.advise, cap: big.advise, now }).avg * 15 / 60 <= 15.5, 'aux jours conseillés, le budget est tenu');
+  assert.ok(Math.round(simulate15({ fresh: 100, days: big.advise - 1, cap: big.advise - 1, now }).avg * 15 / 60) > 15, 'et c’est le plus petit nombre de jours');
+  assert.ok(big.split >= 10 && big.split < 100 && big.split % 5 === 0); assert.equal(A({ cards: big.split, days: 6 }), null, 'un paquet de cette taille tient dans les mêmes jours');
+  assert.equal(A({ cards: 85, days: 6, perNew: 1, sec: 20 }), null, 'mots déjà vus en classe : moins d’étapes');
+  const free = A({ cards: 100 }); assert.equal(free.days, 0); assert.ok(free.advise > 4);
+  const huge = A({ cards: 1200, days: 6 }); assert.equal(huge.advise, 0, 'même en soixante jours : il faut partager la liste'); assert.ok(huge.split >= 10);
+  const t0 = Date.now(); assert.equal(loadAdvice({ cards: '<b>', days: {}, now }), null); assert.equal(loadAdvice({ cards: 1e9, days: 'x', perNew: 1, sec: 4, now }).cards, 5000, 'nombre de fiches borné'); assert.ok(Date.now() - t0 < 2000, 'valeurs forgées : bornées');
+  const forged = loadAdvice({ cards: 100, days: 6, now, target: '<b>', perNew: 'x', sec: {} }); assert.equal(forged.target, 15); assert.ok(Number.isFinite(forged.avg) && Number.isFinite(forged.max), 'rien que des nombres, quel que soit l’appelant');
+  // Plusieurs gros paquets redessinés (la liste de l'enseignant) : le second dessin ne recalcule rien. Groupe gardé léger (voir « Piège des tests »).
+  const many = () => { const t = Date.now(); for (let i = 0; i < 6; i++) loadAdvice({ cards: 80 + 5 * i, now }); return Date.now() - t; };
+  many(); assert.ok(many() < 50 && many() < 50, 'résultat gardé par paquet : un dessin ne coûte rien');
+  assert.strictEqual(A({ cards: 100, days: 6 }), big, 'même paquet, même jour : même résultat');
+  for (const l of ['fr', 'en', 'es']) for (const k of ['auLoad', 'auLoadDo', 'auLoadMax', 'auLoadMaxDo', 'auLoadFree', 'auLoadFreeDo', 'auLoadFreeMax', 'auLoadFreeMaxDo', 'fEstimateDays']) assert.ok(STR_FU[l][k], k + ' (' + l + ')');
 });
 
 await Promise.all(pending);

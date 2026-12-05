@@ -6,14 +6,19 @@ const engine = fsrs(generatorParameters({ request_retention: 0.9, enable_fuzz: t
 const DAY = 86400000;
 
 export const HERD_BOX = 4;      // un mot rejoint le troupeau quand il atteint la boîte 4 (rappel écrit réussi après espacement)
-// « Déjà su » (version 15c) : un mot que l'étudiant a coché puis écrit de tête, du premier coup et sans aide, avant de
-// commencer son plan. Il rejoint le troupeau et n'est redemandé qu'à la reprise générale ; tant qu'il est réussi sans
-// aide, il ne revient jamais avant trente-cinq jours (la durée d'un cours de cinq semaines). Raté ou aidé une seule
-// fois, il redevient un mot comme les autres. Une déclaration ne suffit jamais : c'est la réponse écrite qui prouve.
+// « Déjà su » (version 15c, garde-fou du 5 décembre 2026) : un mot que l'étudiant a coché puis écrit de tête, du premier
+// coup et sans aide, avant de commencer son plan. Une déclaration ne suffit jamais : c'est la réponse écrite qui prouve.
+// Et une seule réponse ne suffit pas non plus : l'étudiant vient de lire la liste, le mot est encore « sous ses yeux ».
+// Le mot prouvé (recheck) est donc redemandé à l'écrit, sans aide, un AUTRE jour, en séance ordinaire (session.js). Réussi
+// sans aide ce jour-là, il est « déjà su » (known) : il rejoint le troupeau et ne revient pas avant trente-cinq jours (la
+// durée d'un cours de cinq semaines), tant qu'il est réussi sans aide. Raté ou aidé une seule fois, à la confirmation ou
+// plus tard, il redevient un mot comme les autres. En attendant sa confirmation, il est en boîte 3, hors du troupeau :
+// une seule réponse, le jour où la liste vient d'être lue, ne fait pas un éléphant adulte. Une confirmation aidée le monte
+// en boîte 4 comme tout mot de la boîte 3 réussi avec aide, sans le drapeau « déjà su » ni les trente-cinq jours.
 export const KNOWN_DAYS = 35;
 export function known(now = Date.now()) {
-  const st = review(undefined, 'good', now);
-  return { ...st, box: HERD_BOX, born: now, known: true, fsrs: { ...st.fsrs, due: now + KNOWN_DAYS * DAY, scheduled_days: KNOWN_DAYS, last_review: now } };
+  const st = review(undefined, 'good', now), next = new Date(now).setHours(24, 0, 0, 0);      // minuit prochain, heure de l'appareil : jamais le jour même
+  return { ...st, box: HERD_BOX - 1, born: now, recheck: true, fsrs: { ...st.fsrs, due: next, scheduled_days: 1, last_review: now } };
 }
 
 // grade : 'again' (raté), 'hard' (réussi en reconnaissance : preuve faible), 'good' (réussi en rappel écrit)
@@ -32,7 +37,8 @@ export function review(state, grade, now = Date.now()) {
     fsrs: { ...card, due: card.due.getTime(), last_review: card.last_review ? card.last_review.getTime() : now },
     lastOk: grade !== 'again',
   };
-  if (state?.known === true && grade === 'good') { out.known = true; out.fsrs.due = Math.max(out.fsrs.due, now + KNOWN_DAYS * DAY); }
+  // Confirmation d'un mot prouvé au positionnement (recheck), ou mot déjà su réussi de nouveau : trente-cinq jours au moins.
+  if ((state?.known === true || state?.recheck === true) && grade === 'good') { out.known = true; out.box = Math.max(out.box, HERD_BOX); out.fsrs.due = Math.max(out.fsrs.due, now + KNOWN_DAYS * DAY); }
   return out;
 }
 

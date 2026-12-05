@@ -32,6 +32,7 @@ export function cleanState(st, now = Date.now()) {
     const f = out.fsrs, ok = [0, 1, 2, 3].includes(f.state) && f.stability > 0 && f.stability < 40000 && f.difficulty >= 1 && f.difficulty <= 10;
     if (!ok) { delete out.fsrs; out.box = 1; }
     else if (st.known === true) out.known = true;                 // « déjà su » : prouvé par écrit avant le plan (version 15c)
+    else if (st.recheck === true) out.recheck = true;             // prouvé au positionnement, à confirmer un autre jour
     if (out.fsrs && Number.isFinite(+st.weak) && typeof st.weak !== 'boolean' && st.weak !== null && st.weak !== '' && +st.weak > 0) out.weak = Math.min(+st.weak, now);      // raté ou aidé ce jour-là : redemandé en seconde séance
   } else out.box = 1;                       // découverte, pas encore révisée : c'est l'état d'une fiche après sa présentation
   return out;
@@ -73,7 +74,7 @@ export function mergeProgress(current = {}, saved = {}, now = Date.now()) {
     else if (!Object.hasOwn(out, id)) out[id] = st;
     // Fiche déjà travaillée sur cet appareil : l'état le plus récent l'emporte, mais le drapeau « déjà su » d'un fichier
     // ne le suit pas. Il ne se gagne que par une preuve écrite faite ici (relecture de sécurité, 15c).
-    else if (!late(saved[id], now) && stamp(st) > stamp(out[id])) { delete st.known; out[id] = st; }
+    else if (!late(saved[id], now) && stamp(st) > stamp(out[id])) { delete st.known; delete st.recheck; out[id] = st; }
   }
   return out;
 }

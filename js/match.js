@@ -120,6 +120,31 @@ export function answers(word, holds = false) {
   return [...out];
 }
 
+// Le mot de la fiche SANS sa préposition finale (5 décembre 2026) : « se souvenir » pour « Se souvenir de quelque chose »,
+// « responsable » pour « Responsable de quelque chose », « to look » pour « To look after someone ». Ce n'est pas une
+// réponse juste (la préposition est ce que la fiche fait apprendre), mais ce n'est pas une erreur non plus : judge donne un
+// second essai, sans montrer la préposition. Seulement pour une fiche à mot d'attente (holds) qui finit par une préposition
+// de la liste fermée LAST_PREP : « to turn » pour « To turn something on » reste une erreur (une particule change le verbe).
+// more : les formes de la phrase à trous (« responsables de »), coupées de la même façon quand la fiche est concernée.
+export function clipped(word, holds = false, more = []) {
+  if (!holds || typeof holds !== 'object') return [];
+  const preps = LAST_PREP[String(holds.lang || '').slice(0, 2)];
+  if (!preps) return [];
+  const out = new Set();
+  const cut = (v, keep) => {
+    const slots = [...v.matchAll(SLOT)], end = slots.length ? slots[slots.length - 1] : null;
+    const w = (end && end.index + end[0].length === v.length ? v.slice(0, end.index) : v).trim(), at = w.lastIndexOf(' ');
+    if (at <= 0 || !preps.has(w.slice(at + 1))) return false;
+    const head = w.slice(0, at).trim();
+    if (head) for (const x of keep ? held(head) : [head]) if (out.size < 60) out.add(x);
+    return true;
+  };
+  let any = false;
+  for (const v of variants(String(word ?? '').slice(0, 400), false)) any = cut(v, true) || any;
+  if (any) for (const m of [].concat(more || []).slice(0, 12)) cut(norm(String(m ?? '').slice(0, 400)), false);
+  return [...out];
+}
+
 // La réponse est-elle le mot de la fiche à une AUTRE forme (« embauché » pour « embauchent », « tombé dans les pommes »
 // pour « tombées dans les pommes ») ? Même repérage que dans les phrases d'exemple (début commun du mot, voir sameWord),
 // et il faut que TOUTE la réponse soit ce mot : « j'ai embauché » ou « embaucher vite » ne sont pas une forme du mot.
