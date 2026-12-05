@@ -109,13 +109,19 @@ with sync_playwright() as p:
         page.wait_for_selector('form.typed'); page.fill('form.typed input[name=answer]', text); page.click('form.typed button.primary'); page.wait_for_selector('.feedback')
     def cont(): page.wait_for_selector('.feedback [data-action=next]:not([disabled])', timeout=8000); page.click('.feedback [data-action=next]')
     to_place()
-    for k in range(6): page.locator('.placelist .pick').nth(k).click()
-    assert 'Écrire ces 6 mots' in flat(page.inner_text('.placego'))
+    for k in range(7): page.locator('.placelist .pick').nth(k).click()
+    assert 'Écrire ces 7 mots' in flat(page.inner_text('.placego'))
     page.click('[data-action=place-go]'); page.wait_for_selector('.study')
     # Premier mot : prouvé.
     good = page.evaluate("window.__elefiches.step.activity.accepted[0]"); first = page.evaluate("window.__elefiches.step.card.id"); answer(good)
     assert 'Prouvé !' in flat(page.inner_text('.feedback h3')) and 'encore une fois un autre jour' in flat(page.inner_text('.feedback')), page.inner_text('.feedback')
     page.screenshot(path=f'{out}/gf-3a-prouve.png'); cont()
+    # Réussite au second essai seulement (une lettre d'écart, puis la bonne réponse) : ce n'est pas une preuve, et l'écran ne dit pas « Prouvé ! ».
+    good2 = page.evaluate("window.__elefiches.step.activity.accepted[0]"); second = page.evaluate("window.__elefiches.step.card.id")
+    page.wait_for_selector('form.typed'); page.fill('form.typed input[name=answer]', good2[:-1] + ('x' if good2[-1] != 'x' else 'y')); page.click('form.typed button.primary'); page.wait_for_selector('.card.study .again')
+    answer(good2); fbt = flat(page.inner_text('.feedback')); assert 'Pas encore su' in flat(page.inner_text('.feedback h3')) and 'Prouvé' not in fbt and 'autre jour' not in fbt and "tu l'apprendras avec les autres mots" in fbt, fbt
+    assert second not in prog(), 'rien n’est enregistré pour ce mot'
+    page.screenshot(path=f'{out}/gf-3a2-second-essai-pas-une-preuve.png'); cont()
     # Trois échecs de suite : la preuve s'arrête, il restait deux mots.
     for k in range(3):
         answer('zzzzzz'); assert 'Pas encore su' in flat(page.inner_text('.feedback h3'))

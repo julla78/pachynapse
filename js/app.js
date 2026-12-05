@@ -1936,7 +1936,10 @@ function holdRelease() {
 const nextBtn = () => { const left = holdLeft(); return `<button class="primary${left > 0 ? ' hold' : ''}" data-action="next"${left > 0 ? ` aria-disabled="true" style="--hold:${HOLD_MS}ms;--held:${left - HOLD_MS}ms"` : ''} autofocus>${t('next')}</button>`; };
 function feedbackView(step, lang) {
   const { card, activity: a } = step, fb = S.feedback, s = S.session, help = s.deck.help;
-  const plc = !!s.placement, title = plc ? t(fb.ok ? 'plcYes' : 'plcNo') : fb.ok && fb.assisted && a.aided ? t('okAided') : fb.ok ? t(['ok1', 'ok2', 'ok3'][fb.n % 3]) : a.multi ? t('almost') : t('no');
+  // Positionnement : seule une réussite du premier coup est une preuve (Placement.answer). Une réussite au second essai
+  // (lettre, article, préposition) reçoit donc le même retour qu'un mot à apprendre : l'écran ne dit jamais « Prouvé ! »
+  // d'un mot qui n'est pas enregistré comme prouvé.
+  const plc = !!s.placement, proved = fb.ok && !fb.assisted, title = plc ? t(proved ? 'plcYes' : 'plcNo') : fb.ok && fb.assisted && a.aided ? t('okAided') : fb.ok ? t(['ok1', 'ok2', 'ok3'][fb.n % 3]) : a.multi ? t('almost') : t('no');
   if (a.multi) {
     const missed = (S.local?.missed || S.local?.errors || []).map(id => s.deck.byId[id]);
     return `<div class="card feedback ${fb.ok ? 'good' : 'soft'}" role="status" aria-live="polite"><h3>${title}</h3>
@@ -1953,7 +1956,7 @@ function feedbackView(step, lang) {
   const ex = a.type === 'order' ? '' : a.type === 'speak' ? a.model : fbExamples(card, a, fb, 1)[0] || '';
   const move = fb.retry || plc ? '' : fb.boxAfter > fb.boxBefore ? t('boxUp', fb.boxAfter) : fb.boxAfter < fb.boxBefore ? t('boxDown', fb.boxAfter) : '';
   const when = s.challenge || plc || fb.ask ? '' : fb.ok && !fb.retry ? t('nextIn', Math.max(1, fb.days)) : '';
-  const wins = plc ? (fb.ok ? [t('plcJoined')] : []) : [fb.joined ? t('joined') : '', fb.tamed ? t('tamed', card.word, s.tamed.length, s.today.length) : '',
+  const wins = plc ? (proved ? [t('plcJoined')] : []) : [fb.joined ? t('joined') : '', fb.tamed ? t('tamed', card.word, s.tamed.length, s.today.length) : '',
     fb.ok && [3, 5, 10].includes(s.stats.streak) ? t('streak', s.stats.streak) : ''].filter(Boolean);
   // Après une erreur, l'étudiant réétudie la fiche : le verdict (avec ce qui a été confondu, ou la lettre qui diffère), puis la fiche
   // complète (le mot avec son image et sa voix, son sens mis en avant, un ou deux exemples où le mot est en gras), puis « Continuer ».
@@ -1993,10 +1996,10 @@ function feedbackView(step, lang) {
     ${nextBtn()}
   </div>`;
   }
-  return `<div class="card feedback ${fb.ok ? 'good' : 'soft'}" role="status" aria-live="polite">
+  return `<div class="card feedback ${fb.ok && (!plc || proved) ? 'good' : 'soft'}" role="status" aria-live="polite">
     <h3>${title}</h3>
     ${wins.length ? `<p class="win">${mascot(44, 'joy', Math.max(1, fb.boxAfter))}<span>${wins.map(esc).join('<br>')}</span></p>` : ''}
-    ${fb.ok || !plc ? '' : `<p class="explain">${t('plcLater')}</p>`}
+    ${proved || !plc ? '' : `<p class="explain">${t('plcLater')}</p>`}
     ${explain ? `<p class="explain">${esc(explain)}</p>` : ''}
     ${note ? `<p class="explain">${esc(note)}</p>` : ''}
     ${sp ? `<p class="spelling" lang="${lang}">${esc(sp[0])}<mark>${esc(sp[1])}</mark>${esc(sp[2])}</p>` : ''}
