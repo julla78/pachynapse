@@ -1,5 +1,5 @@
 // Pachynapse — lecture des paquets de fiches (CSV) et modèle de données.
-import { norm, noAcc, heads, clozes, unmark, unheld, mentionFinder } from './match.js';
+import { norm, noAcc, heads, clozes, unmark, unheld, mentionFinder, tonicAsk, dativeHead } from './match.js';
 import { kindOf, takesHolder, kindAllowed, choosable, longUnit, KIND_GROUPS } from './kinds.js';
 import { LIMITS } from './levels.js';
 
@@ -57,6 +57,7 @@ const COLUMNS = [
   [/^(?:faux[- ]amis?|false friends?|falsos? amigos?)(?:\s*(?:[:(-]\s*)?(?:mot trompeur|mot|word|palabra)\)?)?$|^(?:mot trompeur|misleading word|palabra enga[nñ]osa)$/, 'ff:word'],
   [/^(image litt[ée]rale|sens litt[ée]ral|litt[ée]ral|literal|literal image|imagen literal)$/, 'literal'],
   [/^(aussi apr[èe]s(?: la particule)?|deux ordres|either|both orders|ambos [oó]rdenes)$/, 'either'],
+  [/^(pronom apr[èe]s [àa]|pronom tonique|pronom reste apr[èe]s [àa]|tonic|tonic pronoun|pronombre t[óo]nico|pronombre tras a)$/, 'tonic'],
   [/^(situation|contexte|context|situación|situacion)$/, 'situation'],
   [/^(distracteurs?|distractors?|distractores?|mots pi[eè]ges?|pi[eè]ges?)$/, 'distractors'],
 ];
@@ -175,6 +176,9 @@ function tidyCard(c) {
   // « Cette image montre les mots de l'expression » : vrai ou absent, rien d'autre. Un tableur l'écrit « oui », « yes », « sí », « x ».
   if (c.literal === true || (typeof c.literal === 'string' && /^(?:oui|yes|s[ií]|true|vrai|x|1)$/i.test(c.literal.trim()))) c.literal = true; else delete c.literal;
   if (c.either === true || (typeof c.either === 'string' && /^(?:oui|yes|s[ií]|true|vrai|x|1)$/i.test(c.either.trim()))) c.either = true; else delete c.either;      // le complément va aussi après la particule (verbe à particule anglais)
+  // « Le pronom reste après le verbe » (penser à lui) : vrai quand l'enseignant l'a confirmé en enregistrant la fiche ; 'ask' quand
+  // une IA ou un tableur le propose (sans effet tant que l'enseignant n'a pas confirmé) ; sinon rien.
+  if (c.tonic === true) c.tonic = true; else if (c.tonic === 'ask' || (typeof c.tonic === 'string' && /^(?:oui|yes|s[ií]|true|vrai|x|1)$/i.test(c.tonic.trim()))) c.tonic = 'ask'; else delete c.tonic;
   const fix = v => (typeof v === 'string' && v.includes('&') ? decode(v) : v);
   for (const k of TEXTS) if (c[k]) c[k] = cut(fix(c[k]), DECK_LIMITS[k]);
   { const f = normFriends(c.falseFriend); if (f) c.falseFriend = f; else delete c.falseFriend; }      // faux amis : liste contrôlée, ou rien
@@ -563,6 +567,10 @@ export function audit(deck) {
   { const more = deckLangs(deck).extra;      // plus de huit langues : les suivantes ne sont pas montrées aux étudiants
     add('auLangsMax', more.length ? deck.cards.filter(c => (c.falseFriend || []).some(f => more.includes(f.lang))) : [], true, [more.slice(0, 12).map(l => FRIEND_NAMES.get(l) || l).join(', ') + (more.length > 12 ? '…' : '')]); }
   add('auFriend', toCheck, true, toCheck.flatMap(c => open(c).map(f => `${c.bare} : ${f.word}${f.partial ? (f.alt ? ' / ' + f.alt : '') : f.right ? ' → ' + f.right : ''} (${FRIEND_NAMES.get(f.lang) || f.lang})`)));
+  // Pronom après « à » (« a ») : proposé par une IA ou un tableur, à confirmer ; coché pour un verbe qui prend « lui, leur » : à décocher.
+  { const lg = String(deck.lang || '').slice(0, 2), fits = c => takesHolder(kindOf(c)) && tonicAsk(c.word, lg);
+    add('auTonicNo', deck.cards.filter(c => c.tonic && fits(c) && dativeHead(c.word, lg)), true);
+    add('auTonic', deck.cards.filter(c => c.tonic === 'ask' && fits(c) && !dativeHead(c.word, lg)), true); }
   add('auFewExamples', deck.cards.filter(c => c.examples.length === 1), false);      // une seule phrase : rien à faire varier
   // Fuites entre fiches : seul le cas que la séance ne peut pas éviter d'elle-même est signalé, avec son action. Une phrase
   // qui contient un autre mot du paquet n'est pas un défaut tant que la fiche en a une autre à montrer. Une définition qui
@@ -636,7 +644,7 @@ export function deckFromJSON(text, name, level, confirmed = false) {
     translations: Object.fromEntries(Object.entries(c.translations && typeof c.translations === 'object' ? c.translations : {}).filter(([k, v]) => safeKey(k) && str(v))),
     examples: (Array.isArray(c.examples) ? c.examples : []).filter(str), theme: str(c.theme) || undefined, register: str(c.register) || undefined,
     family: str(c.family) || undefined, ipa: str(c.ipa) || undefined, image: imgRef(c.image) || undefined, image2: imgRef(c.image2) || undefined, audio: safeAudio(c.audio) || undefined, extra: {},
-    sheet: SHEET.test(str(c.sheet)) ? c.sheet : undefined, sheet2: SHEET.test(str(c.sheet2)) ? c.sheet2 : undefined, pos: str(c.pos) || undefined, literal: c.literal === true || undefined, either: c.either === true || undefined, falseFriend: normFriends(c.falseFriend ?? c.falseFriends ?? c.fauxAmi ?? c.fauxAmis, confirmed), gender: str(c.gender) || str(c.genre) || undefined, doubt: str(c.doubt) || str(c.doute) || undefined,
+    sheet: SHEET.test(str(c.sheet)) ? c.sheet : undefined, sheet2: SHEET.test(str(c.sheet2)) ? c.sheet2 : undefined, pos: str(c.pos) || undefined, literal: c.literal === true || undefined, either: c.either === true || undefined, tonic: c.tonic === true ? (confirmed ? true : 'ask') : c.tonic === 'ask' ? 'ask' : undefined, falseFriend: normFriends(c.falseFriend ?? c.falseFriends ?? c.fauxAmi ?? c.fauxAmis, confirmed), gender: str(c.gender) || str(c.genre) || undefined, doubt: str(c.doubt) || str(c.doute) || undefined,
     marks: Array.isArray(c.marks) ? c.marks.map(m => (Array.isArray(m) && m.length === 2 ? [+m[0], +m[1]] : null)) : undefined, situation: str(c.situation) || undefined, distractors: (Array.isArray(c.distractors) ? c.distractors : []).filter(str),
   })).filter(c => c.definition || Object.keys(c.translations).length);
   if (cards.length < 3) throw new Error('too-few');

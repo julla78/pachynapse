@@ -88,16 +88,73 @@ const SLOT = new RegExp('\\s(?:' + HOLDERS.flat().sort((a, b) => b.length - a.le
 const LAST_PREP = { fr: new Set(['à', 'de', 'en', 'sur', 'avec', 'pour', 'contre', 'chez', 'par', 'dans', 'sans', 'vers', 'sous', 'envers', 'après']),
   en: new Set(['after', 'at', 'for', 'from', 'into', 'of', 'to', 'with', 'about', 'against', 'upon', 'towards', 'without']),
   es: new Set(['a', 'de', 'en', 'con', 'por', 'para', 'sobre', 'contra', 'sin', 'hacia']) };
+// ---------- Pronom de personne après la préposition, en français et en espagnol (lot « Pronoms », décembre 2026) ----------
+// « se souvenir de lui », « compter sur elle », « pensar en él », « soñar con ella », « soñar conmigo » : après une
+// préposition, le complément de personne s'écrit avec le pronom tonique. C'est toujours juste, SAUF :
+// - en français après « dans » (on dit « en lui ») ;
+// - en français après « à » et en espagnol après « a » : là, cela dépend du verbe. « penser à lui », « s'adresser à elle »,
+//   « acercarse a él » sont justes ; « téléphoner à lui » et « llamar a él » ne le sont pas (« lui téléphoner », « llamarlo »).
+//   L'application ne le devine pas : il faut la case de l'enseignant (card.tonic === true, confirmée), et jamais pour un
+//   verbe des listes ci-dessous, que la case soit cochée ou non (rien d'incorrect ne doit être appris).
+// Sources lues (extraits) : Dictionnaire de l'Académie française, 9e édition, articles LUI (« Je me suis adressé à lui »,
+// « Je réponds de lui » ; « Je vais lui écrire »), ELLE (« Je pense à elle ») et Y (« il pense souvent à lui ») ; Office
+// québécois de la langue française, « Le complément indirect » (« Je lui téléphone ») ; RAE, Diccionario panhispánico de
+// dudas, « pronombres personales tónicos » (sujet ou « término de preposición », « conmigo », « contigo ») ; Nueva gramática
+// básica 20.1.2 et 20.2.2 (« *Vi a ella », « La vi a ella ») ; El buen uso del español (« Se acercó a mí »).
+// Le pronom ne remplace qu'un mot d'attente de PERSONNE (« quelqu'un », « alguien »), ou s'ajoute après la préposition
+// finale d'une fiche sans mot d'attente (« penser à »). Rien pour « quelque chose » : « y penser », « s'en souvenir »
+// déplacent le verbe. Rien non plus pour « lui téléphoner » : la fiche se retient à l'infinitif, avec sa préposition.
+const TONIC = { fr: ['moi', 'toi', 'lui', 'elle', 'nous', 'vous', 'eux', 'elles'],
+  es: ['mí', 'ti', 'él', 'ella', 'usted', 'nosotros', 'nosotras', 'vosotros', 'vosotras', 'ellos', 'ellas', 'ustedes'] };
+const PERSON = { fr: new Set(HOLDERS[2]), es: new Set(HOLDERS[4]) };
+// Verbes qui prennent « lui, leur » (français) ou le pronom atone (espagnol) : jamais de pronom tonique seul après « à », « a ».
+// Listes de garde, pas des listes complètes : l'enseignant confirme chaque case.
+const DATIVE = {
+  fr: new Set(['téléphoner', 'parler', 'écrire', 'répondre', 'dire', 'donner', 'demander', 'plaire', 'déplaire', 'ressembler', 'sourire', 'obéir', 'désobéir', 'mentir', 'envoyer', 'offrir', 'prêter', 'rendre', 'montrer', 'expliquer', 'raconter', 'conseiller', 'permettre', 'promettre', 'proposer', 'souhaiter', 'appartenir', 'convenir', 'manquer', 'nuire', 'succéder', 'pardonner', 'emprunter', 'acheter', 'vendre', 'apprendre', 'enseigner', 'interdire', 'reprocher', 'suffire', 'servir', 'apporter', 'annoncer', 'rappeler', 'répéter', 'transmettre', 'aller', 'arriver', 'cacher', 'voler', 'devoir', 'laisser', 'passer', 'poser', 'ordonner', 'indiquer', 'signaler', 'avouer', 'crier', 'résister', 'échapper', 'profiter', 'coûter']),
+  es: new Set(['llamar', 'telefonear', 'ver', 'conocer', 'querer', 'ayudar', 'decir', 'dar', 'escribir', 'preguntar', 'pedir', 'responder', 'contestar', 'enviar', 'mandar', 'prestar', 'regalar', 'contar', 'explicar', 'enseñar', 'mostrar', 'gustar', 'encantar', 'invitar', 'visitar', 'esperar', 'buscar', 'escuchar', 'mirar', 'saludar', 'besar', 'abrazar', 'acompañar', 'obedecer', 'molestar', 'importar', 'interesar', 'doler', 'faltar', 'entregar', 'devolver', 'ofrecer', 'vender', 'comprar', 'traer', 'llevar', 'hablar', 'sonreír', 'mentir', 'agradecer', 'recordar', 'prometer', 'permitir', 'prohibir', 'aconsejar', 'recomendar', 'encontrar', 'entender', 'oír', 'amar', 'odiar', 'engañar', 'convencer', 'tocar']) };
+const DATIVE_PHRASE = { fr: ['faire confiance', 'faire peur', 'faire plaisir', 'faire mal', 'faire signe', 'faire honte', 'rendre visite', 'rendre service', 'tenir tête', 'en vouloir', 'venir en aide', 'porter secours', 'tenir compagnie', 'tendre la main', 'couper la parole', 'donner raison', 'donner tort'], es: ['hacer caso', 'hacer daño', 'echar de menos', 'dar miedo', 'dar las gracias'] };
+const A_PREP = { fr: 'à', es: 'a' };
+// before : ce qui précède le pronom, préposition comprise (« penser à », « se souvenir de »), déjà normalisé.
+// Vrai si le verbe est de ceux qui prennent le pronom conjoint : « téléphoner à », « donner quelque chose à ».
+function dative(before, L) {
+  const head = before.replace(/^(?:to|ne|no)\s+/, '').trim();
+  if (/^(?:se\s|s'|me\s|m'|te\s|t')/.test(head)) return false;      // verbe pronominal français : « s'adresser à lui » ; « acercarse » s'écrit en un mot et n'est pas dans la liste
+  if ((DATIVE_PHRASE[L] || []).some(p => head === p || head.startsWith(p + ' '))) return true;
+  return !!DATIVE[L]?.has(head.split(' ')[0]);
+}
+// Les écritures « préposition + pronom tonique » qui remplacent le mot d'attente de personne placé juste après before.
+function tonicForms(before, L, tonic) {
+  const list = TONIC[L]; if (!list) return [];
+  const b = before.replace(/\s+/g, ' ').trim(), at = b.lastIndexOf(' '), p = b.slice(at + 1), stem = at < 0 ? '' : b.slice(0, at + 1);
+  if (at <= 0 || !LAST_PREP[L].has(p) || (L === 'fr' && p === 'dans')) return [];
+  if (p === A_PREP[L] && (tonic !== true || dative(b, L))) return [];
+  return list.map(x => (L === 'fr' && p === 'de' && /^e/.test(x) ? stem + "d'" + x : L === 'es' && p === 'con' && (x === 'mí' || x === 'ti') ? stem + (x === 'mí' ? 'conmigo' : 'contigo') : b + ' ' + x));
+}
+// Pour l'éditeur et le contrôle du paquet. tonicAsk : la fiche a un complément de personne après « à » (« a »), ou finit
+// par « à » (« a ») : la place du pronom dépend du verbe, la case a un sens. dativeHead : son verbe prend « lui, leur ».
+function aSlots(word, lang) {
+  const L = String(lang || '').slice(0, 2), a = A_PREP[L], out = [];
+  if (!a) return out;
+  for (const v of variants(String(word ?? '').slice(0, 400), false)) {
+    const slots = [...v.matchAll(SLOT)];
+    if (!slots.length) { if (v.includes(' ') && v.slice(v.lastIndexOf(' ') + 1) === a) out.push(v); continue; }
+    for (const m of slots) { const before = v.slice(0, m.index).trim(), t = m[0].trim().replace(/\.$/, ''); if (PERSON[L].has(t) && before.includes(' ') && before.slice(before.lastIndexOf(' ') + 1) === a) out.push(before); }
+  }
+  return out;
+}
+export const tonicAsk = (word, lang) => aSlots(word, lang).length > 0;
+export const dativeHead = (word, lang) => { const L = String(lang || '').slice(0, 2); return aSlots(word, lang).some(b => dative(b, L)); };
+
 const ANSWER_CAP = 600;      // jamais plus de formes qu'un téléphone n'en compare en un instant
 export function answers(word, holds = false) {
   word = String(word ?? '').slice(0, 400);      // une fiche est coupée à 200 caractères à l'import : cette coupe ne dépend pas de l'appelant
   const base = variants(word, holds);
   if (!holds) return base;
-  const { lang = '', either = false } = typeof holds === 'object' ? holds : {}, L = String(lang).slice(0, 2);
+  const { lang = '', either = false, tonic = false } = typeof holds === 'object' ? holds : {}, L = String(lang).slice(0, 2);
   const out = new Set(base), add = v => { if (out.size < ANSWER_CAP) out.add(v.replace(/\s+/g, ' ').trim()); };
   for (const v of variants(word, false)) {
     const slots = [...v.matchAll(SLOT)].map(m => ({ at: m.index, end: m.index + m[0].length, text: m[0].trim().replace(/\.$/, '') }));
-    if (!slots.length) { if (LAST_PREP[L]?.has(v.slice(v.lastIndexOf(' ') + 1))) for (const h of TAILS[L]) add(v + ' ' + h); continue; }
+    if (!slots.length) { if (LAST_PREP[L]?.has(v.slice(v.lastIndexOf(' ') + 1))) { for (const h of TAILS[L]) add(v + ' ' + h); for (const f of tonicForms(v, L, tonic)) add(f); } continue; }
     if (slots.length > 3) continue;      // une vraie fiche porte un ou deux mots d'attente : au-delà, seules les formes de la fiche valent
     const same = t => HOLDERS.find(set => set.includes(t)) || [t], pron = t => (L === 'en' && EN_HOLDERS.has(t) ? PRONOUNS : []);
     const pieces = []; let pos = 0;
@@ -109,6 +166,7 @@ export function answers(word, holds = false) {
       if (i === slots.length) { add(acc + tail); return; }
       const endSlot = i === last && !tail.trim();
       for (const h of [...same(slots[i].text), ...(either && endSlot ? [] : pron(slots[i].text))]) fill(i + 1, acc + pieces[i] + ' ' + h);
+      if (PERSON[L]?.has(slots[i].text)) for (const f of tonicForms(acc + pieces[i], L, tonic)) fill(i + 1, f);      // « se souvenir de lui », « pensar en él »
     };
     fill(0, '');
     if (either && L === 'en' && slots.length === 1) {

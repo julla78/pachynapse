@@ -438,7 +438,7 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
   const mean = c => meaning(c, deck.help), L = spec(deck), lures = L.options - 1;
   // holds : la catégorie de la fiche admet un mot d'attente. La langue et la case « aussi après la particule » (either)
   // disent quelles écritures du complément sont justes (answers, match.js).
-  const holds = takesHolder(kindOf(card, deck.lang)) ? { lang: String(deck.lang || '').slice(0, 2), either: card.either === true } : false;
+  const holds = takesHolder(kindOf(card, deck.lang)) ? { lang: String(deck.lang || '').slice(0, 2), either: card.either === true, tonic: card.tonic === true } : false;
   // Trois mots au plus dans un trou. Une expression ou un proverbe (longUnit) s'écrit en entier dans sa phrase, quelle que
   // soit sa longueur, sauf si le trou prend toute la phrase : la question « écris le mot », d'après le sens, est alors plus claire.
   const long = longUnit(kindOf(card, deck.lang)), sentenceWide = c => words2(c.text) <= c.n;

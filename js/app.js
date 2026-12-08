@@ -3,8 +3,8 @@ import * as store from './store.js';
 import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
 import { summary, boxOf, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
 import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
-import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses } from './match.js';
-import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable } from './kinds.js';
+import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
+import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
 import { buildPrompts, GRIDS, gridOf } from './prompts.js';
 import { openSqlite } from './sqlite.js';
@@ -846,6 +846,12 @@ function syncSecond(form) {
 }
 // Case « Le complément se place aussi après la particule » : seulement pour un « prepositional & phrasal verb » d'un paquet
 // d'anglais. C'est l'enseignant qui le dit : l'application ne devine pas si « turn on the light » se dit.
+// La case « le pronom reste après le verbe » (penser à lui, acercarse a él) : français et espagnol, fiche à mot d'attente
+// dont le complément de personne suit « à » (« a »). Exemples dans la langue du paquet.
+const tonicFits = (lang, kind, word) => ['fr', 'es'].includes(String(lang || '').slice(0, 2)) && takesHolder(kind) && tonicAsk(word, lang);
+const TONIC_EX = { fr: ['à', 'penser à lui', 's’intéresser à elle', 'lui téléphoner'], es: ['a', 'acercarse a él', 'referirse a ella', 'llamarlo'] };
+const tonicEx = lang => TONIC_EX[String(lang || '').slice(0, 2)] || TONIC_EX.fr;
+const syncTonic = form => { const box = form?.querySelector('[data-tonic]'), d = editing(); if (box && d) box.hidden = !tonicFits(d.lang, form.pos?.value ? kindOf({ pos: form.pos.value }) : '', form.word?.value || ''); };
 const eitherFits = (lang, kind) => String(lang || '').slice(0, 2) === 'en' && kind === 'verbe prépositionnel';
 function syncLiteral(form) { const lit = form?.querySelector('[data-literal]'); if (lit) lit.hidden = !(S.draft?.image && canBeLiteral(kindOf({ pos: form.pos?.value }))); }
 const kindHelp = lang => `<details class="more kindhelp"><summary>${t('kindHelp')}</summary><p class="sethint">${t('kindHelpNote')}</p>${kindsFor(lang).map(([g, ks]) => `<h3>${t('posGroup_' + g)}</h3>
@@ -1293,6 +1299,8 @@ function cardView() {
       <p class="sethint">${t('fPosHint')}</p>
       <div data-either${eitherFits(d.lang, c.pos ? kindOf(c) : '') ? '' : ' hidden'}><label class="pick"><input type="checkbox" name="either"${c.either === true ? ' checked' : ''}> <span>${t('fEither')}</span></label>
       <p class="sethint">${t('fEitherHint')}</p></div>
+      <div data-tonic${tonicFits(d.lang, c.pos ? kindOf(c) : '', c.word || '') ? '' : ' hidden'}><label class="pick"><input type="checkbox" name="tonic"${c.tonic ? ' checked' : ''}> <span>${t('fTonic', ...tonicEx(d.lang))}</span></label>
+      <p class="sethint">${t('fTonicHint', ...tonicEx(d.lang))}</p></div>
       <label class="pick" data-also${c.pos && dualOf(kindOf(c)) ? '' : ' hidden'}><input type="checkbox" name="also"${alsoOf(c) ? ' checked' : ''}> <span>${t(c.pos && dualOf(kindOf(c)) === 'verbe' ? 'fAlsoVerb' : 'fAlsoAux')}</span></label>
       ${GENDERED_LANGS.includes(d.lang) ? `<label>${t('fGender')} <select name="gender">${[['', art ? t('genArt', t('gen_' + art)) : t('genNone')], ['m', t('gen_m')], ['f', t('gen_f')], ['mf', t('gen_mf')]].map(([v, label]) => opt(v, c.gender || '', label)).join('')}</select></label>
       <p class="sethint">${t('fGenderHint')}</p>` : ''}
@@ -1346,7 +1354,7 @@ async function saveCard(form) {
   const friend = friends.length ? friends : undefined;
   const data = { word: v('word'), definition: v('definition') || undefined, translations, examples: v('examples').split(/\n+/).map(x => x.trim()).filter(Boolean),
     situation: v('situation') || undefined, distractors: v('distractors').split('|').map(x => x.trim()).filter(Boolean),
-    theme: v('theme') || undefined, register: v('register') || undefined, family: v('family') || undefined, ipa: v('ipa') || undefined, pos: withAlso(v('pos'), !!form.also?.checked) || undefined, gender: v('gender') || undefined, doubt: v('doubt') || undefined, falseFriend: friend, either: (!!form.either?.checked && eitherFits(d.lang, kindOf({ pos: v('pos') }))) || undefined, literal: (!!form.literal?.checked && !!safeUrl(S.draft.image) && canBeLiteral(kindOf({ pos: v('pos') }))) || undefined,
+    theme: v('theme') || undefined, register: v('register') || undefined, family: v('family') || undefined, ipa: v('ipa') || undefined, pos: withAlso(v('pos'), !!form.also?.checked) || undefined, gender: v('gender') || undefined, doubt: v('doubt') || undefined, falseFriend: friend, either: (!!form.either?.checked && eitherFits(d.lang, kindOf({ pos: v('pos') }))) || undefined, tonic: (!!form.tonic?.checked && tonicFits(d.lang, v('pos') ? kindOf({ pos: v('pos') }) : '', v('word'))) || undefined, literal: (!!form.literal?.checked && !!safeUrl(S.draft.image) && canBeLiteral(kindOf({ pos: v('pos') }))) || undefined,
     image: safeUrl(S.draft.image) || undefined, image2: (secondOf(v('word'), v('pos'), d.lang) && safeUrl(S.draft.image2)) || undefined, audio: safeAudio(S.draft.audio) || undefined };
   d.demo = false;      // une fiche modifiée : ce n'est plus la démonstration d'origine, elle ne sera jamais remplacée
   const old = d.byId[S.cardId];
@@ -2595,11 +2603,13 @@ app.addEventListener('change', e => {
   if (e.target.dataset.remind) { if (S.sandbox) { e.target.value = (S.remind && S.remind.time) || '18:00'; return toast(t('sbNoRemind')); } S.remind = { ...S.remind, time: e.target.value || '18:00' }; return saveSettings(); }      // en mode essai, les vrais rappels de l'appareil ne changent pas
   if (e.target.dataset.fflang !== undefined) { const o = e.target.closest('[data-ffblock]')?.querySelector('[data-ffother]'); if (o) o.hidden = e.target.value !== '+'; return; }      // « Autre langue » : un champ pour l'écrire
   if (e.target.dataset.ffpartial !== undefined) { const k = e.target.closest('[data-ffblock]'); if (k) { k.querySelectorAll('[data-fftotal]').forEach(x => { x.hidden = e.target.checked; }); k.querySelector('[data-ffparts]').hidden = !e.target.checked; } return; }      // deux mots qui ont parfois le même sens : deux sens à écrire, plus de mot juste
+  if (e.target.name === 'word' && e.target.form?.dataset.submit === 'card') syncTonic(e.target.form);      // la case du pronom suit le mot
   if (e.target.name === 'word' && e.target.form?.dataset.submit === 'card') syncSecond(e.target.form);      // la seconde image suit le mot (deux formes ou une seule)
   if (e.target.dataset.pos !== undefined) {      // la case « aussi… » n'existe que pour un verbe, un auxiliaire ou un modal
     const box = e.target.form?.querySelector('[data-also]'), dual = dualOf(e.target.value);
     if (box) { box.hidden = !dual; box.querySelector('input').checked = false; if (dual) box.querySelector('span').textContent = t(dual === 'verbe' ? 'fAlsoVerb' : 'fAlsoAux'); }
     { const ei = e.target.form?.querySelector('[data-either]'); if (ei) ei.hidden = !eitherFits(editing()?.lang, e.target.value); }      // la case de la particule : verbes à particule anglais seulement
+    syncTonic(e.target.form);        // la case du pronom suit la catégorie et le mot
     syncSecond(e.target.form);       // la seconde image suit la catégorie et le mot
     syncLiteral(e.target.form);      // la case de l'image littérale suit la catégorie et l'image ; la coche est gardée si l'on ne fait que traverser une autre catégorie, l'enregistrement la retire pour un nom ou sans image
     const line = e.target.form?.querySelector('[data-kindline]'), text = e.target.value ? kindLine(kindOf({ pos: e.target.value }), editing()?.lang) : '';

@@ -2847,5 +2847,49 @@ t('Conseil des gros paquets replié par « J’ai compris » : gardé chez l’e
   assert.equal(STR_FU.fr.plcNo, 'En cours d’acquisition\u00a0!');
 });
 
+import { answers as answersPR, check as checkPR, tonicAsk, dativeHead } from '../js/match.js';
+t('Pronom de personne après la préposition (français, espagnol) : toujours juste sauf après « à », « a », où il faut la case confirmée de l’enseignant ; jamais pour « lui téléphoner », « llamarlo »', () => {
+  const ok = (word, holds, typed) => checkPR(typed, answersPR(word, holds), 5, { lang: holds.lang }).ok === true;
+  const fr = { lang: 'fr' }, frT = { lang: 'fr', tonic: true }, es = { lang: 'es' }, esT = { lang: 'es', tonic: true };
+  for (const x of ['se souvenir de lui', "se souvenir d'elle", "se souvenir d'eux", 'se souvenir de moi']) assert.ok(ok("Se souvenir de quelqu'un", fr, x), x);
+  for (const x of ['se souvenir de elle', 'se souvenir lui', 'lui se souvenir']) assert.ok(!ok("Se souvenir de quelqu'un", fr, x), x);
+  assert.ok(ok("Compter sur quelqu'un", fr, 'compter sur elles') && ok("Avoir besoin de quelqu'un", fr, "avoir besoin d'elle"));
+  assert.ok(!ok('Se souvenir de quelque chose', fr, 'se souvenir de lui'), 'jamais pour un complément de chose');
+  assert.ok(!ok("Entrer dans quelqu'un", fr, 'entrer dans lui'), 'jamais après « dans »');
+  assert.ok(!ok("Penser à quelqu'un", fr, 'penser à lui'), 'après « à » : pas sans la case'); assert.ok(!ok('Penser à', fr, 'penser à lui'));
+  for (const x of ['penser à lui', 'penser à elle', 'penser à eux', "penser à quelqu'un", 'penser à']) assert.ok(ok("Penser à quelqu'un", frT, x), x);
+  for (const x of ['lui penser', 'penser lui', 'penser à le', 'y penser']) assert.ok(!ok("Penser à quelqu'un", frT, x), x);
+  assert.ok(ok('Penser à', frT, 'penser à lui') && ok("S'adresser à quelqu'un", frT, "s'adresser à elles") && ok("Faire attention à quelqu'un", frT, 'faire attention à lui'));
+  // La case cochée à tort ne fait jamais accepter une forme fausse.
+  for (const [w, x] of [["Téléphoner à quelqu'un", 'téléphoner à lui'], ["Donner quelque chose à quelqu'un", 'donner quelque chose à lui'], ["Faire confiance à quelqu'un", 'faire confiance à lui'], ["Rendre visite à quelqu'un", 'rendre visite à elle'], ['Parler à', 'parler à lui']]) assert.ok(!ok(w, frT, x), x);
+  for (const x of ['pensar en él', 'pensar en ella', 'pensar en mí', 'pensar en ustedes']) assert.ok(ok('Pensar en alguien', es, x), x);
+  assert.ok(ok('Soñar con alguien', es, 'soñar conmigo') && ok('Soñar con alguien', es, 'soñar contigo') && ok('Soñar con alguien', es, 'soñar con ella') && !ok('Soñar con alguien', es, 'soñar con mí') && !ok('Soñar con algo', es, 'soñar con ella'));
+  assert.ok(!ok('Acercarse a alguien', es, 'acercarse a él') && ok('Acercarse a alguien', esT, 'acercarse a él') && ok('Acercarse a alguien', esT, 'acercarse a mí'));
+  assert.ok(!ok('Llamar a alguien', esT, 'llamar a él') && !ok('Escribir a alguien', esT, 'escribir a ella') && ok('Llamar a alguien', esT, 'llamar a alguien'));
+  assert.ok(ok('To look after someone', { lang: 'en' }, 'to look after him') && !ok('To look after someone', { lang: 'en', tonic: true }, 'to look after lui'), 'l’anglais ne change pas');
+  assert.ok(tonicAsk("Penser à quelqu'un", 'fr') && tonicAsk('Penser à', 'fr') && tonicAsk('Acercarse a alguien', 'es') && !tonicAsk("Se souvenir de quelqu'un", 'fr') && !tonicAsk('Penser à quelque chose', 'fr') && !tonicAsk('To look at someone', 'en'));
+  assert.ok(dativeHead("Téléphoner à quelqu'un", 'fr') && dativeHead('Llamar a alguien', 'es') && dativeHead("Rendre visite à quelqu'un", 'fr') && !dativeHead("Penser à quelqu'un", 'fr') && !dativeHead("S'adresser à quelqu'un", 'fr'));
+  const t0 = Date.now(); for (const w of ['x ' + "quelqu'un ".repeat(40) + 'de quelqu\'un', 'a '.repeat(190) + 'à', '<img src=x> à quelqu\'un']) assert.ok(answersPR(w, frT).length <= 600); assert.ok(Date.now() - t0 < 400, 'paquet forgé : borné');
+  // La case : une IA ou un tableur la PROPOSE ('ask', sans effet) ; l'enseignant confirme en enregistrant (true) ; le fichier remis aux étudiants garde la confirmation.
+  const J = (tonic, confirmed) => deckFromJSON(JSON.stringify({ name: 'Pronoms (B1)', lang: 'fr', level: 'B1', cards: [
+    { word: "Penser à quelqu'un", definition: 'Avoir quelqu’un à l’esprit.', examples: ['Je pense à mon frère.'], pos: 'verbe prépositionnel', tonic },
+    { word: "Téléphoner à quelqu'un", definition: 'Appeler quelqu’un.', examples: ['Je téléphone à ma mère.'], pos: 'verbe prépositionnel', tonic },
+    { word: 'Un loyer', definition: 'Argent payé chaque mois pour un logement.', examples: ['Le loyer est cher.'], pos: 'nom', gender: 'm' }] }), undefined, undefined, confirmed);
+  const mine = J(true, false); assert.equal(mine.cards[0].tonic, 'ask', 'fichier reçu par l’enseignant : proposé, pas confirmé'); assert.equal(mine.cards[2].tonic, undefined);
+  const aud = audit(mine), keys = aud.map(f => f.key); assert.ok(keys.includes('auTonic') && keys.includes('auTonicNo'), keys.join());
+  assert.deepEqual(aud.find(f => f.key === 'auTonic').cards.map(c => c.word), ["Penser à quelqu'un"]); assert.deepEqual(aud.find(f => f.key === 'auTonicNo').cards.map(c => c.word), ["Téléphoner à quelqu'un"]);
+  const act = (deck, i) => buildActivity(deck, deck.cards[i], 3, () => 0.5, { force: 'type' });
+  { const a = act(mine, 0); assert.equal(a.type, 'type'); assert.ok(!checkPR('penser à lui', a.accepted, 5, { lang: 'fr' }).ok, 'proposé seulement : sans effet'); }
+  mine.cards[0].tonic = true; prepare(mine); assert.equal(mine.cards[0].tonic, true); assert.ok(!audit(mine).some(f => f.key === 'auTonic'), 'confirmé : plus rien à confirmer');
+  { const a = act(mine, 0); assert.ok(checkPR('penser à lui', a.accepted, 5, { lang: 'fr' }).ok, 'confirmé : accepté'); }
+  const sent = deckFromJSON(deckToJSON(mine), undefined, undefined, true); assert.equal(sent.cards[0].tonic, true, 'paquet remis aux étudiants : la confirmation suit'); assert.equal(sent.cards[1].tonic, 'ask');
+  { const a = act(sent, 1); assert.ok(!checkPR('téléphoner à lui', a.accepted, 5, { lang: 'fr' }).ok); }
+  assert.equal(J('<img>', true).cards[0].tonic, undefined); assert.equal(J(1, true).cards[0].tonic, undefined); assert.equal(J('ask', true).cards[0].tonic, 'ask');
+  const csv = deckFromCSV("Mot;Définition;Exemple 1;Catégorie;Pronom après à\nPenser à quelqu'un;Avoir quelqu'un à l'esprit.;Je pense à mon frère.;verbe prépositionnel;oui\nUn loyer;Argent payé chaque mois.;Le loyer est cher.;nom;\nUne étagère;Planche pour poser des livres.;Je range mes livres sur une étagère.;nom;", 'Tableur (B1)', 'fr', 'B1');
+  assert.equal(csv.cards[0].tonic, 'ask', 'tableur : proposé, à confirmer'); assert.equal(csv.cards[1].tonic, undefined);
+  for (const l of ['fr', 'en', 'es']) for (const k of ['fTonic', 'fTonicHint', 'auTonic', 'auTonicDo', 'auTonicNo', 'auTonicNoDo']) assert.ok(STR_FU[l][k], l + ' ' + k);
+  const P = buildPrompts({ lang: 'fr', level: 'B1', name: 'x', words: 'penser à' }), all = JSON.stringify(P); assert.ok(all.includes('\\"tonic\\"') || all.includes('"tonic"'), 'le prompt des IA demande la case');
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);
