@@ -2776,7 +2776,7 @@ t('Garde-fou : un mot prouvé est redemandé à l’écrit, sans aide, un autre 
   const dn = prepare({ name: 'Nombres (A2)', lang: 'fr', level: 'A2', cards: [{ id: 'q', word: 'Quinze', pos: 'nombre', definition: '15', examples: ['J’ai [quinze] ans.'] }, ...d.cards.slice(0, 4).map(c => ({ id: c.id, word: c.word, pos: c.pos, gender: c.gender, definition: c.definition, examples: c.examples }))] });
   const Pn = { q: known(T0) }, sn = new Session(dn, Pn, { now: T1, rnd: () => 0.5, maxNew: 0 }), qn = sn.next(T1);
   assert.equal(qn.card.id, 'q'); assert.notEqual(qn.activity.type, 'type'); sn.answer(qn, true, T1, {});
-  assert.ok(!Pn.q.known && !Pn.q.recheck, 'pas de preuve écrite : pas « déjà su »');
+  assert.ok(!Pn.q.known && !Pn.q.recheck, 'pas de preuve écrite : pas « déjà su »'); assert.ok(!inHerd(Pn.q), 'pas de preuve écrite : pas encore dans le troupeau');
 });
 t('Mot écrit sans sa préposition : second essai, sans erreur et sans montrer la préposition', () => {
   const fr = { lang: 'fr', either: false }, en = { lang: 'en', either: false }, es = { lang: 'es', either: false };
@@ -2869,6 +2869,9 @@ t('Pronom de personne après la préposition (français, espagnol) : toujours ju
   assert.ok(ok('To look after someone', { lang: 'en' }, 'to look after him') && !ok('To look after someone', { lang: 'en', tonic: true }, 'to look after lui'), 'l’anglais ne change pas');
   assert.ok(tonicAsk("Penser à quelqu'un", 'fr') && tonicAsk('Penser à', 'fr') && tonicAsk('Acercarse a alguien', 'es') && !tonicAsk("Se souvenir de quelqu'un", 'fr') && !tonicAsk('Penser à quelque chose', 'fr') && !tonicAsk('To look at someone', 'en'));
   assert.ok(dativeHead("Téléphoner à quelqu'un", 'fr') && dativeHead('Llamar a alguien', 'es') && dativeHead("Rendre visite à quelqu'un", 'fr') && !dativeHead("Penser à quelqu'un", 'fr') && !dativeHead("S'adresser à quelqu'un", 'fr'));
+  for (const [w, x] of [["Ne pas téléphoner à quelqu'un", 'ne pas téléphoner à lui'], ["Bien parler à quelqu'un", 'bien parler à lui'], ["Confier quelque chose à quelqu'un", 'confier quelque chose à lui']]) assert.ok(!ok(w, frT, x), x);
+  assert.ok(!ok('Volver a llamar a alguien', esT, 'volver a llamar a él') && !ok('Seguir a alguien', esT, 'seguir a él'));
+  assert.ok(ok("Faire attention à quelqu'un", frT, 'faire attention à elle') && ok("Prêter attention à quelqu'un", fr, "prêter attention à quelqu'un"));
   const t0 = Date.now(); for (const w of ['x ' + "quelqu'un ".repeat(40) + 'de quelqu\'un', 'a '.repeat(190) + 'à', '<img src=x> à quelqu\'un']) assert.ok(answersPR(w, frT).length <= 600); assert.ok(Date.now() - t0 < 400, 'paquet forgé : borné');
   // La case : une IA ou un tableur la PROPOSE ('ask', sans effet) ; l'enseignant confirme en enregistrant (true) ; le fichier remis aux étudiants garde la confirmation.
   const J = (tonic, confirmed) => deckFromJSON(JSON.stringify({ name: 'Pronoms (B1)', lang: 'fr', level: 'B1', cards: [

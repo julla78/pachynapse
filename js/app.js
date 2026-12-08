@@ -378,6 +378,8 @@ function keepDoubts(deck) {
   // Même fiche, même mot, même sens ET même langue de paquet : une note ne suit pas une fiche qui a changé.
   const sameNote = (x, y) => ['lang', 'word', 'right', 'partial', 'same', 'other', 'alt'].every(k => x[k] === y[k]);
   for (const c of deck.cards) if (c.falseFriend && old.lang === deck.lang && Object.hasOwn(old.byId, c.id) && old.byId[c.id].word === c.word && old.byId[c.id].definition === c.definition) for (const f of c.falseFriend) if ((old.byId[c.id].falseFriend || []).some(o => o.checked === true && sameNote(o, f))) f.checked = true;
+  // De même pour la case « le pronom reste après le verbe » : confirmée ici, elle le reste si le fichier la propose encore pour le même mot.
+  for (const c of deck.cards) if (c.tonic === 'ask' && old.lang === deck.lang && Object.hasOwn(old.byId, c.id) && old.byId[c.id].word === c.word && old.byId[c.id].tonic === true) c.tonic = true;
 }
 const saveDecks = () => store.set('decks', S.decks.map(serialize));
 const saveSettings = () => store.set('settings', { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, sound: S.sound, voice: S.voice, remind: S.remind, savedAt: S.savedAt, langs: S.langs, langsAsked: S.langsAsked, langsOther: S.langsOther });

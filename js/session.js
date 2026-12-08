@@ -761,8 +761,10 @@ export class Session {
       // Un mot prouvé au positionnement ne devient « déjà su » que par la preuve écrite sans aide (item.proof). Si la fiche ne
       // peut plus être écrite (définition devenue un nombre, fiche en deux morceaux), ou si l'état vient d'une sauvegarde,
       // la question posée n'est pas une preuve : le mot redevient un mot comme les autres (relecture de sécurité du 5 décembre 2026).
-      if (P[card.id]?.recheck === true && !(item.proof && activity.type === 'type' && !activity.aided)) { P[card.id] = { ...P[card.id] }; delete P[card.id].recheck; }
+      const unproved = P[card.id]?.recheck === true && !(item.proof && activity.type === 'type' && !activity.aided);
+      if (unproved) { P[card.id] = { ...P[card.id] }; delete P[card.id].recheck; }
       P[card.id] = review(P[card.id], grade, now);
+      if (unproved && P[card.id].box >= HERD_BOX) P[card.id].box = HERD_BOX - 1;      // pas de preuve écrite sans aide ce jour-là : pas encore dans le troupeau
       if (fresh) { P[card.id].born = now; this.stats.fresh++; }      // sans écran de découverte, le mot naît à sa première réponse
       if (this.planned && grade !== 'good') P[card.id].weak = now;      // raté, aidé ou hésité : proposé en seconde séance le jour même
       if (P[card.id].box > before) this.stats.up.push(card.id);

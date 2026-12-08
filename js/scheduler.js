@@ -13,8 +13,8 @@ export const HERD_BOX = 4;      // un mot rejoint le troupeau quand il atteint l
 // sans aide ce jour-là, il est « déjà su » (known) : il rejoint le troupeau et ne revient pas avant trente-cinq jours (la
 // durée d'un cours de cinq semaines), tant qu'il est réussi sans aide. Raté ou aidé une seule fois, à la confirmation ou
 // plus tard, il redevient un mot comme les autres. En attendant sa confirmation, il est en boîte 3, hors du troupeau :
-// une seule réponse, le jour où la liste vient d'être lue, ne fait pas un éléphant adulte. Une confirmation aidée le monte
-// en boîte 4 comme tout mot de la boîte 3 réussi avec aide, sans le drapeau « déjà su » ni les trente-cinq jours.
+// une seule réponse, le jour où la liste vient d'être lue, ne fait pas un éléphant adulte. Une confirmation aidée ou hésitante
+// le laisse en boîte 3, sous le troupeau, sans le drapeau « déjà su » ni les trente-cinq jours (9 décembre 2026).
 export const KNOWN_DAYS = 35;
 export function known(now = Date.now()) {
   const st = review(undefined, 'good', now), next = new Date(now).setHours(24, 0, 0, 0);      // minuit prochain, heure de l'appareil : jamais le jour même
