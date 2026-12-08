@@ -119,7 +119,7 @@ with sync_playwright() as p:
     page.screenshot(path=out + '/plan-1b-preuve.png', full_page=True); page.click('.feedback [data-action=next]')
     for _ in range(2):
         page.wait_for_selector('form.typed'); page.fill('form.typed input[name=answer]', 'zzzzzz'); page.click('form.typed button.primary'); page.wait_for_selector('.feedback')
-        assert 'Pas encore su' in txt('.feedback h3') and 'tu l’apprendras avec les autres' in txt('.feedback'); page.click('.feedback [data-action=next]')
+        assert 'En cours d’acquisition' in txt('.feedback h3') and 'tu l’apprendras avec les autres' in txt('.feedback'); page.click('.feedback [data-action=next]')
     page.wait_for_selector('.done'); assert 'Mots prouvés : 1' in txt('.done') and f'Mots à apprendre : {n_cards - 1}' in txt('.done'), txt('.done')
     placed = state(f"progress['{did}']"); known = [k for k, v in placed.items() if not k.startswith('_')]
     assert len(known) == 1 and placed[known[0]]['recheck'] is True and 'known' not in placed[known[0]] and placed[known[0]]['box'] == 3 and '_plan' not in placed, placed      # prouvé, à confirmer un autre jour : pas encore dans le troupeau

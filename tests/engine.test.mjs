@@ -1545,7 +1545,7 @@ t('15c et garde-fou : un mot prouvé par écrit est redemandé un autre jour ; c
   const good = review(ok1, 'good', T0 + 6 * DAY15); assert.equal(good.known, true); assert.ok(good.fsrs.due >= T0 + 41 * DAY15 - 1000, 'réussi à la reprise générale : pas avant trente-cinq jours de plus');
   const hard = review(ok1, 'hard', T0 + 6 * DAY15); assert.ok(!hard.known && hard.fsrs.due < T0 + 41 * DAY15, 'aidé ou hésitant : il redevient un mot comme les autres');
   const again = review(ok1, 'again', T0 + 6 * DAY15); assert.ok(!again.known && again.box === 3 && again.fsrs.due < T0 + 9 * DAY15, 'raté : circuit normal');
-  const h1 = review(st, 'hard', T0 + DAY15); assert.ok(!h1.known && !h1.recheck && h1.fsrs.due < T0 + 20 * DAY15, 'confirmation aidée : un mot comme les autres');
+  const h1 = review(st, 'hard', T0 + DAY15); assert.ok(!h1.known && !h1.recheck && h1.fsrs.due < T0 + 20 * DAY15, 'confirmation aidée : un mot comme les autres'); assert.ok(h1.box === 3 && !inHerd(h1), 'confirmation aidée ou hésitante : pas dans le troupeau');
   const a1 = review(st, 'again', T0 + DAY15); assert.ok(!a1.known && !a1.recheck && a1.box === 2 && !inHerd(a1), 'confirmation ratée : un mot à apprendre');
   const kept = cleanState15({ ...st, weak: T0, evil: '<img>' }, T0 + 1000); assert.equal(kept.recheck, true); assert.equal(kept.weak, T0); assert.ok(!('evil' in kept));
   assert.equal(cleanState15({ ...ok1 }, T0 + 2 * DAY15).known, true); assert.ok(!('recheck' in cleanState15({ ...st, recheck: 'oui' }, T0)), 'ni texte ni valeur étrangère');
@@ -2832,6 +2832,19 @@ t('Conseil des gros paquets : minutes par jour, jours à conseiller, taille de p
   many(); assert.ok(many() < 50 && many() < 50, 'résultat gardé par paquet : un dessin ne coûte rien');
   assert.strictEqual(A({ cards: 100, days: 6 }), big, 'même paquet, même jour : même résultat');
   for (const l of ['fr', 'en', 'es']) for (const k of ['auLoad', 'auLoadDo', 'auLoadMax', 'auLoadMaxDo', 'auLoadFree', 'auLoadFreeDo', 'auLoadFreeMax', 'auLoadFreeMaxDo', 'fEstimateDays']) assert.ok(STR_FU[l][k], k + ' (' + l + ')');
+});
+
+import { loadSig } from '../js/deck.js';
+t('Conseil des gros paquets replié par « J’ai compris » : gardé chez l’enseignant, jamais dans le fichier des étudiants, et il revient si le paquet change', () => {
+  const d = demoDeck(); d.days = 6; prepare(d); const sig = loadSig(d);
+  assert.match(sig, /^\d+\/6\/0$/); d.loadSeen = sig; prepare(d); assert.equal(d.loadSeen, sig, 'gardé par prepare');
+  assert.equal(serialize(d).loadSeen, sig, 'enregistré avec le paquet'); assert.ok(!('loadSeen' in JSON.parse(deckToJSON(d))), 'absent du fichier remis aux étudiants');
+  d.days = 9; assert.notEqual(loadSig(d), d.loadSeen, 'jours changés : le conseil revient'); d.days = 6; d.seen = true; assert.notEqual(loadSig(d), d.loadSeen, '« déjà vus en classe » changé : le conseil revient');
+  for (const bad of ['<img src=x>', 12, {}, '85/6/2', '85/6/1/x']) { d.loadSeen = bad; prepare(d); assert.equal(d.loadSeen, undefined, 'valeur forgée écartée'); }
+  const back = deckFromJSON(JSON.stringify({ ...JSON.parse(deckToJSON(d)), loadSeen: loadSig(d) })); assert.equal(back.loadSeen, undefined, 'un fichier reçu ne replie jamais le conseil');
+  const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'); assert.ok(app.includes("d.loadSeen !== loadSig(d)") && app.includes("action === 'ack-load'") && app.includes("if (!TEACHER || !dk) return; dk.loadSeen = loadSig(dk)"));
+  for (const l of ['fr', 'en', 'es']) assert.ok(STR_FU[l].auGotIt && STR_FU[l].plcNo, l);
+  assert.equal(STR_FU.fr.plcNo, 'En cours d’acquisition\u00a0!');
 });
 
 await Promise.all(pending);

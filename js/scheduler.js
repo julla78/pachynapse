@@ -39,6 +39,9 @@ export function review(state, grade, now = Date.now()) {
   };
   // Confirmation d'un mot prouvé au positionnement (recheck), ou mot déjà su réussi de nouveau : trente-cinq jours au moins.
   if ((state?.known === true || state?.recheck === true) && grade === 'good') { out.known = true; out.box = Math.max(out.box, HERD_BOX); out.fsrs.due = Math.max(out.fsrs.due, now + KNOWN_DAYS * DAY); }
+  // Mot prouvé redemandé (recheck) et réussi seulement avec une aide ou une hésitation : il redevient un mot ordinaire et
+  // reste SOUS le troupeau. Un éléphant ne rejoint le troupeau que par un mot écrit de tête, sans aide, un autre jour.
+  else if (state?.recheck === true && grade !== 'again') out.box = Math.min(out.box, HERD_BOX - 1);
   return out;
 }
 

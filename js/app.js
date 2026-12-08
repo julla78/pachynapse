@@ -1,6 +1,6 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
-import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
+import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
 import { summary, boxOf, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
 import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses } from './match.js';
@@ -1124,7 +1124,7 @@ function auditView(d) {
   { const one = d.cards.filter(c => c.image && !c.image2 && !c.sheet2 && secondOf(c.word, c.pos, d.lang)); if (one.length) found.push({ key: 'auOneImage', cards: one, warn: false }); }
   // Gros paquet : minutes par jour au pas du cours, jours à conseiller, taille de paquet qui tiendrait (plan.js, loadAdvice).
   { const L = loadAdvice({ cards: d.cards.length, days: d.days, perNew: perNew(d), sec: startSec(d) });
-    if (L) found.push({ key: !L.days ? (L.advise ? 'auLoadFree' : 'auLoadFreeMax') : L.advise ? 'auLoad' : 'auLoadMax', cards: [], warn: false, args: [L.cards, L.days || PLAN_DAYS.min, L.avg, L.max, L.target, L.advise || PLAN_DAYS.max, L.split] }); }
+    if (L && d.loadSeen !== loadSig(d)) found.push({ ack: true, key: !L.days ? (L.advise ? 'auLoadFree' : 'auLoadFreeMax') : L.advise ? 'auLoad' : 'auLoadMax', cards: [], warn: false, args: [L.cards, L.days || PLAN_DAYS.min, L.avg, L.max, L.target, L.advise || PLAN_DAYS.max, L.split] }); }
   const warn = found.filter(f => f.warn), tips = found.filter(f => !f.warn);
   if (!found.length) return `<p class="audit ok">${t('auOk')}</p>`;
   // Chaque remarque dit quoi faire, et chaque mot est un bouton qui ouvre sa fiche : l'enseignant n'a rien à chercher.
@@ -1133,7 +1133,7 @@ function auditView(d) {
   const item = f => `<li><p class="autext">${t(f.key, ...(f.args || [f.cards.length, d.cards.length, d.level]))}</p>
       <p class="audo"><b>${t('auDo')}</b> ${t(f.key + 'Do', ...(f.args || []))}</p>
       ${f.lines?.length ? `<ul class="aulines" lang="${esc(d.lang)}">${f.lines.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
-      <p class="aucards">${f.cards.slice(0, 10).map(word).join('')}${f.cards.length > 10 ? `<span class="meta">${t('auMore', f.cards.length - 10)}</span>` : ''}${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}</p></li>`;
+      <p class="aucards">${f.cards.slice(0, 10).map(word).join('')}${f.cards.length > 10 ? `<span class="meta">${t('auMore', f.cards.length - 10)}</span>` : ''}${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}${f.ack ? `<button type="button" class="link" data-action="ack-load" data-id="${esc(d.id)}">${t('auGotIt')}</button>` : ''}</p></li>`;
   return `<details class="audit${warn.length ? ' warn' : ''}"><summary>${warn.length ? t('auSum', warn.length, tips.length) : t('auSum0', tips.length)}</summary>
     <p class="sethint">${t('auHow')}</p>
     ${warn.length ? `<h3 class="auh w">${t('auFixH', warn.length)}</h3><ul class="aulist">${warn.map(item).join('')}</ul>` : ''}
@@ -2407,6 +2407,9 @@ app.addEventListener('click', e => {
   else if (action === 'edit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; if (b.closest('form')) S.notice = null; window.scrollTo?.(0, 0); render(); }
   // Conseil des gros paquets : « Modifier » ouvre le paquet sur le champ des jours conseillés.
   else if (action === 'edit-days') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.notice = null; render(); const f = app.querySelector('input[name=days]'); f?.scrollIntoView?.({ block: 'center' }); f?.focus({ preventScroll: true }); }
+  // « J'ai compris » : le conseil des gros paquets se replie pour ce paquet ; il revient si le nombre de mots, les jours
+  // conseillés ou « mots déjà vus en classe » changent (l'estimation n'est alors plus la même).
+  else if (action === 'ack-load') { const dk = S.decks.find(x => x.id === id); if (!TEACHER || !dk) return; dk.loadSeen = loadSig(dk); saveDecks(); render(); }
   else if (action === 'fix-card') {      // depuis le contrôle du paquet : ouvre la fiche du mot touché
     const dk = S.decks.find(x => x.id === b.dataset.deck); if (!TEACHER || !dk || !Object.hasOwn(dk.byId, id)) return;
     const c = dk.byId[id]; S.editId = dk.id; S.cardId = id; S.draft = { image: c.image, image2: c.image2, audio: c.audio }; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render();

@@ -512,6 +512,8 @@ export function prepare(deck) {
   if (typeof deck.grid !== 'string' || !/^\d{1,2}x\d{1,2}$/.test(deck.grid)) deck.grid = '3x3';        // cases d'une planche d'images : colonnes x rangées
   deck.days = adviseDays(deck.days) || undefined;      // jours conseillés : un entier de 4 à 60, sinon rien
   deck.seen = deck.seen === true ? true : undefined;   // mots déjà vus en classe : vrai, ou rien
+  // Conseil des gros paquets replié par l'enseignant (« J'ai compris ») : l'empreinte du paquet à ce moment-là, ou rien.
+  deck.loadSeen = typeof deck.loadSeen === 'string' && /^\d{1,5}\/\d{1,2}\/[01]$/.test(deck.loadSeen) ? deck.loadSeen : undefined;
   // Table sans prototype : un identifiant forgé (« __proto__ », « constructor ») n'y trouve jamais rien.
   deck.byId = Object.assign(Object.create(null), Object.fromEntries(deck.cards.map(c => [c.id, c])));
   return deck;
@@ -582,9 +584,10 @@ export function audit(deck) {
 }
 
 // Forme enregistrable d'un paquet (sans les champs calculés).
+export const loadSig = deck => `${deck.cards.length}/${deck.days || 0}/${deck.seen === true ? 1 : 0}`;   // ce dont dépend le conseil des gros paquets
 export function serialize(deck) {
   return {
-    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, fields: deck.fields, demo: deck.demo,
+    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, fields: deck.fields, demo: deck.demo,
     cards: deck.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c),   // helpLangs, byId et twins sont recalculés
     trash: deck.trash?.length ? deck.trash.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c) : undefined,
   };
@@ -597,7 +600,7 @@ export function deckToJSON(deck) {
   // elles ne s'affichent nulle part, et leur contenu peut être personnel. Ni ces colonnes (extra) ni la liste des
   // noms de colonnes du tableur (fields, que rien ne relit : elle dirait encore « Notes perso » ou « Doute ») ne
   // partent dans le fichier (décision du 26 novembre 2026).
-  const { fields, trash, ...out } = serialize(deck);      // les fiches supprimées restent chez l'enseignant
+  const { fields, trash, loadSeen, ...out } = serialize(deck);      // les fiches supprimées et le conseil replié restent chez l'enseignant
   return JSON.stringify({ elefiches: 1, ...out, cards: out.cards.map(({ doubt, extra, ...c }) => c) }, null, 1);
 }
 // Une IA entoure souvent le paquet d'un bloc de code ou d'une phrase : on ne garde que l'objet JSON.

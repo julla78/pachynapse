@@ -119,12 +119,12 @@ with sync_playwright() as p:
     # Réussite au second essai seulement (une lettre d'écart, puis la bonne réponse) : ce n'est pas une preuve, et l'écran ne dit pas « Prouvé ! ».
     good2 = page.evaluate("window.__elefiches.step.activity.accepted[0]"); second = page.evaluate("window.__elefiches.step.card.id")
     page.wait_for_selector('form.typed'); page.fill('form.typed input[name=answer]', good2[:-1] + ('x' if good2[-1] != 'x' else 'y')); page.click('form.typed button.primary'); page.wait_for_selector('.card.study .again')
-    answer(good2); fbt = flat(page.inner_text('.feedback')); assert 'Pas encore su' in flat(page.inner_text('.feedback h3')) and 'Prouvé' not in fbt and 'autre jour' not in fbt and "tu l'apprendras avec les autres mots" in fbt, fbt
+    answer(good2); fbt = flat(page.inner_text('.feedback')); assert "En cours d'acquisition" in flat(page.inner_text('.feedback h3')) and 'Prouvé' not in fbt and 'autre jour' not in fbt and "tu l'apprendras avec les autres mots" in fbt, fbt
     assert second not in prog(), 'rien n’est enregistré pour ce mot'
     page.screenshot(path=f'{out}/gf-3a2-second-essai-pas-une-preuve.png'); cont()
     # Trois échecs de suite : la preuve s'arrête, il restait deux mots.
     for k in range(3):
-        answer('zzzzzz'); assert 'Pas encore su' in flat(page.inner_text('.feedback h3'))
+        answer('zzzzzz'); assert "En cours d'acquisition" in flat(page.inner_text('.feedback h3'))
         if k < 2: cont()
     assert page.evaluate(f"{S}.session.stopped") is True and page.evaluate(f"{S}.session.remaining") == 0
     cont(); page.wait_for_selector('.done')
@@ -198,6 +198,16 @@ with sync_playwright() as p:
     li.locator('[data-action=edit-days]').click(); page.wait_for_selector('input[name=days]'); assert page.evaluate("document.activeElement && document.activeElement.name") == 'days', 'le champ des jours conseillés a le focus'
     banner = flat(page.inner_text('fieldset.rhythm ~ .banner')); assert f'Pour environ 15 min par jour : {m2.group(1)} jours.' in banner, banner
     page.wait_for_timeout(200); page.screenshot(path=f'{out}/gf-5b-modifier-jours.png')
+    # « J'ai compris » : le conseil se replie pour ce paquet seulement, reste replié après rechargement (le retour du conseil quand le paquet change est contrôlé dans les tests du moteur).
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist .audit'); page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
+    li = page.locator('details.audit .aulist li', has_text='100 mots en 6 jours'); assert flat(li.locator('[data-action=ack-load]').inner_text()) == "J'ai compris"
+    li.locator('[data-action=ack-load]').click(); page.wait_for_timeout(300)
+    page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
+    tips = [flat(x) for x in page.locator('details.audit .aulist li').all_inner_texts()]
+    assert not any(x.startswith('100 mots en 6 jours') for x in tips) and sum(x.startswith('100 mots, sans jours conseillés') for x in tips) == 1, tips
+    page.screenshot(path=f'{out}/gf-5d-conseil-replie.png', full_page=True)
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist'); page.wait_for_timeout(200)
+    assert '100 mots en 6 jours' not in flat(page.inner_text('.decklist')), 'replié : gardé après rechargement'
     c.close(); b.close()
 
 errs = [e for e in all_errs if 'favicon' not in e]
