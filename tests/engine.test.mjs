@@ -913,8 +913,9 @@ t('questions à choix : sens jumeaux jamais opposés, forme du mot piège accord
   const t3 = buildActivity(w, w.cards[4], 1, Math.random, { force: 'cloze-choice' }); assert.ok(t3.type !== 'cloze-choice' || t3.options.every(o => o.endsWith('e')), t3.type + ' ' + JSON.stringify(t3.options));
   // l'adjectif est seul de sa catégorie : jamais de choix ; sans phrase et avec un mot en deux parties, il reste le rappel de tête
   for (let box = 1; box <= 5; box++) assert.ok(!buildActivity(w, w.cards[8], box, Math.random, { vary: true, audio: true }).options);
-  const lone = prepare({ name: 'x', lang: 'fr', level: 'A2', cards: [{ word: 'De… à…', definition: 'Entre deux points.' }] });
-  for (let box = 1; box <= 5; box++) { const a = buildActivity(lone, lone.cards[0], box, Math.random, { vary: true, audio: true }); assert.equal(a.type, 'recall'); assert.ok(SELF.includes('recall') && a.self && a.answer === 'De… à…'); }
+  // (lot « Verbe séparé », décembre 2026 : un mot en DEUX morceaux s'écrit désormais ; le rappel de tête reste pour trois morceaux ou plus)
+  const lone = prepare({ name: 'x', lang: 'fr', level: 'A2', cards: [{ word: 'De… à… en…', definition: 'Entre deux points, en un temps donné.' }] });
+  for (let box = 1; box <= 5; box++) { const a = buildActivity(lone, lone.cards[0], box, Math.random, { vary: true, audio: true }); assert.equal(a.type, 'recall'); assert.ok(SELF.includes('recall') && a.self && a.answer === 'De… à… en…'); }
   const s = new Session(lone, {}, { maxNew: 3, now: Date.UTC(2026, 0, 1) }); let step, n = 0; while ((step = s.next(Date.UTC(2026, 0, 1))) && n++ < 20) { assert.ok(step.intro || step.activity, 'aucune étape sans exercice'); if (!step.intro) s.answer(step, true, Date.UTC(2026, 0, 1)); }
   // mots grammaticaux reconnus par listes fermées ; une fiche de catégorie inconnue n'est jamais proposée avec d'autres
   const kd = (word, lang = 'fr', extra = {}) => suggestKind({ word, ...extra }, lang);
@@ -1895,10 +1896,11 @@ t('catégories : types de fiches, mots d’attente jamais exigés, auxiliaires',
   assert.ok(!audit(d).some(f => f.key === 'auKindLang'));
   // Verbe à particule : jamais une phrase à trous écrite qui ne prend que le verbe (« turn … on »).
   const on = d.cards[1];
-  assert.equal(on.clozes[0].answer, 'turn', 'le premier exemple sépare le verbe : le trou ne prend que « turn »');
+  // Lot « Verbe séparé » (décembre 2026) : le premier exemple sépare le verbe ; la phrase a désormais DEUX trous (« turn », « on »).
+  assert.equal(on.clozes[0].answer, 'turn … on', 'le premier exemple sépare le verbe : deux trous'); assert.ok(on.clozes[0].multi && on.clozes[0].spans.length === 2);
   for (let box = 1; box <= 5; box++) for (let turn = 0; turn < 4; turn++) {
     const a = buildActivity(d, on, box, Math.random, { vary: true, turn, force: 'cloze-type' });
-    if (a.type === 'cloze-type') assert.equal(a.answer.toLowerCase(), 'turn on', 'phrase à trous écrite : seulement avec le verbe entier');
+    if (a.type === 'cloze-type') assert.ok(a.parts ? a.answer.toLowerCase() === 'turn … on' && a.parts.length === 2 : a.answer.toLowerCase() === 'turn on', 'phrase à trous écrite : seulement avec le verbe entier, d’un seul tenant ou en deux trous');
   }
   const typed = buildActivity(d, on, 3, Math.random, { force: 'type' });
   assert.equal(typed.type, 'type'); assert.ok(typed.accepted.includes('to turn on') && typed.accepted.includes('to turn something on')); assert.equal(typed.answer, 'To turn something on', 'la fiche est montrée avec son mot d’attente');
@@ -2896,6 +2898,120 @@ t('Pronom de personne après la préposition (français, espagnol) : toujours ju
   assert.equal(csv.cards[0].tonic, 'ask', 'tableur : proposé, à confirmer'); assert.equal(csv.cards[1].tonic, undefined);
   for (const l of ['fr', 'en', 'es']) for (const k of ['fTonic', 'fTonicHint', 'auTonic', 'auTonicDo', 'auTonicNo', 'auTonicNoDo']) assert.ok(STR_FU[l][k], l + ' ' + k);
   const P = buildPrompts({ lang: 'fr', level: 'B1', name: 'x', words: 'penser à' }), all = JSON.stringify(P); assert.ok(all.includes('\\"tonic\\"') || all.includes('"tonic"'), 'le prompt des IA demande la case');
+});
+
+// ---------- Lot « Verbe séparé » (décembre 2026) : un mot écrit en deux morceaux, variantes A (deux champs) et B (un champ) ----------
+// Groupes synchrones et légers (imports dynamiques évités : rien ne s'exécute dans la fenêtre chronométrée d'un autre groupe).
+import { pieces as piecesVS, halves as halvesVS, unmark as unmarkVS, remark as remarkVS, findSpans as findSpansVS } from '../js/match.js';
+import { splitTyped, SPLIT_FIELDS } from '../js/session.js';
+const mkVS = (word, pos, examples, definition = 'Sens de ' + word + '.', extra = {}) => ({ word, pos, examples, definition, ...extra });
+const nounsVS = [mkVS('A boat', 'nom', ['I see a boat on the river.'], 'A thing that moves on water.'), mkVS('A key', 'nom', ['I lost a key.'], 'A small thing that opens a door.'), mkVS('A shop', 'nom', ['The shop is open.'], 'A place where you buy things.')];
+const deckVS = () => prepare({ name: 'Verbes séparés (A2)', lang: 'en', level: 'A2', cards: [
+  mkVS('To turn something on', 'verbe prépositionnel', ['Can you turn the light on?', 'Turn it on, please.'], 'To make a light start working.'),
+  mkVS('To turn something off', 'verbe prépositionnel', ['She turned the radio off.'], 'To make a light stop working.'),
+  mkVS('To switch something on', 'verbe prépositionnel', ['She switched on the radio.'], 'To start a machine with a button.'),
+  mkVS('Either … or', 'conjonction', ['Either you come with us or you stay here.', 'You can have either tea or coffee.'], 'One of two things, not both.'),
+  mkVS('Neither … nor', 'conjonction', ['Neither my brother nor my sister can swim.'], 'Not one and not the other.'),
+  mkVS('Both … and', 'conjonction', ['Both my mother and my father work here.'], 'The two things together.'),
+  mkVS('To give something away', 'verbe prépositionnel', ['She [gave] her old books [away].'], 'To give something for free.'),
+  mkVS('To turn … down', 'verbe prépositionnel', ['He turned the volume down.'], 'To make a sound less loud.'), ...nounsVS] });
+t('verbe séparé : les deux morceaux sont repérés dans la phrase, le verbe non séparé ne change pas', () => {
+  const en = { lang: 'en' }, cut = (s, w, h = en) => { const f = findSpansVS(s, w, h); return f ? f.spans.map(p => s.slice(p.start, p.end)).join('|') + (f.multi ? ' +' : '') : null; };
+  assert.equal(cut('Can you turn the light on?', 'To turn something on'), 'turn|on +'); assert.equal(cut('Turn it on, please.', 'To turn something on'), 'Turn|on +');
+  assert.equal(cut('She turned the radio off.', 'To turn something off'), 'turned|off +'); assert.equal(cut('He talked me into it.', 'To talk someone into something'), 'talked|into +');
+  // Rien de cassé : d'un seul tenant, le trou reste unique ; sans langue anglaise, rien ne change ; une liaison ou une virgule entre les deux arrête la recherche.
+  assert.equal(cut('She turned on the radio.', 'To turn something on'), 'turned on'); assert.equal(cut('Please turn on the light.', 'To turn something on'), 'turn on');
+  assert.equal(cut('Can you turn the light on?', 'To turn something on', true), 'turn'); assert.equal(cut('Je donne un livre à Paul.', "Donner quelque chose à quelqu'un", { lang: 'fr' }), 'donne');
+  assert.equal(cut('She turned the page and went on reading.', 'To turn something on'), 'turned'); assert.equal(cut('Turn left, then go on.', 'To turn something on'), 'Turn');
+  assert.equal(cut('I turn one big old grey kitchen radio on.', 'To turn something on'), 'turn', 'plus de cinq mots entre les deux : pas un complément');
+  assert.equal(cut('Je paie un loyer.', 'Un loyer', false), 'loyer'); assert.equal(cut('Either you come or you stay.', 'Either … or', false), 'Either|or +');
+  assert.equal(cut('He turned the volume down.', 'To turn … down'), 'turned|down +', 'verbe noté en deux morceaux : le « to » n’est pas dans la phrase');
+  // Les morceaux d'une fiche.
+  assert.deepEqual(piecesVS('Either … or'), [['either', 'or']]); assert.deepEqual(piecesVS('Soit… soit'), [['soit', 'soit']]); assert.deepEqual(piecesVS('Ne… pas'), [['ne', 'pas']]); assert.deepEqual(piecesVS('Ni... ni'), [['ni', 'ni']]);
+  assert.deepEqual(piecesVS('To turn … on', en), [['to turn', 'on']]); assert.deepEqual(piecesVS('De… à… en…'), []); assert.deepEqual(piecesVS('Un chat'), []); assert.deepEqual(piecesVS('To turn something on', en), []);
+  assert.deepEqual(halvesVS('To turn something on', en), [['to turn', 'on']]); assert.deepEqual(halvesVS('To look after someone', en), []); assert.deepEqual(halvesVS("Donner quelque chose à quelqu'un", { lang: 'fr' }), []);
+  // Deux endroits marqués par l'enseignant ; un seul, ou trois : comme avant (le premier).
+  const [text, m] = unmarkVS('Can you [turn] the light [on]?'); assert.equal(text, 'Can you turn the light on?'); assert.deepEqual(m, [8, 12, 23, 25]); assert.equal(remarkVS(text, m), 'Can you [turn] the light [on]?');
+  assert.deepEqual(unmarkVS('Je paie un [loyer].'), ['Je paie un loyer.', [11, 16]]); assert.deepEqual(unmarkVS('[a] [b] [c]')[1], [0, 1]); assert.equal(remarkVS('Je paie un loyer.', [11, 16]), 'Je paie un [loyer].');
+  const d = deckVS(), give = d.cards[6]; assert.equal(give.clozes[0].answer, 'gave … away'); assert.ok(give.clozes[0].multi && give.clozes[0].n === 2); assert.deepEqual(give.marks, [[4, 8, 23, 27]]);
+  const back = deckFromJSON(deckToJSON(d)); assert.deepEqual(back.cards[6].marks, [[4, 8, 23, 27]], 'les deux marques suivent le paquet'); assert.equal(back.cards[6].clozes[0].answer, 'gave … away');
+  // Paquet forgé : marques folles, mots répétés, texte hostile. Rien ne lève d'erreur, tout reste borné.
+  const t0 = Date.now();
+  for (const marks of [[[4, 8, 2, 3]], [[0, 1, 5, 999]], [[1.5, 2, 3, 4]], [['a', 'b', 'c', 'd']], [[-1, 2, 3, 4]], [[0, 0, 0, 0]]]) { const c = clozes({ word: 'To give something away', examples: ['She gave it away.'], marks }, en); assert.ok(c.every(x => x.spans.every(sp => sp.start >= 0 && sp.end <= 17 && sp.end > sp.start))); }
+  const long = 'turn '.repeat(60) + 'on'; assert.ok(findSpansVS(long, 'To turn something on', en) !== undefined); assert.ok(findSpansVS('turn the ' + 'x '.repeat(140) + 'on', 'To turn something on', en));
+  assert.deepEqual(piecesVS('a … '.repeat(100) + 'b'), []); assert.ok(piecesVS('<img src=x onerror=alert(1)> … <b>').length <= 1); assert.ok(unmarkVS('[a]'.repeat(100))[1].length === 2);
+  assert.ok(halvesVS('to x ' + 'someone '.repeat(50) + 'on', en).length <= 1); assert.ok(Date.now() - t0 < 400, 'paquet forgé : borné');
+});
+t('verbe séparé : phrase à deux trous, jugement des variantes A et B', () => {
+  const d = deckVS(), build = (i, force = 'cloze-type', box = 1) => buildActivity(d, d.cards[i], box, () => 0.3, { force });
+  assert.ok(SPLIT_FIELDS === 1 || SPLIT_FIELDS === 2);
+  const on = build(0); assert.equal(on.type, 'cloze-type'); assert.equal(on.cloze.text, 'Can you turn the light on?'); assert.deepEqual(on.parts.map(p => p.answer), ['turn', 'on']); assert.deepEqual(on.accepted, ['turn on']); assert.equal(on.answer, 'turn … on');
+  assert.deepEqual(clozeParts(on.cloze).map(p => (p.blank ? '___' : p.text)).join(''), 'Can you ___ the light ___?');
+  const A = (a, x, y, second = false) => judge([x, y], a, d, second, 2), B = (a, x, second = false) => judge(x, a, d, second, 1);
+  // Acceptations : forme exacte, majuscule, ponctuation de phrase jamais comptée ; B : espace ou points de suspension.
+  for (const r of [A(on, 'turn', 'on'), A(on, 'Turn', 'ON'), A(on, ' turn ', 'on?'), B(on, 'turn on'), B(on, 'turn … on'), B(on, 'turn ... on'), B(on, 'turn…on'), B(on, 'Turn on.'), B(on, '  turn   on ')]) assert.ok(r.ok && !r.retry, JSON.stringify(r));
+  // Refus : inversés, un seul morceau, un morceau faux, tout dans le premier champ, le complément recopié.
+  for (const r of [A(on, 'on', 'turn'), A(on, 'turn', ''), A(on, '', 'on'), A(on, 'turn', 'in'), A(on, 'put', 'on'), A(on, 'turn on', ''), A(on, 'turn', 'off'), B(on, 'on turn'), B(on, 'turn'), B(on, 'on'), B(on, 'turn in'), B(on, 'turn the light on'), B(on, 'turnon')]) assert.deepEqual(r, { ok: false }, JSON.stringify(r));
+  assert.ok(A(on, '', '').empty && A(on, ' ', '  ').empty && B(on, '').empty && B(on, '   ').empty, 'rien d’écrit : rien n’est jugé');
+  // Une lettre d'écart (A2 : dès quatre lettres) : second essai ; au second essai, le même écart est une erreur ; un écart dans chaque morceau aussi.
+  for (const r of [A(on, 'turm', 'on'), B(on, 'turm on'), B(on, 'trn … on')]) { assert.equal(r.retry, true, JSON.stringify(r)); assert.equal(r.accent, false); assert.equal(r.part, 0); }
+  assert.equal(A(on, 'turm', 'on', true).ok, false); assert.equal(B(on, 'turm on', true).ok, false); assert.equal(A(on, 'turm', 'on', true).retry, undefined);
+  assert.deepEqual(A(on, 'turn', 'om'), { ok: false }, '« om » pour « on » : deux lettres, pas de second essai'); assert.ok(A(on, 'turn', 'on', true).ok, 'la bonne réponse au second essai');
+  // Forme conjuguée : l'infinitif est accepté (avec ou sans « to »), une autre forme du bon verbe donne un second essai.
+  const off = build(1); assert.deepEqual(off.parts.map(p => p.answer), ['turned', 'off']); assert.deepEqual(off.parts[0].lemmas, ['to turn']);
+  assert.deepEqual(A(off, 'turned', 'off'), { ok: true }); assert.deepEqual(B(off, 'turned off'), { ok: true });
+  for (const r of [A(off, 'turn', 'off'), A(off, 'to turn', 'off'), B(off, 'turn off'), B(off, 'to turn off'), B(off, 'turn … off')]) assert.deepEqual(r, { ok: true, note: 'form' }, JSON.stringify(r));
+  for (const r of [A(off, 'turning', 'off'), B(off, 'turning off'), B(off, 'turns … off')]) { assert.ok(r.retry && (r.shape || r.accent === false), JSON.stringify(r)); }
+  assert.deepEqual(A(off, 'turning', 'off'), { retry: true, shape: true, part: 0 }); assert.equal(A(off, 'turning', 'off', true).ok, false); assert.deepEqual(A(off, 'turning', 'of'), { ok: false }); assert.deepEqual(A(off, 'off', 'turned'), { ok: false });
+  // Deux marques de l'enseignant, verbe irrégulier ; verbe noté en deux morceaux.
+  const give = build(6); assert.deepEqual(give.parts.map(p => p.answer), ['gave', 'away']); assert.ok(A(give, 'gave', 'away').ok && B(give, 'give away').note === 'form' && !A(give, 'away', 'gave').ok);
+  const down = build(7); assert.equal(down.type, 'cloze-type'); assert.deepEqual(down.parts.map(p => p.answer), ['turned', 'down']); assert.ok(B(down, 'turned down').ok && A(down, 'turn', 'down').note === 'form');
+  // Le verbe non séparé et la fiche ordinaire : une seule réponse, comme avant, quel que soit le réglage.
+  const sw = build(2); assert.equal(sw.type, 'cloze-type'); assert.ok(!sw.parts && sw.answer === 'switched on'); assert.ok(judge('switched on', sw, d, false, 1).ok && judge('switched on', sw, d, false, 2).ok && judge('switch on', sw, d, false, 2).note === 'form');
+  const boat = build(8); assert.ok(!boat.parts && boat.accepted.length === 1);
+  // Un verbe en deux morceaux n'a pas de phrase à choix (comme avant) ; aucune question ne demande deux fiches à la fois.
+  for (const i of [0, 1, 6, 7]) assert.notEqual(build(i, 'cloze-choice').type, 'cloze-choice');
+  for (const i of [0, 1, 3, 6, 7]) for (let box = 1; box <= 5; box++) { const a = buildActivity(d, d.cards[i], box, () => 0.4, { vary: true, turn: box }); assert.equal(a.cardId, d.cards[i].id); if (a.parts) assert.equal(a.parts.length, 2); }
+  // Lecture d'un seul champ : coupe aux points, sinon chaque espace ; bornée.
+  assert.deepEqual(splitTyped('not only but also', 1), [['not', 'only but also'], ['not only', 'but also'], ['not only but', 'also']]); assert.deepEqual(splitTyped(['a', 'b'], 2), [['a', 'b']]); assert.deepEqual(splitTyped('a', 2), [['a', '']]);
+  assert.ok(splitTyped('x '.repeat(5000), 1).length <= 11 && splitTyped('…'.repeat(5000), 1).length === 1 && splitTyped(null, 1).length === 1 && splitTyped([null], 2).length === 1);
+  const t0 = Date.now(); for (const v of ['x '.repeat(5000), '. '.repeat(5000), '…'.repeat(3000), 'turn ' + '.'.repeat(4000) + ' on', '<img src=x onerror=alert(1)> on']) { assert.equal(B(on, v).ok, false); assert.equal(A(on, v, v).ok, false); } assert.ok(Date.now() - t0 < 400, 'réponse forgée : bornée');
+});
+t('verbe séparé : fiches notées en deux morceaux (trois langues), écrites d’après le sens ; rien de cassé ailleurs', () => {
+  const d = deckVS(), either = d.cards[3];
+  // « Either … or » : choix en boîtes 1 et 2, phrase à deux trous en boîte 3, phrase à ordonner en boîte 4, écrit d'après le sens en boîte 5.
+  assert.deepEqual([1, 2, 3, 4, 5].map(box => buildActivity(d, either, box, () => 0.3, {}).type), ['qcm', 'qcm-rev', 'cloze-type', 'order', 'type']);
+  const cz = buildActivity(d, either, 1, () => 0.3, { force: 'cloze-type' }); assert.equal(clozeParts(cz.cloze).map(p => (p.blank ? '___' : p.text)).join(''), '___ you come with us ___ you stay here.');
+  assert.equal(buildActivity(d, either, 1, () => 0.3, { force: 'cloze-choice' }).type, 'cloze-choice', 'la phrase à choix reste');
+  const ty = buildActivity(d, either, 5, () => 0.3, { force: 'type' }); assert.equal(ty.type, 'type'); assert.equal(ty.answer, 'Either … or'); assert.deepEqual(ty.parts.map(p => p.accepted), [['either'], ['or']]); assert.equal(ty.hint, 'e…');
+  const A = (a, deck, x, y, second = false) => judge([x, y], a, deck, second, 2), B = (a, deck, x, second = false) => judge(x, a, deck, second, 1);
+  assert.ok(A(ty, d, 'either', 'or').ok && A(ty, d, 'Either', 'Or').ok && B(ty, d, 'either or').ok && B(ty, d, 'Either … or').ok && B(ty, d, 'either ... or').ok);
+  for (const r of [A(ty, d, 'or', 'either'), A(ty, d, 'either', ''), A(ty, d, 'either', 'and'), B(ty, d, 'or either'), B(ty, d, 'either'), B(ty, d, 'neither nor')]) assert.deepEqual(r, { ok: false });
+  assert.ok(A(ty, d, 'eithor', 'or').retry && B(ty, d, 'eiter or').retry && !A(ty, d, 'eithor', 'or', true).ok);
+  { const dn = buildActivity(d, d.cards[7], 5, () => 0.3, { force: 'type' }); assert.deepEqual(dn.parts.map(p => p.accepted), [['to turn'], ['down']]); assert.ok(B(dn, d, 'to turn down').ok && A(dn, d, 'turn', 'down').ok && !B(dn, d, 'down turn').ok); }
+  // Le positionnement (« déjà su ») peut désormais faire écrire un mot en deux morceaux ; le verbe à mot d'attente garde sa question d'un seul tenant.
+  const whole = buildActivity(d, d.cards[0], 5, () => 0.3, { force: 'type' }); assert.ok(!whole.parts && whole.accepted.includes('to turn on') && whole.accepted.includes('to turn it on'));
+  // Français et espagnol : accents exigés (second essai), majuscule accentuée, morceaux identiques.
+  const fr = prepare({ name: 'Deux morceaux (B1)', lang: 'fr', level: 'B1', cards: [mkVS('Tantôt… tantôt', 'conjonction', ['Tantôt il rit, tantôt il pleure.']), mkVS('Ne… pas', 'adverbe', ['Je ne sais pas.']), mkVS('Soit… soit', 'conjonction', ['Soit tu viens, soit tu restes.']), mkVS('Ni… ni', 'conjonction', ['Je ne bois ni thé ni café.']), mkVS('Un loyer', 'nom', ['Je paie un loyer.'], 'Argent du logement.', { gender: 'm' })] });
+  const f = i => buildActivity(fr, fr.cards[i], 1, () => 0.3, { force: 'cloze-type' }), g = i => buildActivity(fr, fr.cards[i], 5, () => 0.3, { force: 'type' });
+  assert.deepEqual([0, 1, 2, 3].map(i => clozeParts(f(i).cloze).map(p => (p.blank ? '___' : p.text)).join('')), ['___ il rit, ___ il pleure.', 'Je ___ sais ___.', '___ tu viens, ___ tu restes.', 'Je ne bois ___ thé ___ café.']);
+  for (const i of [0, 1, 2, 3]) { assert.equal(g(i).type, 'type'); assert.equal(g(i).parts.length, 2); }
+  assert.ok(A(f(0), fr, 'Tantôt', 'tantôt').ok && A(f(0), fr, 'tantôt', 'tantôt').ok && B(f(0), fr, 'tantôt tantôt').ok && B(g(0), fr, 'tantôt… tantôt').ok);
+  assert.deepEqual(A(f(0), fr, 'tantot', 'tantôt'), { retry: true, accent: true, slip: 'accent', part: 0 }); assert.deepEqual(B(f(0), fr, 'tantôt tantot'), { retry: true, accent: true, slip: 'accent', part: 1 });
+  assert.deepEqual(A(f(0), fr, 'Tantot', 'tantôt'), { retry: true, accent: true, slip: 'accent', part: 0 }, 'avec une majuscule aussi'); assert.deepEqual(A(f(0), fr, 'tantot', 'tantot'), { ok: false }, 'un écart dans chaque morceau : erreur');
+  assert.ok(A(f(1), fr, 'ne', 'pas').ok && B(g(1), fr, 'ne pas').ok && B(g(1), fr, 'ne… pas').ok && !B(g(1), fr, 'pas ne').ok && !A(f(1), fr, 'ne', 'plus').ok && B(f(3), fr, 'ni ni').ok && A(g(2), fr, 'soit', 'soit').ok);
+  const es = prepare({ name: 'Dos partes (B1)', lang: 'es', level: 'B1', cards: [mkVS('Más… que', 'adverbe', ['Es más alto que yo.']), mkVS('Tanto… como', 'adverbe', ['Trabaja tanto como tú.']), mkVS('Ni… ni', 'conjonction', ['No bebo ni té ni café.']), mkVS('Un barco', 'nom', ['Veo un barco.'], 'Va por el agua.', { gender: 'm' })] });
+  const e0 = buildActivity(es, es.cards[0], 1, () => 0.3, { force: 'cloze-type' }); assert.deepEqual(e0.parts.map(p => p.answer), ['más', 'que']);
+  assert.ok(A(e0, es, 'más', 'que').ok && B(e0, es, 'más que').ok); assert.equal(A(e0, es, 'mas', 'que').retry, true); assert.equal(B(e0, es, 'mas que').accent, true); assert.deepEqual(B(e0, es, 'que más'), { ok: false });
+  // Trois morceaux, ou une définition qui est un nombre : pas de question écrite (cas non traité, comme avant).
+  const three = prepare({ name: 'x', lang: 'fr', level: 'A2', cards: [mkVS('De… à… en…', 'préposition', ['De Paris à Lyon en train.']), mkVS('Un loyer', 'nom', ['Je paie un loyer.']), mkVS('Une clé', 'nom', ['Je perds une clé.'])] });
+  for (const force of ['type', 'cloze-type']) assert.ok(!buildActivity(three, three.cards[0], 3, () => 0.3, { force }).parts);
+  // Une séance entière sur le paquet, dans les deux variantes de jugement : aucune étape sans exercice, aucune erreur levée.
+  for (const fields of [1, 2]) { const s = new Session(deckVS(), {}, { maxNew: 11, now: Date.UTC(2026, 0, 1) }); let step, k = 0;
+    while ((step = s.next(Date.UTC(2026, 0, 1))) && k++ < 80) { assert.ok(step.intro || step.activity); if (step.intro || step.activity.multi) { if (!step.intro) s.answer(step, true, Date.UTC(2026, 0, 1)); continue; }
+      const a = step.activity; if (a.parts) { const good = a.parts.map(p => p.accepted[0]); assert.ok(judge(fields === 2 ? good : good.join(' '), a, s.deck, false, fields).ok, a.answer); } s.answer(step, true, Date.UTC(2026, 0, 1)); } }
+  // Les libellés des deux champs existent dans les trois langues, avec une majuscule.
+  for (const l of ['fr', 'en', 'es']) for (const k of ['part1', 'part2', 'qClozeLong', 'tryShape', 'answerLabel']) assert.ok(STR_FU[l][k] && /^\p{Lu}/u.test(STR_FU[l][k]), l + ' ' + k);
 });
 
 await Promise.all(pending);

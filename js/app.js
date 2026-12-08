@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
 import { summary, boxOf, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
-import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
+import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
@@ -1888,10 +1888,15 @@ function activityView(step, lang) {
     // La ligne « Aide » est AU-DESSUS du champ : sur un téléphone, le clavier cache ce qui est sous le champ actif, jamais ce qui
     // est au-dessus (simulation du 3 décembre 2026 : sous les touches d'accents, elle était cachée sur un grand et un petit écran).
     // Le message du second essai suit la même règle : au-dessus du champ, jamais sous les touches d'accents.
-    const typed = `<form class="typed" data-submit="typed">
+    // Mot en deux morceaux (a.parts ; session.js, SPLIT_FIELDS). Variante A : un champ par morceau, côte à côte, chacun avec son
+    // libellé ; « Entrée » dans le premier passe au second (voir l'écoute du clavier, plus bas). Variante B : le champ habituel,
+    // où les deux morceaux s'écrivent à la suite ; deux marques dans le champ vide rappellent qu'il y a deux morceaux.
+    const pair = !!a.parts && SPLIT_FIELDS === 2;
+    const typed = `<form class="typed${pair ? ' split' : ''}" data-submit="typed">
       ${a.hint && !fb ? `<p class="helpline" id="helpline"><span class="tag">${t('hintLabel')}</span> <span>${a.aid ? `<span class="vh">${t(a.aid === 'opening' ? 'aidOpening' : 'aidInitials', String(a.hint).trim().split(/\s+/).length)} </span>` : ''}<span class="letters" lang="${lang}">${esc(a.hint)}</span></span></p>` : ''}
       ${L.again && !fb ? `<p class="again" role="status">${againText(L)}</p>` : ''}
-      <label>${t('answerLabel')} <input name="answer" maxlength="200" lang="${lang}" ${a.type === 'number' ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typed ?? '')}"` : `autofocus value="${esc(L.value || '')}"`}></label>
+      ${pair ? `<div class="pair">${[0, 1].map(i => `<label>${t(i ? 'part2' : 'part1')} <input name="${i ? 'answer2' : 'answer'}" maxlength="200" lang="${lang}" enterkeyhint="${i ? 'done' : 'next'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typedParts?.[i] ?? '')}"` : `${i ? '' : 'autofocus '}value="${esc(L.values?.[i] || '')}"`}></label>`).join('<span class="dots" aria-hidden="true">…</span>')}</div>`
+      : `<label>${t('answerLabel')} <input name="answer" maxlength="200" lang="${lang}" ${a.type === 'number' ? 'inputmode="numeric"' : ''} ${a.parts ? 'placeholder="…  …" ' : ''}autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typed ?? '')}"` : `autofocus value="${esc(L.value || '')}"`}></label>`}
       ${fb || a.type === 'number' ? '' : keyRow(S.session.deck, lang)}
       ${fb ? '' : `<div class="row"><button class="primary">${t('validate')}</button>${skip}</div>`}</form>`;
     if (a.type === 'cloze-type') body = `<p class="question">${t(canBeLiteral(a.kind) || a.wide ? 'qClozeLong' : 'qClozeType')}</p>${sentence(a.cloze, lang, !!fb)}${hint}${typed}`;
@@ -2102,8 +2107,11 @@ function shiftKeys(row, on) {
   for (const k of row.querySelectorAll('.key[data-low]')) { const low = k.dataset.low || '', ch = on ? upKey(low) || low : low; k.dataset.ch = ch; k.textContent = ch; }
 }
 // Écrit la lettre d'une touche à l'endroit du curseur, sans redessiner l'écran : le texte déjà tapé et le curseur restent en place.
+// Avec deux champs (mot en deux morceaux), la touche écrit dans celui où l'on écrivait en dernier.
+let lastField = '';
+const answerField = study => (lastField === 'answer2' && study?.querySelector('input[name="answer2"]:not(:disabled)')) || study?.querySelector('input[name="answer"], textarea[name="mine"]');
 function typeKey(b) {
-  const el = b.closest('.study')?.querySelector('input[name="answer"], textarea[name="mine"]'), ch = b.dataset.ch || '';
+  const el = answerField(b.closest('.study')), ch = b.dataset.ch || '';
   if (!el || el.disabled || [...ch].length !== 1) return;
   const from = el.selectionStart ?? el.value.length, to = el.selectionEnd ?? from;
   if (el.maxLength > 0 && el.value.length - (to - from) + ch.length > el.maxLength) return el.focus({ preventScroll: true });
@@ -2130,13 +2138,15 @@ function submitTyped(value) {
   // faute, le mot est su. L'essai suivant est jugé comme un premier essai, et sa réussite n'est pas comptée comme aidée.
   // La même autre forme une seconde fois : la forme demandée n'est pas sue.
   const a = S.step.activity, L = S.local || {}, formOnly = !!L.again && !!L.form && !L.accent && !L.slip && !L.cap && !L.article;
+  // Mot en deux morceaux, variante A : value est le couple des deux champs.
+  const both = Array.isArray(value);
   let r = judge(value, a, S.session.deck, !!L.again && !formOnly);
   if (r.empty) return;
   if (formOnly && r.retry && r.form) r = { ok: false, near: true };
   // Mesure locale : secondes entre l'affichage d'une question écrite et sa première validation (vraie séance, hors nombres).
   if (!L.again && S.stepAt && !S.session.challenge && !S.session.placement && a.type !== 'number') addWrite(S.measure, Date.now() - S.stepAt);
-  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, prep: r.prep, value }; sfx('steps'); return render(); }
-  const extra = { typed: value, shown: a.cloze ? a.answer : S.step.card.word };
+  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, prep: r.prep, ...(both ? { values: value } : { value }) }; sfx('steps'); return render(); }
+  const extra = { typed: both ? value.map(x => String(x).trim()).filter(Boolean).join(' ') : value, ...(both ? { typedParts: value } : {}), shown: a.cloze ? a.answer : S.step.card.word };
   // a.aided : l'aide graduée a donné les initiales ou les premiers mots (rattrapage d'une expression ou d'un proverbe) ; la réussite compte comme aidée.
   if (r.ok && (!L.again || formOnly) && !a.aided) return ask({ ok: true, note: r.note }, extra);
   cheer(commit({ ok: !!r.ok, note: r.note, near: r.near }, { ...extra, assisted: (!!L.again && !formOnly) || (!!r.ok && !!a.aided) })); render();
@@ -2492,7 +2502,7 @@ app.addEventListener('click', e => {
   }
   else if (action === 'tour') startTour(id);
   else if (action === 'key') { if (S.view === 'session' && !S.feedback) typeKey(b); }
-  else if (action === 'shift') { if (S.view === 'session' && !S.feedback) { shiftKeys(b.closest('.keys'), b.getAttribute('aria-pressed') !== 'true'); b.closest('.study')?.querySelector('input[name="answer"], textarea[name="mine"]')?.focus({ preventScroll: true }); } }
+  else if (action === 'shift') { if (S.view === 'session' && !S.feedback) { shiftKeys(b.closest('.keys'), b.getAttribute('aria-pressed') !== 'true'); answerField(b.closest('.study'))?.focus({ preventScroll: true }); } }
   else if (action === 'chunk' && !S.feedback && !S.dragged) {
     const L = S.local ??= { picked: [], lock: 0 }, k = +b.dataset.k, i = L.picked.indexOf(k);
     if (i < 0) L.picked.push(k); else if (i >= L.lock) L.picked.splice(i, 1);
@@ -2580,7 +2590,7 @@ app.addEventListener('submit', e => {
     if (raw && !days) { S.notice = { bad: true, text: t('errDays', PLAN_DAYS.min, PLAN_DAYS.max) }; toast(S.notice.text); return; }
     if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
   }
-  else if (kind === 'typed' && !S.feedback) submitTyped(e.target.answer.value);
+  else if (kind === 'typed' && !S.feedback) submitTyped(e.target.answer2 ? [e.target.answer.value, e.target.answer2.value] : e.target.answer.value);
 });
 function applySetting(k, v) {
   if (!['lang', 'help', 'minutes', 'sound', 'voice'].includes(k)) return;          // seuls les réglages connus se modifient
@@ -2644,6 +2654,15 @@ document.addEventListener('keydown', e => {
   const i = ['1', '2', '3', '4'].indexOf(e.key);
   if (i >= 0) app.querySelector(`.option[data-i="${i}"]`)?.click();
 });
+
+// Mot en deux morceaux, deux champs : « Entrée » (la touche « suivant » d'un téléphone) dans le premier champ passe au second,
+// sans valider ; dans le second, elle valide. La validation se fait aussi par le bouton, quel que soit le champ actif.
+app.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || S.locked || sbBusy) return;
+  const f = e.target.closest?.('form.typed.split'), next = f && e.target.name === 'answer' ? f.querySelector('input[name="answer2"]:not(:disabled)') : null;
+  if (next) { e.preventDefault(); next.focus({ preventScroll: true }); }
+});
+app.addEventListener('focusin', e => { if (e.target.matches?.('form.typed input')) lastField = e.target.name; });
 
 // Appuyer sur une touche d'accent ne retire pas le curseur du champ : le clavier du téléphone reste ouvert.
 app.addEventListener('mousedown', e => { if (e.target.closest?.('.key')) e.preventDefault(); });

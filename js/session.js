@@ -1,7 +1,7 @@
 // Pachynapse — déroulement d'une session : quelles fiches, dans quel ordre, sous quelle forme.
 // Les questions se répondent par un choix ou par une réponse courte écrite (un mot ou une expression).
 import { review, isNew, isDue, boxOf, HERD_BOX, known } from './scheduler.js';
-import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped } from './match.js';
+import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped, pieces, halves } from './match.js';
 import { kindOf, isVerb, takesHolder, choosable, longUnit } from './kinds.js';
 export { kindOf };
 import { spec, LIMITS } from './levels.js';
@@ -313,7 +313,8 @@ export const RETRY_GAP = 5;      // mots intercalés avant le premier rattrapage
 // revoir ; cap : sur une majuscule ; article : 'missing' ou 'wrong', seul ou en plus d'un autre écart) ;
 // {retry:true, form} quand c'est l'autre forme du mot ; {retry:true, shape} pour le bon mot à une autre forme que celle
 // de la phrase ; {retry:true, prep} pour le mot de la fiche sans sa préposition ; {empty:true} si rien n'est écrit.
-export function judge(value, a, deck, second = false) {
+export function judge(value, a, deck, second = false, fields = SPLIT_FIELDS) {
+  if (a.parts) return judgeSplit(value, a, deck, second, fields);
   if (a.type === 'number') { const c = v => String(v).replace(/[\s.,]/g, ''); return c(value) ? { ok: c(value) === c(a.answer) } : { empty: true }; }
   const lang = String(deck.lang || '').slice(0, 2), free = ACCENT_FREE.includes(lang), due = ARTICLE_DUE.includes(lang);
   const near = spec(deck).near;
@@ -358,6 +359,44 @@ export function judge(value, a, deck, second = false) {
     return r.accent ? { retry: true, accent: true, slip: r.slip, ...(r.cap ? { cap: true } : {}), ...plus(r) } : r.article ? { retry: true, article: r.article } : { retry: true, accent: false, ...plus(r) };
   }
   return r;
+}
+
+// ---------- Mot en deux morceaux (lot « Verbe séparé », décembre 2026) ----------
+// « Can you ___ the light ___? », « ___ you come with us ___ you stay here. » : UN mot, écrit en deux morceaux. Deux écrans
+// sont à l'essai, et ce réglage choisit entre eux (il est lu par l'affichage, app.js, et par le jugement, ci-dessous) :
+//   2 : variante A, un champ par trou (« Entrée » dans le premier passe au second) ;
+//   1 : variante B, un seul champ où les deux morceaux s'écrivent dans l'ordre, séparés par une espace (« turn on »,
+//       « either or ») ; « turn … on » et « turn ... on » sont acceptés aussi.
+export const SPLIT_FIELDS = 2;
+// Ce que l'étudiant a écrit, ramené aux couples [premier morceau, second morceau] à juger. Avec deux champs : un seul couple.
+// Avec un seul champ : la coupe est aux points de suspension s'il y en a ; sinon chaque espace est une coupe possible (un
+// morceau peut avoir plusieurs mots : « not only … but also »), et la meilleure lecture est retenue. Douze mots lus au plus.
+export function splitTyped(value, fields = SPLIT_FIELDS) {
+  if (fields === 2) { const v = Array.isArray(value) ? value : [value, '']; return [[String(v[0] ?? '').slice(0, 200), String(v[1] ?? '').slice(0, 200)]]; }
+  const text = String((Array.isArray(value) ? value.join(' ') : value) ?? '').slice(0, 400), dots = /…|\.{2,}/.exec(text);
+  if (dots) return [[text.slice(0, dots.index), text.slice(dots.index + dots[0].length)]];
+  const w = text.trim().split(/\s+/).filter(Boolean).slice(0, 12);
+  if (w.length < 2) return [[w[0] || '', '']];
+  return w.slice(1).map((_, k) => [w.slice(0, k + 1).join(' '), w.slice(k + 1).join(' ')]);
+}
+// Chaque morceau est jugé À SA PLACE, avec les règles d'un mot seul (judge) : forme exacte, accents exigés, infinitif accepté
+// dans une phrase, autre forme du bon verbe. Les deux morceaux justes : c'est juste. Un seul écart qui donne droit à un second
+// essai (une lettre, un accent, une autre forme), l'autre morceau étant juste : second essai, avec le message de cet écart.
+// Tout le reste est une erreur ordinaire, sans demi-point : un morceau vide ou faux, les deux morceaux inversés (« on turn »),
+// un écart dans chacun des deux. Rien d'écrit du tout : {empty:true}, comme pour un mot seul.
+function judgeSplit(value, a, deck, second, fields) {
+  const sub = i => ({ type: a.type, accepted: a.parts[i].accepted, lemmas: a.parts[i].lemmas, shapes: a.parts[i].shapes, kind: a.kind, gender: '' });
+  let best = null, rank = -1;
+  for (const pair of splitTyped(value, fields)) {
+    const rs = [0, 1].map(i => judge(pair[i], sub(i), deck, second));
+    const hard = rs.filter(r => !r.ok && !r.retry && !r.empty).length, retry = rs.filter(r => r.retry);
+    const r = rs.every(x => x.empty) ? { ok: false, empty: true } : rs.some(x => x.empty) || hard ? { ok: false } : rs.every(x => x.ok) ? { ok: true, ...(rs.find(x => x.note) ? { note: rs.find(x => x.note).note } : {}) }
+      : retry.length === 1 ? { ...retry[0], part: rs.indexOf(retry[0]) } : { ok: false };
+    const v = r.ok ? 3 : r.retry ? 2 : r.empty ? 0 : 1;
+    if (v > rank) { best = r; rank = v; }
+    if (rank === 3) break;
+  }
+  return best || { ok: false, empty: true };
 }
 
 // L'échelle : la forme de l'exercice dépend de la boîte, et chaque boîte travaille un autre aspect du mot.
@@ -444,11 +483,17 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
   const long = longUnit(kindOf(card, deck.lang)), sentenceWide = c => words2(c.text) <= c.n;
   const line = kindOf(card, deck.lang) === 'formule';      // phrase toute faite : écrite en entier, comme une unité longue
   const typable = c => c && !c.multi && (c.n <= 3 || ((long || line) && !sentenceWide(c))) && !!visible(c.answer), discontinuous = /…|\.\.\./.test(card.word);
+  // Mot en deux morceaux (voir SPLIT_FIELDS) : une phrase à deux trous s'écrit quand elle a exactement deux trous, de trois
+  // mots au plus chacun, et qu'il reste des mots autour. duo : les deux morceaux d'une fiche NOTÉE en deux morceaux (« Either
+  // … or ») ; base2 : ceux de la fiche à l'infinitif, pour l'accepter à la place de la forme de la phrase (« turn », « off »).
+  const duo = pieces(card.word, holds), base2 = halves(card.word, holds);
+  const bit = (c, i) => c.text.slice(c.spans[i].start, c.spans[i].end);
+  const two = c => !!c && c.multi === true && c.spans.length === 2 && [0, 1].every(i => { const x = visible(bit(c, i)).trim(); return !!x && x.split(/\s+/).length <= 3; }) && !sentenceWide(c);
   // Verbe prépositionnel (en anglais : « prepositional & phrasal verbs ») : un trou qui ne prend que le verbe (« turn » dans
   // « Turn the light on. », « pense » dans « J'y pense. ») laisserait à l'écran, ou hors de la question, le petit mot
   // qu'il faut justement retenir. La phrase à trous n'est proposée à l'écrit que si le trou
   // contient le verbe entier ; sinon l'étudiant écrit le verbe d'après son sens.
-  const words = unheld(apos(card.bare).toLowerCase()).replace(ARTICLE, '').trim().split(/\s+/).length;
+  const words = unheld(apos(card.bare).toLowerCase().replace(/…|\.\.\./g, ' ')).replace(ARTICLE, '').trim().split(/\s+/).length;      // les points de « To turn … on » ne sont pas un mot
   const whole = c => kindOf(card, deck.lang) !== 'verbe prépositionnel' || c.n >= words;
   const first = card.clozes.find(c => card.examples[0] && c.text === apos(card.examples[0]));      // phrase à trous du premier exemple
   // Ordre des phrases pour cette rencontre. En séance, il suit le nombre de révisions ; ailleurs (défi, aperçu), le départ est tiré au sort.
@@ -508,6 +553,15 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     return { answer, options, from: Object.fromEntries(keep.filter(d => d.id).map(d => [d.text, d.id])), ...rest, ...(pics ? { pics } : {}) };
   };
   const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: [c.answer], wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [c.answer]), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
+  // Phrase à deux trous, écrite : chaque morceau a sa forme attendue, son infinitif accepté et ses autres formes (second essai).
+  // Aucune forme « sans préposition » (clipped) : un seul morceau juste est une erreur ordinaire.
+  const written2 = c => {
+    const got = [0, 1].map(i => bit(c, i)), all = card.clozes.filter(two);
+    const parts = got.map((x, i) => ({ answer: x, accepted: [x], lemmas: [...new Set(base2.map(h => h[i]))], ...(base2.length ? { shapes: { word: [...new Set(base2.map(h => h[i]))].join(' / '), holds: false, known: all.map(k => bit(k, i)) } } : {}) }));
+    return { cloze: c, answer: c.answer, accepted: [got.join(' ')], parts, wide: true, hint: hint(got.join(' ')), kind, gender: '' };
+  };
+  // Fiche notée en deux morceaux, écrite à partir du sens : les deux morceaux de la fiche, dans l'ordre.
+  const typed2 = () => (duo.length && !isNumber(card.definition) && duo[0].every(visible) ? { answer: card.word, accepted: [duo[0].join(' ')], parts: [0, 1].map(i => ({ answer: duo[0][i], accepted: [...new Set(duo.map(h => h[i]))] })), hint: hint(duo[0].join(' ')), kind, gender: '' } : null);
   // Aux niveaux A1 et A2, le sens se choisit parmi des images quand le paquet en a assez : une définition en langue
   // apprise est elle-même difficile à lire pour un débutant.
   const meanings = extra => {
@@ -545,13 +599,14 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
       // « Adjectif ou nom + préposition », expression : aucun choix, même avec des mots pièges écrits pour la fiche. Verbe prépositionnel :
       // un trou qui ne prend que le verbe laisse la préposition dans la phrase, et elle désigne la réponse (« Il ___ des soldes. »).
       const c = own.length && (!bad(0) || !cl || bad(idxOf(cl))) ? first : cl; if (!c || !choosable(kindOf(card, deck.lang)) || !whole(c)) return null;
+      if (c.multi && (!discontinuous || holds)) return null;      // verbe en deux morceaux (« To turn something on », « To turn … on ») : pas de choix, comme avant ; les autres fiches notées en deux morceaux (« Either … or ») gardent le leur
       const answer = lowerFirst(c.answer, card.word), mine = shuffle(own, rnd).map(text => ({ text }));
       const rest = distractors(deck, card, lures, rnd, d => (d.id === card.id ? answer : formFor(answer, d)), prefer, { form: true, strict: tightGap(c, deck.lang), gender: kindOf(card, deck.lang) === 'nom' && genderGap(c, deck.lang), number: kindOf(card, deck.lang) === 'nom', mixed, sense: mean }).filter(d => !own.includes(d.text));
       return choice(answer, [...mine, ...rest].slice(0, lures), { cloze: c });
     },
-    'cloze-type': () => written(turnClozes.find(c => typable(c) && whole(c))),
+    'cloze-type': () => { const c = turnClozes.find(x => ((typable(x) || two(x)) && whole(x))); return two(c) ? written2(c) : written(c); },
     'situation-type': () => (card.situation && !bad(0) && !awaited(card.echoes?.sit).length ? written(first, { situation: card.situation }) : null),
-    type: () => (discontinuous || isNumber(card.definition) ? null : (v => (v.length ? { answer: form ? form.text : card.word, accepted: v, hint: hint(asWritten(v[0])), ...asked, gender: sex, kind, art: wantsArticle(v), clipped: clipped(form ? form.text : card.word, holds), ...(kind === 'formule' && card.situation && !awaited(card.echoes?.sit).length ? { situation: card.situation } : {}) } : null))(answers(form ? form.text : card.word, holds).filter(visible))),
+    type: () => (discontinuous ? typed2() : isNumber(card.definition) ? null : (v => (v.length ? { answer: form ? form.text : card.word, accepted: v, hint: hint(asWritten(v[0])), ...asked, gender: sex, kind, art: wantsArticle(v), clipped: clipped(form ? form.text : card.word, holds), ...(kind === 'formule' && card.situation && !awaited(card.echoes?.sit).length ? { situation: card.situation } : {}) } : null))(answers(form ? form.text : card.word, holds).filter(visible))),
     order: () => {
       for (const text of rank.map(i => exs[i])) {
         const raw = chunks(text, L.chunks);

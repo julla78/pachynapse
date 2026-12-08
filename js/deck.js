@@ -465,7 +465,7 @@ export function prepare(deck) {
     c.bare = c.word.replace(/\s\([^)]*\)/g, '').trim() || c.word;
     const holds = takesHolder(kindOf(c));      // « to put up with someone » : le mot d'attente n'est ni cherché ni exigé
     c.key = noAcc(holds ? unheld(norm(c.bare)) : norm(c.bare));
-    c.clozes = clozes(c, holds);
+    c.clozes = clozes(c, holds ? { lang: String(deck.lang || '').slice(0, 2) } : false);      // la langue : un verbe à particule anglais peut être séparé dans sa phrase (match.js, apart)
     const nb = new Set();
     deck.cards.forEach((d, j) => {
       if (i === j) return;
@@ -645,7 +645,7 @@ export function deckFromJSON(text, name, level, confirmed = false) {
     examples: (Array.isArray(c.examples) ? c.examples : []).filter(str), theme: str(c.theme) || undefined, register: str(c.register) || undefined,
     family: str(c.family) || undefined, ipa: str(c.ipa) || undefined, image: imgRef(c.image) || undefined, image2: imgRef(c.image2) || undefined, audio: safeAudio(c.audio) || undefined, extra: {},
     sheet: SHEET.test(str(c.sheet)) ? c.sheet : undefined, sheet2: SHEET.test(str(c.sheet2)) ? c.sheet2 : undefined, pos: str(c.pos) || undefined, literal: c.literal === true || undefined, either: c.either === true || undefined, tonic: c.tonic === true ? (confirmed ? true : 'ask') : c.tonic === 'ask' ? 'ask' : undefined, falseFriend: normFriends(c.falseFriend ?? c.falseFriends ?? c.fauxAmi ?? c.fauxAmis, confirmed), gender: str(c.gender) || str(c.genre) || undefined, doubt: str(c.doubt) || str(c.doute) || undefined,
-    marks: Array.isArray(c.marks) ? c.marks.map(m => (Array.isArray(m) && m.length === 2 ? [+m[0], +m[1]] : null)) : undefined, situation: str(c.situation) || undefined, distractors: (Array.isArray(c.distractors) ? c.distractors : []).filter(str),
+    marks: Array.isArray(c.marks) ? c.marks.map(m => (Array.isArray(m) && (m.length === 2 || m.length === 4) ? m.map(x => +x) : null)) : undefined, situation: str(c.situation) || undefined, distractors: (Array.isArray(c.distractors) ? c.distractors : []).filter(str),
   })).filter(c => c.definition || Object.keys(c.translations).length);
   if (cards.length < 3) throw new Error('too-few');
   const nm = nameOf(name || str(d.name) || 'Paquet');

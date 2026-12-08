@@ -458,6 +458,77 @@ function findRunAny(T, hs, from) {
   return findRun(T, hs, from, true) || findRun(T, hs, from, false);
 }
 
+// ---------- Mot en deux morceaux (lot « Verbe séparé », décembre 2026) ----------
+// Trois écritures donnent un mot en deux morceaux :
+// - la fiche le note ainsi (« Either … or », « Ne… pas », « To turn … on ») : voir pieces ;
+// - la fiche d'un verbe à particule anglais écrit son complément au milieu (« To turn something on ») : voir heldPair ;
+// - l'enseignant marque deux endroits dans la phrase (« Can you [turn] the light [on]? ») : voir unmark et clozes.
+// Les deux morceaux de « to turn something on » : ['turn', 'on']. Le mot d'attente final ne compte pas (« to talk someone
+// into something » : ['talk', 'into']). null si la fiche n'a pas exactement un mot d'attente au milieu, ou si un morceau a
+// plus de trois mots. part : une forme de la fiche (entre deux « / »).
+function heldPair(part) {
+  const v = norm(String(part ?? '').slice(0, 400).replace(/\s\([^)]*\)/g, '').replace(/\(([^)\s]+)\)/g, ''));
+  if (/…|\.\.\./.test(String(part))) return null;
+  const slots = [...v.matchAll(SLOT)].slice(0, 4).map(m => ({ at: m.index, end: m.index + m[0].length }));
+  const end = slots.length && slots[slots.length - 1].end === v.length ? slots.pop().at : v.length;
+  if (slots.length !== 1) return null;
+  const a = v.slice(0, slots[0].at).trim(), b = v.slice(slots[0].end, end).trim();      // l'article reste (« to turn ») : il est retiré pour chercher, pas pour juger
+  const few = x => !!x && x.split(' ').length <= 3;
+  return few(noArt(a)) && few(b) ? [a, b] : null;
+}
+// Le groupe de mots hs se lit-il exactement à partir du mot i de la phrase ? Même résultat que findRun.
+function runAt(T, hs, i, strict) {
+  if (i < 0 || i + hs.length > T.length) return null;
+  const ms = hs.map((h, j) => tokMatch(T[i + j].t, h, strict));
+  if (!ms.every(Boolean)) return null;
+  const last = T[i + hs.length - 1], ml = ms[ms.length - 1];
+  return { start: T[i].i + ms[0].off, end: last.i + ml.off + ml.len, next: i + hs.length };
+}
+// Le complément placé entre le verbe et sa particule est court : APART_MAX mots au plus, sans ponctuation ni mot de liaison
+// (« She turned the page and went on. » n'est pas « turn … on »). La particule est cherchée telle quelle (« on », jamais « one »).
+// Boucles bornées : huit départs au plus, APART_MAX places essayées pour chacun.
+const APART_MAX = 5, APART_STOP = new Set('and or but then that which who when while because so if than'.split(' '));
+function apart(T, sentence, [p1, p2]) {
+  const h1 = noArt(p1).split(' '), h2 = p2.split(' ');
+  for (const strict of [true, false]) for (let from = 0, tries = 0; tries < 8; tries++) {
+    const a = findRun(T, h1, from, strict);
+    if (!a) break;
+    for (let j = a.next + 1; j <= a.next + APART_MAX && j + h2.length <= T.length; j++) {
+      if (APART_STOP.has(T[j - 1].t.toLowerCase())) break;
+      const b = runAt(T, h2, j, true);
+      if (!b) continue;
+      if (/[.,;:!?()«»"“”…]/.test(String(sentence).slice(a.end, b.start))) break;
+      return [{ start: a.start, end: a.end }, { start: b.start, end: b.end }];
+    }
+    from = a.next;
+  }
+  return null;
+}
+// Les deux morceaux d'une fiche NOTÉE en deux morceaux (« Either … or », « Soit… soit », « Ne… pas », « To turn … on ») :
+// une paire par forme de la fiche (« / »), chaque morceau tel qu'il s'écrit (minuscules, article gardé : « to turn »).
+// Liste vide si la fiche n'est pas notée ainsi, ou si une forme n'a pas exactement deux morceaux (« De… à… en… »).
+// holds : la catégorie admet un mot d'attente, retiré des morceaux (« To turn … on something »).
+export function pieces(word, holds = false) {
+  const out = [];
+  for (const part of String(word ?? '').slice(0, 400).split(/\s+\/\s+/).slice(0, 6)) {
+    const base = part.replace(/\s\([^)]*\)/g, '').replace(/\(([^)\s]+)\)/g, '').trim();
+    if (!/…|\.\.\./.test(base)) return [];
+    const two = base.split(/…|\.\.\./).map(x => (holds ? unheld(norm(x)) : norm(x))).filter(Boolean);
+    if (two.length !== 2) return [];
+    out.push(two);
+  }
+  return out;
+}
+// Les deux morceaux d'une fiche, quelle que soit son écriture : notée en deux morceaux (pieces), ou verbe à particule anglais
+// qui écrit son complément au milieu (heldPair). Sert à accepter l'infinitif à la place de la forme de la phrase, morceau par
+// morceau (« turn » et « off » pour « She turned the radio off. »). Liste vide pour toute autre fiche.
+export function halves(word, holds = false) {
+  const noted = pieces(word, holds);
+  if (noted.length || !holds || typeof holds !== 'object' || String(holds.lang || '').slice(0, 2) !== 'en') return noted;
+  const out = String(word ?? '').slice(0, 400).split(/\s+\/\s+/).slice(0, 6).map(heldPair);
+  return out.every(Boolean) ? out : [];
+}
+
 // Cherche le mot de la fiche dans une phrase d'exemple.
 export function findSpans(sentence, word, holds = false) {
   const T = tokens(sentence);
@@ -466,18 +537,31 @@ export function findSpans(sentence, word, holds = false) {
     const base = part.replace(/\s\([^)]*\)/g, '').replace(/\(([^)\s]+)\)/g, '').trim();
     if (/…|\.\.\./.test(base)) {                         // forme discontinue : « De… à… »
       const pieces = base.split(/…|\.\.\./).map(p => norm(p)).filter(Boolean);
-      const spans = []; let from = 0, ok = true;
-      for (const p of pieces) {
-        const r = findRunAny(T, p.split(' '), from);
-        if (!r) { ok = false; break; }
-        spans.push({ start: r.start, end: r.end }); from = r.next;
+      // Verbe noté en deux morceaux (« To turn … on ») : la phrase n'a pas le « to » de l'infinitif, ni le mot d'attente. Second
+      // passage sans eux, seulement pour une catégorie de verbe (holds) et seulement si les morceaux tels quels n'y sont pas.
+      const bare = holds ? pieces.map((p, i) => (i ? unheld(p) : noArt(unheld(p)))).filter(Boolean) : pieces;
+      for (const list of bare.join('|') === pieces.join('|') ? [pieces] : [pieces, bare]) {
+        const spans = []; let from = 0, ok = true;
+        for (const p of list) {
+          const r = findRunAny(T, p.split(' '), from);
+          if (!r) { ok = false; break; }
+          spans.push({ start: r.start, end: r.end }); from = r.next;
+        }
+        if (ok && spans.length) return { spans, multi: true, n: spans.length };
       }
-      if (ok && spans.length) return { spans, multi: true, n: spans.length };
       continue;
     }
     // Le mot d'attente n'est pas dans la phrase : on y cherche « put up with », pas « put up with someone ».
     const r = findRunAny(T, noArt(holds ? unheld(norm(base)) : norm(base)).split(' '), 0);
     if (r) return { spans: [{ start: r.start, end: r.end }], multi: false, n: r.n };
+  }
+  // Verbe à particule anglais séparé DANS la phrase (« Can you turn the light on? », « Turn it on, please. ») : la fiche écrit
+  // son complément entre le verbe et la particule (« To turn something on »), et la suite « turn on » n'est pas dans la phrase.
+  // Les deux morceaux sont alors cherchés à leur place, le complément entre eux (voir apart). Seulement quand rien n'a été
+  // trouvé d'un seul tenant : « She turned on the radio. » garde son trou unique.
+  if (holds && typeof holds === 'object' && String(holds.lang || '').slice(0, 2) === 'en') for (const part of raw.slice(0, 6)) {
+    const two = heldPair(part), spans = two && apart(T, sentence, two);
+    if (spans) return { spans, multi: true, n: 2 };
   }
   // Repli pour les expressions : on ne masque que le mot le plus long (« soif » dans « J'ai soif »).
   for (const part of raw) {
@@ -572,7 +656,14 @@ export function clozes(card, holds = false) {
   const out = [];
   (card.examples || []).forEach((ex, i) => {
     const s = ex.replace(/[’`´]/g, "'"), m = card.marks?.[i];
-    if (m && m[1] > m[0] && m[1] <= s.length) { out.push({ text: s, spans: [{ start: m[0], end: m[1] }], answer: s.slice(m[0], m[1]), multi: false, n: s.slice(m[0], m[1]).trim().split(/\s+/).length }); return; }
+    // Deux endroits marqués par l'enseignant (« Can you [turn] the light [on]? ») : un mot en deux morceaux, deux trous.
+    // Des marques abîmées ou forgées ne donnent jamais un trou hors de la phrase : une seconde marque fausse est ignorée, une première aussi.
+    const sound = (a, b) => Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b > a && b <= s.length;
+    if (m && m.length === 4 && sound(m[0], m[1]) && sound(m[2], m[3]) && m[2] >= m[1]) {
+      const spans = [{ start: m[0], end: m[1] }, { start: m[2], end: m[3] }], answer = spans.map(sp => s.slice(sp.start, sp.end)).join(' … ');
+      out.push({ text: s, spans, answer, multi: true, n: spans.reduce((k, sp) => k + s.slice(sp.start, sp.end).trim().split(/\s+/).length, 0) }); return;
+    }
+    if (m && (m.length !== 4 || sound(m[0], m[1])) && m[1] > m[0] && m[1] <= s.length) { out.push({ text: s, spans: [{ start: m[0], end: m[1] }], answer: s.slice(m[0], m[1]), multi: false, n: s.slice(m[0], m[1]).trim().split(/\s+/).length }); return; }
     const f = findSpans(ex, card.word, holds);
     if (!f) return;
     const answer = f.spans.map(sp => s.slice(sp.start, sp.end)).join(' … ');
@@ -581,12 +672,17 @@ export function clozes(card, holds = false) {
   return out;
 }
 // Retire les crochets d'un exemple et renvoie la place du mot marqué : « Je paie un [loyer]. » → ['Je paie un loyer.', [11, 16]].
+// Deux mots marqués, et deux seulement (« Can you [turn] the light [on]? ») : les deux places, [start, end, start2, end2].
 export function unmark(ex) {
-  const m = ex.match(/\[([^\]]+)\]/);
-  return m ? [ex.replace(/[\[\]]/g, ''), [m.index, m.index + m[1].length]] : [ex.replace(/[\[\]]/g, ''), null];
+  const m = ex.match(/\[([^\]]+)\]/), text = ex.replace(/[\[\]]/g, '');
+  if (!m) return [text, null];
+  const one = [m.index, m.index + m[1].length], all = [...ex.matchAll(/\[([^\]]+)\]/g)];
+  if (all.length !== 2) return [text, one];
+  const at = all[1].index - (ex.slice(0, all[1].index).match(/[\[\]]/g) || []).length;      // les crochets d'avant ne comptent pas
+  return at >= one[1] ? [text, [...one, at, at + all[1][1].length]] : [text, one];
 }
 // Remet les crochets, pour l'éditeur et l'export.
-export const remark = (ex, m) => (m ? ex.slice(0, m[0]) + '[' + ex.slice(m[0], m[1]) + ']' + ex.slice(m[1]) : ex);
+export const remark = (ex, m) => (!m ? ex : m.length === 4 ? ex.slice(0, m[0]) + '[' + ex.slice(m[0], m[1]) + ']' + ex.slice(m[1], m[2]) + '[' + ex.slice(m[2], m[3]) + ']' + ex.slice(m[3]) : ex.slice(0, m[0]) + '[' + ex.slice(m[0], m[1]) + ']' + ex.slice(m[1]));
 
 // Découpe une phrase à trous en morceaux affichables : [{text}|{blank:true}]
 export function clozeParts(cl) {
