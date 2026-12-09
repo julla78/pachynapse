@@ -1,0 +1,376 @@
+{
+ "elefiches": 1,
+ "name": "Tour complet (B1)",
+ "lang": "fr",
+ "level": "B1",
+ "days": 6,
+ "cards": [
+  {
+   "word": "Un loyer",
+   "definition": "Somme payée chaque mois pour habiter un logement.",
+   "translations": {},
+   "pos": "nom",
+   "gender": "m",
+   "examples": [
+    "Je paie un [loyer] de six cents euros par mois pour mon studio.",
+    "Mon [loyer] a augmenté en janvier, alors je vais prendre une colocation.",
+    "Le [loyer] comprend l'eau et le chauffage, mais pas l'électricité.",
+    "À Paris, les [loyers] sont trop élevés pour beaucoup d'étudiants."
+   ],
+   "situation": "Tu expliques à un ami combien te coûte ton studio chaque mois.",
+   "distractors": [
+    "salaire",
+    "billet",
+    "ticket"
+   ],
+   "theme": "Le logement",
+   "register": "courant"
+  },
+  {
+   "word": "Tomber dans les pommes",
+   "definition": "Perdre connaissance un court moment.",
+   "translations": {},
+   "pos": "expression",
+   "gender": "",
+   "examples": [
+    "Il a vu une goutte de sang et il est [tombé dans les pommes] : on a dû l'allonger par terre.",
+    "Ouvre la fenêtre, il fait trop chaud : je vais [tomber dans les pommes] !",
+    "Elle n'avait rien mangé depuis la veille et elle est [tombée dans les pommes] en plein cours.",
+    "Assieds-toi vite, tu es tout pâle : tu vas [tomber dans les pommes] !"
+   ],
+   "situation": "Tu racontes qu'un ami s'est évanoui en voyant une blessure.",
+   "distractors": [],
+   "theme": "La santé",
+   "register": "familier",
+   "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNDAgMjQwIj48cmVjdCB3aWR0aD0iMjQwIiBoZWlnaHQ9IjI0MCIgcng9IjI4IiBmaWxsPSIjZjRlY2RjIi8+PGVsbGlwc2UgY3g9IjEyMiIgY3k9IjIxNCIgcng9Ijk4IiByeT0iMTMiIGZpbGw9IiNlM2Q2YmQiLz48ZGVmcz48ZyBpZD0iYSI+PGNpcmNsZSByPSIyNSIgZmlsbD0iI2UyNTc0YyIvPjxwYXRoIGQ9Ik0wIC0yM3EyIC05IDkgLTExIiBzdHJva2U9IiM3YTVhM2EiIHN0cm9rZS13aWR0aD0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGVsbGlwc2UgY3g9IjkiIGN5PSItMzEiIHJ4PSI3IiByeT0iNCIgZmlsbD0iIzdmYjA2OSIgdHJhbnNmb3JtPSJyb3RhdGUoLTI1IDkgLTMxKSIvPjxlbGxpcHNlIGN4PSItOSIgY3k9Ii04IiByeD0iNSIgcnk9IjgiIGZpbGw9IiNmMDhhN2MiIG9wYWNpdHk9Ii43IiB0cmFuc2Zvcm09InJvdGF0ZSgyNSAtOSAtOCkiLz48L2c+PC9kZWZzPjx1c2UgaHJlZj0iI2EiIHg9IjUyIiB5PSIxODIiLz48dXNlIGhyZWY9IiNhIiB4PSIxMDAiIHk9IjE3MCIvPjx1c2UgaHJlZj0iI2EiIHg9IjE1MCIgeT0iMTcyIi8+PHVzZSBocmVmPSIjYSIgeD0iMTk2IiB5PSIxODYiLz48cGF0aCBkPSJNMTU2IDE1MHEyMCAtMjIgNDAgMiIgc3Ryb2tlPSIjNTY2MjdmIiBzdHJva2Utd2lkdGg9IjE3IiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48ZWxsaXBzZSBjeD0iMjAwIiBjeT0iMTU4IiByeD0iMTIiIHJ5PSI4IiBmaWxsPSIjM2YzYTRkIiB0cmFuc2Zvcm09InJvdGF0ZSgzNSAyMDAgMTU4KSIvPjxwYXRoIGQ9Ik0xNTAgMTU4cTI2IC0xNCA0NCAxNCIgc3Ryb2tlPSIjNmI3Nzk3IiBzdHJva2Utd2lkdGg9IjE3IiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48ZWxsaXBzZSBjeD0iMTk3IiBjeT0iMTc4IiByeD0iMTIiIHJ5PSI4IiBmaWxsPSIjM2YzYTRkIiB0cmFuc2Zvcm09InJvdGF0ZSg1MCAxOTcgMTc4KSIvPjxwYXRoIGQ9Ik05MiAxMzJMMTUwIDE1NCIgc3Ryb2tlPSIjOGY3YWIwIiBzdHJva2Utd2lkdGg9IjM4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNODQgMTQwcS0xNiAxNCAtMjIgMzQiIHN0cm9rZT0iIzhmN2FiMCIgc3Ryb2tlLXdpZHRoPSIxMyIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iNjEiIGN5PSIxNzgiIHI9IjgiIGZpbGw9IiNmMGM5YTgiLz48Y2lyY2xlIGN4PSI2NiIgY3k9IjExMiIgcj0iMjQiIGZpbGw9IiNmMGM5YTgiLz48cGF0aCBkPSJNNDMgMTA2cTIgLTI0IDI2IC0yMnExOCAyIDIxIDE4cS0xNCAtOCAtMjYgLTNxLTEwIDQgLTIxIDd6IiBmaWxsPSIjNmI0YTNhIi8+PHBhdGggZD0iTTU0IDExNnE1IDQgMTAgME03MiAxMTNxNSA0IDEwIDAiIHN0cm9rZT0iIzRhM2IzMyIgc3Ryb2tlLXdpZHRoPSIyLjYiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxlbGxpcHNlIGN4PSI3MCIgY3k9IjEyNiIgcng9IjMuNCIgcnk9IjQuMiIgZmlsbD0iI2I1NjU1YSIvPjxjaXJjbGUgY3g9IjU0IiBjeT0iMTIzIiByPSI0IiBmaWxsPSIjZjJhNzlhIiBvcGFjaXR5PSIuNyIvPjxjaXJjbGUgY3g9Ijg0IiBjeT0iMTIwIiByPSI0IiBmaWxsPSIjZjJhNzlhIiBvcGFjaXR5PSIuNyIvPjxwYXRoIGQ9Ik0xMDQgMTI2cTQgLTIyIC0xNCAtMjgiIHN0cm9rZT0iIzhmN2FiMCIgc3Ryb2tlLXdpZHRoPSIxMyIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iODgiIGN5PSI5NyIgcj0iOCIgZmlsbD0iI2YwYzlhOCIvPjxnIGZpbGw9IiNmMmMxNGUiPjxwYXRoIGQ9Ik00MCA2NmwzIDhsOCAzbC04IDNsLTMgOGwtMyAtOGwtOCAtM2w4IC0zeiIvPjxwYXRoIGQ9Ik03NCA0OGwyLjUgNi41bDYuNSAyLjUwMGwtNi41IDIuNTAwbC0yLjUwMCA2LjUwMGwtMi41MDAgLTYuNTAwbC02LjUwMCAtMi41MDBsNi41MDAgLTIuNTAweiIvPjxwYXRoIGQ9Ik0xMDggNjJsMiA1bDUgMmwtNSAybC0yIDVsLTIgLTVsLTUgLTJsNSAtMnoiLz48L2c+PHBhdGggZD0iTTMwIDkycTM2IC00NCA4NiAtMTgiIHN0cm9rZT0iI2Q5YjI0YSIgc3Ryb2tlLXdpZHRoPSIyLjYiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWRhc2hhcnJheT0iMSA4Ii8+PHVzZSBocmVmPSIjYSIgeD0iNzYiIHk9IjE5NiIvPjx1c2UgaHJlZj0iI2EiIHg9IjEyNiIgeT0iMTk4Ii8+PHVzZSBocmVmPSIjYSIgeD0iMTcyIiB5PSIyMDAiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMDYgMTA0KSBzY2FsZSguNjIpIHJvdGF0ZSgyMCkiPjx1c2UgaHJlZj0iI2EiLz48L2c+PHBhdGggZD0iTTE5MCAxMjJxOCAtNCAxMCAtMTIiIHN0cm9rZT0iI2NmYzBhMyIgc3Ryb2tlLXdpZHRoPSIzIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=",
+   "literal": true
+  },
+  {
+   "word": "Actuellement",
+   "definition": "En ce moment, à l'époque où l'on parle.",
+   "translations": {},
+   "pos": "adverbe",
+   "gender": "",
+   "examples": [
+    "J'ai fini ma licence en juin ; [actuellement], je fais un stage à Lyon.",
+    "Le professeur est [actuellement] en réunion : repassez dans une heure.",
+    "[Actuellement], il y a des travaux dans la bibliothèque.",
+    "Elle habite [actuellement] chez ses parents, mais elle veut partir."
+   ],
+   "situation": "Tu expliques ce que tu fais ces jours-ci, après ton diplôme.",
+   "distractors": [
+    "autrefois",
+    "auparavant",
+    "ailleurs"
+   ],
+   "theme": "Les études",
+   "register": "courant",
+   "falseFriend": [
+    {
+     "lang": "en",
+     "word": "actually",
+     "right": "en fait",
+     "checked": true
+    }
+   ]
+  },
+  {
+   "word": "Déménager",
+   "definition": "Quitter son logement pour aller habiter ailleurs.",
+   "translations": {},
+   "pos": "verbe",
+   "gender": "",
+   "examples": [
+    "Mon studio est trop petit : je vais [déménager] le mois prochain.",
+    "Elle a [déménagé] à Lyon parce qu'elle y a trouvé un travail.",
+    "Nous [déménageons] samedi : tu peux venir porter des cartons ?",
+    "Ils ne [déménageront] pas avant la fin de l'année."
+   ],
+   "situation": "Tu annonces à ta voisine que tu quittes bientôt l'immeuble.",
+   "distractors": [
+    "nettoyer",
+    "décorer",
+    "ranger"
+   ],
+   "theme": "Le logement",
+   "register": "courant"
+  },
+  {
+   "word": "Un serveur / une serveuse",
+   "definition": "Personne qui apporte les plats et les boissons aux clients.",
+   "translations": {},
+   "pos": "nom",
+   "gender": "mf",
+   "examples": [
+    "Le [serveur] a pris notre commande, puis il a apporté les plats.",
+    "La [serveuse] était débordée : elle courait d'une table à l'autre.",
+    "Les [serveurs] de ce café connaissent tous les habitués.",
+    "Elle travaille comme [serveuse] le week-end, dans un restaurant du centre."
+   ],
+   "situation": "Au café, tu attends ta commande. Qui te l'apporte ?",
+   "distractors": [
+    "cuisinier",
+    "caissier",
+    "client"
+   ],
+   "theme": "Au café",
+   "register": "courant",
+   "image": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20140%22%3E%3Crect%20width%3D%22200%22%20height%3D%22140%22%20rx%3D%2216%22%20fill%3D%22%23fdebd8%22%2F%3E%3Ccircle%20cx%3D%2284%22%20cy%3D%2240%22%20r%3D%2218%22%20fill%3D%22%23e8c3a0%22%2F%3E%3Cpath%20d%3D%22M68%2034a16%2016%200%200%201%2032%200c-8-8-22-8-32%200z%22%20fill%3D%22%235a4a3c%22%2F%3E%3Cpath%20d%3D%22M52%20124V86a22%2022%200%200%201%2022-22h20a22%2022%200%200%201%2022%2022v38z%22%20fill%3D%22%233d3a4a%22%2F%3E%3Cpath%20d%3D%22M70%2078h28v46H70z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M112%2078l36-10%22%20stroke%3D%22%233d3a4a%22%20stroke-width%3D%2212%22%20stroke-linecap%3D%22round%22%2F%3E%3Cellipse%20cx%3D%22152%22%20cy%3D%2260%22%20rx%3D%2230%22%20ry%3D%226%22%20fill%3D%22%23b9bcc6%22%2F%3E%3Cpath%20d%3D%22M140%2034h10l-2%2022h-6z%22%20fill%3D%22%238fd0f0%22%2F%3E%3Cpath%20d%3D%22M158%2040h12v10a6%206%200%200%201-12%200z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M164%2034c-3%203%203%204%200%207%22%20fill%3D%22none%22%20stroke%3D%22%23b9bcc6%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E",
+   "image2": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20140%22%3E%3Crect%20width%3D%22200%22%20height%3D%22140%22%20rx%3D%2216%22%20fill%3D%22%23fdebd8%22%2F%3E%3Cpath%20d%3D%22M64%2040a20%2020%200%200%201%2040%200v17a5%205%200%200%201-10%200V40H74v17a5%205%200%200%201-10%200z%22%20fill%3D%22%235a4a3c%22%2F%3E%3Ccircle%20cx%3D%2284%22%20cy%3D%2240%22%20r%3D%2218%22%20fill%3D%22%23e8c3a0%22%2F%3E%3Cpath%20d%3D%22M66%2040a18%2018%200%200%201%2036%200q-4-9-14-11q-12%203-22%2011z%22%20fill%3D%22%235a4a3c%22%2F%3E%3Cpath%20d%3D%22M56%20124V88a22%2022%200%200%201%2022-22h12a22%2022%200%200%201%2022%2022v36z%22%20fill%3D%22%233d3a4a%22%2F%3E%3Cpath%20d%3D%22M71%2080h26v44H71z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M108%2080l40-12%22%20stroke%3D%22%233d3a4a%22%20stroke-width%3D%2212%22%20stroke-linecap%3D%22round%22%2F%3E%3Cellipse%20cx%3D%22152%22%20cy%3D%2260%22%20rx%3D%2230%22%20ry%3D%226%22%20fill%3D%22%23b9bcc6%22%2F%3E%3Cpath%20d%3D%22M140%2034h10l-2%2022h-6z%22%20fill%3D%22%238fd0f0%22%2F%3E%3Cpath%20d%3D%22M158%2040h12v10a6%206%200%200%201-12%200z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M164%2034c-3%203%203%204%200%207%22%20fill%3D%22none%22%20stroke%3D%22%23b9bcc6%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E"
+  },
+  {
+   "word": "Penser à quelqu'un",
+   "definition": "Avoir une personne en tête, même quand elle est loin.",
+   "translations": {},
+   "pos": "verbe prépositionnel",
+   "gender": "",
+   "examples": [
+    "Ses parents lui manquent : il n'arrête pas de [penser] à sa famille.",
+    "Tu [penses] encore à ton ancien colocataire ?",
+    "J'ai [pensé] à toi en voyant cette affiche de concert.",
+    "Nous [penserons] bien à vous pendant les examens !"
+   ],
+   "situation": "Tu vis loin de chez toi et tu dis qui occupe ton esprit.",
+   "distractors": [
+    "mentir",
+    "renoncer",
+    "ressembler"
+   ],
+   "theme": "Les relations",
+   "register": "courant",
+   "tonic": true
+  },
+  {
+   "word": "Mieux vaut tard que jamais.",
+   "definition": "Faire une chose en retard est préférable à ne pas la faire du tout.",
+   "translations": {},
+   "pos": "proverbe",
+   "gender": "",
+   "examples": [
+    "Je te rends enfin ton livre, avec six mois de retard : [mieux vaut tard que jamais] !",
+    "Il a appris à nager à soixante ans. [Mieux vaut tard que jamais] !",
+    "Tu commences tes révisions la veille de l'examen ? Bon, [mieux vaut tard que jamais].",
+    "Elle s'est enfin inscrite à la bibliothèque en mai : [mieux vaut tard que jamais] !"
+   ],
+   "situation": "Tu rends à une amie un objet que tu aurais dû lui rendre depuis longtemps.",
+   "distractors": [],
+   "theme": "Entre amis",
+   "register": "courant"
+  },
+  {
+   "word": "Cher / chère",
+   "definition": "Qui coûte beaucoup d'argent.",
+   "translations": {},
+   "pos": "adjectif",
+   "gender": "",
+   "examples": [
+    "Ce manteau est trop [cher] pour moi : il coûte deux cents euros.",
+    "La vie est très [chère] dans cette ville, surtout les transports.",
+    "Les billets de train sont moins [chers] quand on réserve tôt.",
+    "Tu connais une salle de sport pas trop [chère] près de la fac ?"
+   ],
+   "situation": "Dans un magasin, tu regardes l'étiquette d'un vêtement et tu le reposes.",
+   "distractors": [
+    "court",
+    "large",
+    "lourd"
+   ],
+   "theme": "Les achats",
+   "register": "courant"
+  },
+  {
+   "word": "Une histoire",
+   "definition": "Récit d'événements, vrais ou inventés.",
+   "translations": {},
+   "pos": "nom",
+   "gender": "f",
+   "examples": [
+    "Ma grand-mère me racontait une [histoire] chaque soir avant de dormir.",
+    "Cette [histoire] finit bien : les deux amis se retrouvent.",
+    "Il invente des [histoires] incroyables pour amuser ses petits frères.",
+    "Je n'ai pas compris la fin de l'[histoire] : tu m'expliques ?"
+   ],
+   "situation": "Tu te rappelles ce qu'on te lisait le soir quand tu étais enfant.",
+   "distractors": [
+    "habitude",
+    "idée",
+    "adresse"
+   ],
+   "theme": "Entre amis",
+   "register": "courant",
+   "falseFriend": [
+    {
+     "lang": "en",
+     "word": "history",
+     "partial": true,
+     "same": "L'Histoire",
+     "other": "Une histoire (pour enfants, par exemple)",
+     "alt": "story",
+     "checked": true
+    }
+   ]
+  },
+  {
+   "word": "Se souvenir de quelque chose",
+   "definition": "Garder ou retrouver une chose dans sa mémoire.",
+   "translations": {},
+   "pos": "verbe pronominal",
+   "gender": "",
+   "examples": [
+    "Je n'arrive plus à [me souvenir] du code de l'immeuble : tu peux m'ouvrir ?",
+    "Tu [te souviens] de notre premier jour à la fac ?",
+    "Elle [s'est souvenue] de mon anniversaire et m'a envoyé un message.",
+    "Je [me souviendrai] toujours de ce voyage en Bretagne."
+   ],
+   "situation": "Devant ta porte, tu as oublié les chiffres à taper et tu appelles ton colocataire.",
+   "distractors": [
+    "me moquer",
+    "me méfier",
+    "me plaindre"
+   ],
+   "theme": "La vie quotidienne",
+   "register": "courant"
+  },
+  {
+   "word": "À tes souhaits !",
+   "definition": "Ce qu'on dit à un ami qui vient d'éternuer.",
+   "translations": {},
+   "pos": "formule",
+   "gender": "",
+   "examples": [
+    "« Atchoum ! » « [À tes souhaits] ! Tu as pris froid ? »",
+    "Tu éternues encore ? [À tes souhaits] ! Prends un mouchoir.",
+    "[À tes souhaits] ! C'est le pollen qui te fait éternuer ?",
+    "Il a éternué trois fois et tout le monde a répondu : « [À tes souhaits] ! »"
+   ],
+   "situation": "Ton ami éternue à côté de toi.",
+   "distractors": [
+    "À ta santé",
+    "À ton tour",
+    "À ce soir"
+   ],
+   "theme": "Entre amis",
+   "register": "courant"
+  },
+  {
+   "word": "Un boulot",
+   "definition": "Travail ou emploi, dans la langue de tous les jours, entre amis.",
+   "translations": {},
+   "pos": "nom",
+   "gender": "m",
+   "examples": [
+    "J'ai trouvé un petit [boulot] dans une librairie pour payer mes études.",
+    "Mon [boulot] commence à huit heures, alors je me lève tôt.",
+    "Elle voudrait un [boulot] d'été au bord de la mer.",
+    "Les petits [boulots] du samedi fatiguent, mais ils aident à finir le mois."
+   ],
+   "situation": "Tu racontes à un copain comment tu gagnes un peu d'argent.",
+   "distractors": [
+    "bureau",
+    "diplôme",
+    "patron"
+   ],
+   "theme": "Le travail",
+   "register": "familier"
+  },
+  {
+   "word": "Responsable de quelque chose",
+   "definition": "Qui doit s'occuper d'une chose et répondre des résultats.",
+   "translations": {},
+   "pos": "mot + préposition",
+   "gender": "",
+   "examples": [
+    "C'est moi qui ai les clés : je suis [responsable de] la salle jusqu'à ce soir.",
+    "Chaque colocataire est [responsable de] sa chambre et de sa vaisselle.",
+    "Qui est [responsable de] cette erreur dans le planning ?",
+    "Les étudiants sont [responsables de] leur badge : il ne faut pas le prêter."
+   ],
+   "situation": "Tu organises une soirée dans une salle de l'université et on te confie les clés.",
+   "distractors": [],
+   "theme": "La vie quotidienne",
+   "register": "courant"
+  },
+  {
+   "word": "Un bateau",
+   "definition": "Véhicule qui avance sur l'eau.",
+   "translations": {},
+   "pos": "nom",
+   "gender": "m",
+   "examples": [
+    "Pour aller sur l'île, il faut prendre un [bateau] au port.",
+    "Le [bateau] part à midi : ne sois pas en retard !",
+    "Nous avons loué un petit [bateau] pour faire le tour du lac.",
+    "Les [bateaux] ne sortent pas quand la mer est trop agitée."
+   ],
+   "situation": "Tu veux visiter une île et tu expliques comment on y va.",
+   "distractors": [
+    "train",
+    "métro",
+    "tramway"
+   ],
+   "theme": "Les voyages",
+   "register": "courant",
+   "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNDAgMjQwIj48cmVjdCB3aWR0aD0iMjQwIiBoZWlnaHQ9IjI0MCIgcng9IjI4IiBmaWxsPSIjZTZmMGY0Ii8+PHBhdGggZD0iTTUyIDE1MGgxMzZsLTIyIDM0aC05MnoiIGZpbGw9IiNiMDg5NjgiLz48cGF0aCBkPSJNMTE4IDYwdjg2IiBzdHJva2U9IiM3YTVhM2EiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTEyNCA2Nmw0OCA3MGgtNDh6IiBmaWxsPSIjZjZmMWU3Ii8+PHBhdGggZD0iTTExMiA3OGwtMzYgNThoMzZ6IiBmaWxsPSIjZTljNDZhIi8+PHBhdGggZD0iTTMwIDE5NnEyMCAtMTIgNDAgMHQ0MCAwdDQwIDB0NDAgMHQ0MCAwIiBzdHJva2U9IiM4ZmI4YzkiIHN0cm9rZS13aWR0aD0iNiIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+"
+  },
+  {
+   "word": "Téléphoner à quelqu'un",
+   "definition": "Appeler une personne avec un téléphone.",
+   "pos": "verbe prépositionnel",
+   "gender": "",
+   "examples": [
+    "Je [téléphone à] ma mère tous les dimanches soir.",
+    "Tu peux [téléphoner à] la secrétaire avant midi ?",
+    "Elle a [téléphoné à] son propriétaire pour la fuite d'eau.",
+    "Nous [téléphonerons à] l'agence demain matin."
+   ],
+   "situation": "Ta mère vit loin. Tu expliques comment tu prends de ses nouvelles.",
+   "theme": "Les relations",
+   "register": "courant",
+   "translations": {}
+  },
+  {
+   "word": "Compter sur quelqu'un",
+   "definition": "Être sûr qu'une personne va aider.",
+   "pos": "verbe prépositionnel",
+   "gender": "",
+   "examples": [
+    "Pour le déménagement, je [compte sur] mes colocataires.",
+    "Tu peux [compter sur] moi samedi matin.",
+    "Elle a toujours [compté sur] sa sœur dans les moments difficiles.",
+    "Nous [comptons sur] vous pour apporter le dessert !"
+   ],
+   "situation": "Tu déménages samedi et tu dis qui va t'aider.",
+   "theme": "Les relations",
+   "register": "courant",
+   "translations": {}
+  },
+  {
+   "word": "Soit… soit",
+   "definition": "Présente deux possibilités : l'une ou l'autre, pas les deux.",
+   "pos": "conjonction",
+   "gender": "",
+   "examples": [
+    "[Soit] tu viens avec nous, [soit] tu restes ici.",
+    "Je prends [soit] le bus, [soit] le métro : ça dépend de l'heure.",
+    "[Soit] il a oublié le rendez-vous, [soit] il est en retard.",
+    "On peut [soit] cuisiner ce soir, [soit] commander une pizza."
+   ],
+   "theme": "Organiser",
+   "register": "courant",
+   "translations": {}
+  },
+  {
+   "word": "Quatre-vingt-douze",
+   "definition": "92",
+   "pos": "nombre",
+   "gender": "",
+   "examples": [
+    "Mon grand-père a [quatre-vingt-douze] ans et il jardine encore.",
+    "Il y a [quatre-vingt-douze] étudiants inscrits dans ce cours."
+   ],
+   "theme": "Les nombres",
+   "register": "courant",
+   "translations": {}
+  }
+ ]
+}

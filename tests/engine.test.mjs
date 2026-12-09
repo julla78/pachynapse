@@ -3026,5 +3026,19 @@ t('marques forgées : une marque négative, non entière ou hors de la phrase ne
   }
 });
 
+t('« Voir les exercices » : la phrase à deux trous est une forme à part ; les deux paquets « tour complet » montrent toutes les formes', () => {
+  const load = f => { const d = deckFromJSON(fs.readFileSync(new URL('../paquets/' + f, import.meta.url), 'utf8'), undefined, undefined, true); prepare(d); return d; };
+  const fr = load('tour-complet-b1.json'), en = load('tour-complet-en-b1.json');
+  const forms = d => { const tour = new Tour(d, {}, { rnd: () => 0.3 }), out = []; let st; while ((st = tour.next())) { out.push(st.activity ? st.activity.type + (st.activity.parts ? '+2' : '') : st.item.kind); if (st.card) tour.answer(st, true); } return out; };
+  assert.deepEqual(forms(fr), ['qcm', 'cloze-choice', 'qcm-rev', 'listen', 'cloze-type', 'cloze-type+2', 'listen-type', 'order', 'speak', 'situation-type', 'type', 'sentence', 'match', 'bank']);
+  assert.ok(forms(en).includes('cloze-type+2') && forms(en).includes('match') && forms(en).includes('bank'), forms(en).join());
+  // Un paquet sans mot en deux morceaux garde ses treize formes au plus, sans doublon.
+  const demo = demoDeck(); prepare(demo); assert.equal(forms(demo).filter(x => x.endsWith('+2')).length, 0);
+  // La case de l'enseignant et la note entre langues arrivent confirmées par un fichier rangé sur le site ; pas par un fichier reçu.
+  const pen = fr.cards.find(c => c.word === 'Penser à quelqu\'un'); assert.equal(pen.tonic, true);
+  const got = deckFromJSON(fs.readFileSync(new URL('../paquets/tour-complet-b1.json', import.meta.url), 'utf8')); assert.equal(got.cards.find(c => c.word === 'Penser à quelqu\'un').tonic, 'ask');
+  assert.equal(fr.cards.length, 18); assert.equal(en.cards.length, 8); assert.equal(fr.days, 6);
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

@@ -1,0 +1,137 @@
+{
+ "elefiches": 1,
+ "name": "Full tour (B1)",
+ "lang": "en",
+ "level": "B1",
+ "days": 6,
+ "cards": [
+  {
+   "word": "To turn something on",
+   "definition": "To make a light or a machine start working.",
+   "pos": "verbe prépositionnel",
+   "translations": {
+    "fr": "Allumer quelque chose"
+   },
+   "examples": [
+    "Can you turn the light on?",
+    "Turn it on, please: I can't see anything.",
+    "She turned on the radio to hear the news.",
+    "He turns the heating on when he gets home."
+   ],
+   "theme": "At home",
+   "register": "courant"
+  },
+  {
+   "word": "To pick something up",
+   "definition": "To take a thing from the floor or from a table with your hand.",
+   "pos": "verbe prépositionnel",
+   "either": true,
+   "translations": {
+    "fr": "Ramasser quelque chose"
+   },
+   "examples": [
+    "Please pick your coat up: it is on the floor.",
+    "He picked up the keys and left.",
+    "Pick it up before somebody falls!",
+    "She picks the letters up every morning."
+   ],
+   "theme": "At home",
+   "register": "courant"
+  },
+  {
+   "word": "To look after someone",
+   "definition": "To take care of a person and give them what they need.",
+   "pos": "verbe prépositionnel",
+   "translations": {
+    "fr": "S'occuper de quelqu'un"
+   },
+   "examples": [
+    "I [look after] my little brother on Wednesdays.",
+    "She [looks after] her grandmother at the weekend.",
+    "Who [looked after] the children last night?",
+    "Nurses [look after] people in hospital."
+   ],
+   "theme": "At home",
+   "register": "courant"
+  },
+  {
+   "word": "Either … or",
+   "definition": "One of two things, not both.",
+   "pos": "conjonction",
+   "translations": {
+    "fr": "Soit… soit"
+   },
+   "examples": [
+    "[Either] you come with us [or] you stay here.",
+    "We can [either] walk [or] take the bus.",
+    "[Either] he forgot the meeting [or] he is late."
+   ],
+   "theme": "Choices",
+   "register": "courant"
+  },
+  {
+   "word": "A screen",
+   "definition": "The flat front part of a phone, where you see pictures and words.",
+   "pos": "nom",
+   "translations": {
+    "fr": "Un écran"
+   },
+   "examples": [
+    "My new phone has a big [screen].",
+    "Don't touch the [screen] with wet hands.",
+    "The [screen] is too dark: I can't read the message.",
+    "Clean your [screen] with a soft cloth."
+   ],
+   "theme": "My phone",
+   "register": "courant"
+  },
+  {
+   "word": "A battery",
+   "definition": "The part inside a phone that gives it power.",
+   "pos": "nom",
+   "translations": {
+    "fr": "Une batterie"
+   },
+   "examples": [
+    "My [battery] is at five per cent.",
+    "These [batteries] last for two days.",
+    "The [battery] dies after one hour: I need a new phone.",
+    "Is there a shop that sells phone [batteries] near here?"
+   ],
+   "theme": "My phone",
+   "register": "courant"
+  },
+  {
+   "word": "A charger",
+   "definition": "The cable that you use to put power into a phone.",
+   "pos": "nom",
+   "translations": {
+    "fr": "Un chargeur"
+   },
+   "examples": [
+    "Can I use your [charger]? My phone is dead.",
+    "I always carry a [charger] in my bag.",
+    "I left my [charger] at your place on Sunday.",
+    "This [charger] is too slow for my phone."
+   ],
+   "theme": "My phone",
+   "register": "courant"
+  },
+  {
+   "word": "A receipt",
+   "definition": "A piece of paper that shows what you paid in a shop.",
+   "pos": "nom",
+   "translations": {
+    "fr": "Un ticket de caisse"
+   },
+   "examples": [
+    "Keep the [receipt] if you want to change the shoes.",
+    "I can't find my [receipt] anywhere.",
+    "The assistant gave me a [receipt] with my change.",
+    "You need the [receipt] to get your money back."
+   ],
+   "theme": "My phone",
+   "register": "courant"
+  }
+ ]
+}

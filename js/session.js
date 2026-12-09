@@ -964,6 +964,11 @@ export class Tour {
       const card = some.find(c => !used.has(c.id) && fits(c)) || some.find(fits);       // petit paquet : une fiche peut servir deux fois
       if (card) { used.add(card.id); q.push({ kind: 'quiz', id: card.id, force: type, box }); }
     }
+    // Mot en deux morceaux (« Soit… soit », « Either … or ») : la phrase à deux trous et ses deux champs sont une forme à part,
+    // montrée elle aussi quand le paquet en a une. Seulement une fiche dont toutes les phrases ont deux trous : le tirage ne peut
+    // pas tomber sur une phrase à un seul trou.
+    { const two = deck.cards.slice(0, 200).find(c => c.clozes.length && c.clozes.every(x => x.multi) && !!buildActivity(deck, c, 3, rnd, { force: 'cloze-type' })?.parts);
+      if (two && !q.some(x => x.id === two.id && x.force === 'cloze-type')) q.splice(Math.max(0, q.findIndex(x => x.force === 'listen-type')), 0, { kind: 'quiz', id: two.id, force: 'cloze-type', box: 3 }); }
     const ids = cluster(deck, deck.cards, 5, rnd).map(c => c.id), gaps = cluster(deck, deck.cards.filter(c => c.clozes.some(x => !x.multi)), 4, rnd).map(c => c.id);
     if (ids.length >= 3) q.push({ kind: 'match', ids, box: 0 });
     if (gaps.length >= 3) q.push({ kind: 'bank', ids: gaps, box: 0 });
