@@ -773,4 +773,6 @@ button.prairie::after { position: absolute; right: 12px; top: 50%; transform: tr
 .typed .pair label { min-width: 0; }
 .typed .pair input { min-width: 0; padding-left: 10px; padding-right: 10px; }
 /* Second essai : le champ à corriger est désigné par la teinte du message « Presque… » (fond et bord), par le curseur et par aria-invalid ; jamais par la couleur seule. */
-.typed .pair input.fix { background: var(--soft); border-color: var(--soft-ink); }
+.typed .pair input.fix { background: var(--soft); border-color: var(--soft-ink); border-width: 3px; }
+.typed .pair label.fixlab input { font-weight: 400; }
+.typed .pair label.fixlab { font-weight: 700; color: var(--soft-ink); }      /* jamais la couleur seule : bord épaissi et libellé en gras, encore lisibles quand le curseur a quitté le champ (critère 1.4.1) */

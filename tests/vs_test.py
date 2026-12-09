@@ -129,7 +129,8 @@ with sync_playwright() as p:
         assert [x.input_value() for x in inputs().all()] == (['turm', 'on'] if fields == 2 else ['turm on']), 'ce qui a été écrit reste dans les champs'
         if fields == 2:      # le champ à corriger est désigné (teinte du message, aria-invalid) et reçoit le curseur ; aucun signe entre les deux champs
             assert page.locator('form.typed .pair .dots').count() == 0 and flat(page.inner_text('form.typed .pair')) == 'Premier mot Second mot'
-            assert page.evaluate("[...document.querySelectorAll('form.typed input.fix')].map(x => [x.name, x.getAttribute('aria-invalid')])") == [['answer', 'true']]
+            assert page.evaluate("[...document.querySelectorAll('form.typed input.fix')].map(x => [x.name, x.getAttribute('aria-invalid'), x.getAttribute('aria-describedby'), x.closest('label').className, getComputedStyle(x).borderTopWidth, getComputedStyle(x.closest('label')).fontWeight])") == [['answer', 'true', 'againline helpline', 'fixlab', '3px', '700']], 'désigné autrement que par la couleur, et relié au message'
+            assert page.locator('#againline').count() == 1 and page.evaluate("[...document.querySelectorAll('form.typed .pair input')].every(x => x.getAttribute('aria-required') === 'true')")
             page.wait_for_timeout(150); assert page.evaluate("document.activeElement?.name") == 'answer', 'le curseur est dans le champ à corriger'
         assert page.locator('.card.study .sentence .gap').count() == 2 and page.locator('.card.study mark').count() == 0, 'rien n’est montré avant la fin'
         page.wait_for_timeout(250); measures[f'{tag}-b'] = page.evaluate(BOXES); shot('b-second-essai')
