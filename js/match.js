@@ -118,10 +118,12 @@ const A_PREP = { fr: 'à', es: 'a' };
 // before : ce qui précède le pronom, préposition comprise (« penser à », « se souvenir de »), déjà normalisé.
 // Vrai si le verbe est de ceux qui prennent le pronom conjoint : « téléphoner à », « donner quelque chose à ».
 function dative(before, L) {
-  const head = before.replace(/^(?:to|ne|no)\s+/, '').trim();
+  // La garde lit le verbe comme le jugement le lit : sans caractère invisible ni ponctuation (« télé\u200bphoner », « téléphoner, à » :
+  // relecture de sécurité du 9 décembre 2026, une fiche forgée passait la garde et faisait accepter « téléphoner à lui »).
+  const head = before.replace(/[^\p{L}\p{N}\s'’-]/gu, '').replace(/\s+/g, ' ').trim().replace(/^(?:to|ne|no)\s+/, '').trim();
   if (/^(?:se\s|s'|me\s|m'|te\s|t')/.test(head)) return false;      // verbe pronominal français : « s'adresser à lui » ; « acercarse » s'écrit en un mot et n'est pas dans la liste
   if ((DATIVE_PHRASE[L] || []).some(p => head === p || head.startsWith(p + ' '))) return true;
-  return head.split(' ').slice(0, 12).some(w => DATIVE[L]?.has(w));      // tous les mots : « ne pas téléphoner à », « bien parler à », « volver a llamar a »
+  return head.split(' ').some(w => DATIVE[L]?.has(w));      // tous les mots : « ne pas téléphoner à », « bien parler à », « volver a llamar a »
 }
 // Les écritures « préposition + pronom tonique » qui remplacent le mot d'attente de personne placé juste après before.
 function tonicForms(before, L, tonic) {

@@ -2871,6 +2871,10 @@ t('Pronom de personne après la préposition (français, espagnol) : toujours ju
   assert.ok(dativeHead("Téléphoner à quelqu'un", 'fr') && dativeHead('Llamar a alguien', 'es') && dativeHead("Rendre visite à quelqu'un", 'fr') && !dativeHead("Penser à quelqu'un", 'fr') && !dativeHead("S'adresser à quelqu'un", 'fr'));
   for (const [w, x] of [["Ne pas téléphoner à quelqu'un", 'ne pas téléphoner à lui'], ["Bien parler à quelqu'un", 'bien parler à lui'], ["Confier quelque chose à quelqu'un", 'confier quelque chose à lui']]) assert.ok(!ok(w, frT, x), x);
   assert.ok(!ok('Volver a llamar a alguien', esT, 'volver a llamar a él') && !ok('Seguir a alguien', esT, 'seguir a él'));
+  // Fiche forgée : un caractère invisible ou une ponctuation dans le verbe ne lèvent pas la garde, ni treize mots placés devant lui.
+  for (const w of ['Télé\u200bphoner à quelqu’un', 'Télé\u00adphoner à quelqu’un', 'Télé\u2060phoner à quelqu’un', 'Téléphoner, à quelqu’un', '"Téléphoner" à quelqu’un', 'Téléphoner; à quelqu’un', 'Un deux trois quatre cinq six sept huit neuf dix onze douze treize téléphoner à quelqu’un']) for (const a of answersPR(w, frT)) assert.ok(!/ à (?:lui|elle|eux|elles|moi|toi)$/.test(a), w + ' : ' + a);
+  for (const w of ['Lla\u200bmar a alguien', 'Llamar, a alguien']) for (const a of answersPR(w, esT)) assert.ok(!/ a (?:él|ella|ellos|ellas|mí|ti)$/.test(a), w + ' : ' + a);
+  for (const a of answersPR("Faire\u200b confiance à quelqu’un", frT)) assert.ok(!/ à lui$/.test(a), a);
   assert.ok(ok("Faire attention à quelqu'un", frT, 'faire attention à elle') && ok("Prêter attention à quelqu'un", fr, "prêter attention à quelqu'un"));
   const t0 = Date.now(); for (const w of ['x ' + "quelqu'un ".repeat(40) + 'de quelqu\'un', 'a '.repeat(190) + 'à', '<img src=x> à quelqu\'un']) assert.ok(answersPR(w, frT).length <= 600); assert.ok(Date.now() - t0 < 400, 'paquet forgé : borné');
   // La case : une IA ou un tableur la PROPOSE ('ask', sans effet) ; l'enseignant confirme en enregistrant (true) ; le fichier remis aux étudiants garde la confirmation.
