@@ -61,6 +61,9 @@ select, input:not([type=file]) { background: var(--card); border: 2px solid var(
 
 .import form { display: grid; gap: 12px; margin-top: 12px; }
 .import label, .typed label { display: grid; gap: 4px; font-size: .92rem; color: var(--muted); }
+/* Ce que l'on écrit dans un champ est à la couleur de l'encre : sans cette règle, le champ héritait le gris de son libellé
+   (contraste mesuré 5,4 au lieu de 14,2 sur la réponse écrite de l'étudiant ; constat de l'expert interface, 9 décembre 2026). */
+.typed input, .typed textarea, .import input, .import select, .import textarea, .fields input, .fields select, .fields textarea { color: var(--ink); }
 .import .primary { justify-self: start; }
 
 .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
