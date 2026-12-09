@@ -3017,5 +3017,14 @@ t('verbe séparé : fiches notées en deux morceaux (trois langues), écrites d�
   for (const l of ['fr', 'en', 'es']) for (const k of ['part1', 'part2', 'qClozeLong', 'tryShape', 'answerLabel']) assert.ok(STR_FU[l][k] && /^\p{Lu}/u.test(STR_FU[l][k]), l + ' ' + k);
 });
 
+t('marques forgées : une marque négative, non entière ou hors de la phrase ne donne jamais un trou hors de la phrase ni une exception', () => {
+  for (const marks of [[[-5, 3]], [[-1, 2]], [[2.5, 4]], [[0, 999]], [[3, 1]], [['a', 'b']], [[NaN, 2]], [[0, 3, -4, 2]], [[0, 3, 2, 99]], [[-5, 3, 6, 8]], [[1e9, 2e9]], [[0, 0]]]) {
+    const d = deckFromJSON(JSON.stringify({ name: 'x', lang: 'fr', level: 'A2', cards: [{ word: 'Un loyer', definition: 'Somme payée chaque mois.', pos: 'nom', gender: 'm', examples: ['Je paie mon loyer.'], marks }, { word: 'Un chat', definition: 'Animal a.', pos: 'nom', examples: ['Le [chat] dort.'] }, { word: 'Un chien', definition: 'Animal b.', pos: 'nom', examples: ['Le [chien] court.'] }, { word: 'Un bail', definition: 'Contrat.', pos: 'nom', examples: ['Je signe le [bail].'] }] }), 'x', 'A2', true);
+    prepare(d);
+    for (const cl of d.cards[0].clozes) for (const sp of cl.spans) assert.ok(sp.start >= 0 && sp.end > sp.start && sp.end <= cl.text.length, JSON.stringify([marks, sp]));
+    for (const box of [1, 2, 3, 4, 5]) for (const type of [null, 'qcm', 'cloze-choice', 'qcm-rev', 'cloze-type', 'type', 'order', 'sentence', 'listen-type']) buildActivity(d, d.cards[0], box, () => 0.3, type ? { force: type } : {});
+  }
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

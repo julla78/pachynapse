@@ -663,7 +663,8 @@ export function clozes(card, holds = false) {
       const spans = [{ start: m[0], end: m[1] }, { start: m[2], end: m[3] }], answer = spans.map(sp => s.slice(sp.start, sp.end)).join(' … ');
       out.push({ text: s, spans, answer, multi: true, n: spans.reduce((k, sp) => k + s.slice(sp.start, sp.end).trim().split(/\s+/).length, 0) }); return;
     }
-    if (m && (m.length !== 4 || sound(m[0], m[1])) && m[1] > m[0] && m[1] <= s.length) { out.push({ text: s, spans: [{ start: m[0], end: m[1] }], answer: s.slice(m[0], m[1]), multi: false, n: s.slice(m[0], m[1]).trim().split(/\s+/).length }); return; }
+    // Une marque négative, non entière ou hors de la phrase est ignorée (relecture de sécurité : « [[-5, 3]] » donnait un trou vide, puis une exception en boîte 4).
+    if (m && sound(m[0], m[1])) { out.push({ text: s, spans: [{ start: m[0], end: m[1] }], answer: s.slice(m[0], m[1]), multi: false, n: s.slice(m[0], m[1]).trim().split(/\s+/).length }); return; }
     const f = findSpans(ex, card.word, holds);
     if (!f) return;
     const answer = f.spans.map(sp => s.slice(sp.start, sp.end)).join(' … ');
