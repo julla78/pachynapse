@@ -2951,7 +2951,9 @@ t('verbe séparé : phrase à deux trous, jugement des variantes A et B', () => 
   // Acceptations : forme exacte, majuscule, ponctuation de phrase jamais comptée ; B : espace ou points de suspension.
   for (const r of [A(on, 'turn', 'on'), A(on, 'Turn', 'ON'), A(on, ' turn ', 'on?'), B(on, 'turn on'), B(on, 'turn … on'), B(on, 'turn ... on'), B(on, 'turn…on'), B(on, 'Turn on.'), B(on, '  turn   on ')]) assert.ok(r.ok && !r.retry, JSON.stringify(r));
   // Refus : inversés, un seul morceau, un morceau faux, tout dans le premier champ, le complément recopié.
-  for (const r of [A(on, 'on', 'turn'), A(on, 'turn', ''), A(on, '', 'on'), A(on, 'turn', 'in'), A(on, 'put', 'on'), A(on, 'turn on', ''), A(on, 'turn', 'off'), B(on, 'on turn'), B(on, 'turn'), B(on, 'on'), B(on, 'turn in'), B(on, 'turn the light on'), B(on, 'turnon')]) assert.deepEqual(r, { ok: false }, JSON.stringify(r));
+  // Deux champs : un champ laissé vide n'est jamais une erreur (rien n'est jugé, le champ vide est rendu pour y porter le curseur).
+  assert.deepEqual(A(on, 'turn', ''), { ok: false, empty: true, part: 1 }); assert.deepEqual(A(on, '', 'on'), { ok: false, empty: true, part: 0 }); assert.deepEqual(A(on, 'turn on', ''), { ok: false, empty: true, part: 1 }); assert.deepEqual(A(on, '', ''), { ok: false, empty: true, part: 0 }); assert.deepEqual(A(on, 'zzz', ' '), { ok: false, empty: true, part: 1 }, 'même à côté d’un morceau faux');
+  for (const r of [A(on, 'on', 'turn'), A(on, 'turn', 'in'), A(on, 'put', 'on'), A(on, 'turn', 'off'), B(on, 'on turn'), B(on, 'turn'), B(on, 'on'), B(on, 'turn in'), B(on, 'turn the light on'), B(on, 'turnon')]) assert.deepEqual(r, { ok: false }, JSON.stringify(r));
   assert.ok(A(on, '', '').empty && A(on, ' ', '  ').empty && B(on, '').empty && B(on, '   ').empty, 'rien d’écrit : rien n’est jugé');
   // Une lettre d'écart (A2 : dès quatre lettres) : second essai ; au second essai, le même écart est une erreur ; un écart dans chaque morceau aussi.
   for (const r of [A(on, 'turm', 'on'), B(on, 'turm on'), B(on, 'trn … on')]) { assert.equal(r.retry, true, JSON.stringify(r)); assert.equal(r.accent, false); assert.equal(r.part, 0); }
@@ -2986,7 +2988,8 @@ t('verbe séparé : fiches notées en deux morceaux (trois langues), écrites d�
   const ty = buildActivity(d, either, 5, () => 0.3, { force: 'type' }); assert.equal(ty.type, 'type'); assert.equal(ty.answer, 'Either … or'); assert.deepEqual(ty.parts.map(p => p.accepted), [['either'], ['or']]); assert.equal(ty.hint, 'e…');
   const A = (a, deck, x, y, second = false) => judge([x, y], a, deck, second, 2), B = (a, deck, x, second = false) => judge(x, a, deck, second, 1);
   assert.ok(A(ty, d, 'either', 'or').ok && A(ty, d, 'Either', 'Or').ok && B(ty, d, 'either or').ok && B(ty, d, 'Either … or').ok && B(ty, d, 'either ... or').ok);
-  for (const r of [A(ty, d, 'or', 'either'), A(ty, d, 'either', ''), A(ty, d, 'either', 'and'), B(ty, d, 'or either'), B(ty, d, 'either'), B(ty, d, 'neither nor')]) assert.deepEqual(r, { ok: false });
+  assert.deepEqual(A(ty, d, 'either', ''), { ok: false, empty: true, part: 1 });
+  for (const r of [A(ty, d, 'or', 'either'), A(ty, d, 'either', 'and'), B(ty, d, 'or either'), B(ty, d, 'either'), B(ty, d, 'neither nor')]) assert.deepEqual(r, { ok: false });
   assert.ok(A(ty, d, 'eithor', 'or').retry && B(ty, d, 'eiter or').retry && !A(ty, d, 'eithor', 'or', true).ok);
   { const dn = buildActivity(d, d.cards[7], 5, () => 0.3, { force: 'type' }); assert.deepEqual(dn.parts.map(p => p.accepted), [['to turn'], ['down']]); assert.ok(B(dn, d, 'to turn down').ok && A(dn, d, 'turn', 'down').ok && !B(dn, d, 'down turn').ok); }
   // Le positionnement (« déjà su ») peut désormais faire écrire un mot en deux morceaux ; le verbe à mot d'attente garde sa question d'un seul tenant.

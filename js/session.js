@@ -382,15 +382,17 @@ export function splitTyped(value, fields = SPLIT_FIELDS) {
 // Chaque morceau est jugé À SA PLACE, avec les règles d'un mot seul (judge) : forme exacte, accents exigés, infinitif accepté
 // dans une phrase, autre forme du bon verbe. Les deux morceaux justes : c'est juste. Un seul écart qui donne droit à un second
 // essai (une lettre, un accent, une autre forme), l'autre morceau étant juste : second essai, avec le message de cet écart.
-// Tout le reste est une erreur ordinaire, sans demi-point : un morceau vide ou faux, les deux morceaux inversés (« on turn »),
-// un écart dans chacun des deux. Rien d'écrit du tout : {empty:true}, comme pour un mot seul.
+// Tout le reste est une erreur ordinaire, sans demi-point : un morceau faux, les deux morceaux inversés (« on turn »),
+// un écart dans chacun des deux. Rien d'écrit du tout : {empty:true}, comme pour un mot seul. Avec DEUX champs, un seul champ
+// vide n'est jamais une erreur : {empty:true, part} (part : le champ vide), rien n'est jugé et le curseur y va (app.js).
+// Avec un seul champ (variante B, gardée pour les tests), un morceau manquant reste une erreur ordinaire.
 function judgeSplit(value, a, deck, second, fields) {
   const sub = i => ({ type: a.type, accepted: a.parts[i].accepted, lemmas: a.parts[i].lemmas, shapes: a.parts[i].shapes, kind: a.kind, gender: '' });
   let best = null, rank = -1;
   for (const pair of splitTyped(value, fields)) {
     const rs = [0, 1].map(i => judge(pair[i], sub(i), deck, second));
     const hard = rs.filter(r => !r.ok && !r.retry && !r.empty).length, retry = rs.filter(r => r.retry);
-    const r = rs.every(x => x.empty) ? { ok: false, empty: true } : rs.some(x => x.empty) || hard ? { ok: false } : rs.every(x => x.ok) ? { ok: true, ...(rs.find(x => x.note) ? { note: rs.find(x => x.note).note } : {}) }
+    const r = rs.every(x => x.empty) ? { ok: false, empty: true, ...(fields === 2 ? { part: 0 } : {}) } : fields === 2 && rs.some(x => x.empty) ? { ok: false, empty: true, part: rs.findIndex(x => x.empty) } : rs.some(x => x.empty) || hard ? { ok: false } : rs.every(x => x.ok) ? { ok: true, ...(rs.find(x => x.note) ? { note: rs.find(x => x.note).note } : {}) }
       : retry.length === 1 ? { ...retry[0], part: rs.indexOf(retry[0]) } : { ok: false };
     const v = r.ok ? 3 : r.retry ? 2 : r.empty ? 0 : 1;
     if (v > rank) { best = r; rank = v; }

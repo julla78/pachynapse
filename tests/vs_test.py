@@ -127,6 +127,10 @@ with sync_playwright() as p:
         assert flat(page.inner_text('.card.study .again')) == MSG_LETTER
         again, field = page.locator('.typed .again').bounding_box(), inputs().first.bounding_box(); assert again['y'] + again['height'] <= field['y'] + 1, 'le message est au-dessus du champ'
         assert [x.input_value() for x in inputs().all()] == (['turm', 'on'] if fields == 2 else ['turm on']), 'ce qui a été écrit reste dans les champs'
+        if fields == 2:      # le champ à corriger est désigné (teinte du message, aria-invalid) et reçoit le curseur ; aucun signe entre les deux champs
+            assert page.locator('form.typed .pair .dots').count() == 0 and flat(page.inner_text('form.typed .pair')) == 'Premier mot Second mot'
+            assert page.evaluate("[...document.querySelectorAll('form.typed input.fix')].map(x => [x.name, x.getAttribute('aria-invalid')])") == [['answer', 'true']]
+            page.wait_for_timeout(150); assert page.evaluate("document.activeElement?.name") == 'answer', 'le curseur est dans le champ à corriger'
         assert page.locator('.card.study .sentence .gap').count() == 2 and page.locator('.card.study mark').count() == 0, 'rien n’est montré avant la fin'
         page.wait_for_timeout(250); measures[f'{tag}-b'] = page.evaluate(BOXES); shot('b-second-essai')
         inputs().first.fill('turn' if fields == 2 else 'turn on'); page.click('form.typed button.primary'); until(page, f"!!{S}.feedback")
@@ -144,11 +148,18 @@ with sync_playwright() as p:
         assert [flat(x) for x in page.locator('.feedback .example b.target').all_inner_texts()][:2] == ['turn', 'on'], 'la fiche du retour met les deux morceaux en gras'
         page.wait_for_timeout(400); page.evaluate("window.scrollTo(0, 0)"); shot('c-retour-apres-erreur-page-entiere', full_page=True)
         # Un seul morceau juste, l'autre vide ou faux : erreur ordinaire.
+        # Avec deux champs, un champ laissé vide n'est JAMAIS une erreur : rien n'est jugé, le curseur va dans le champ vide.
         for first, second in (('turn', ''), ('turn', 'in'), ('', 'on')):
             force('To turn something on', 'cloze-type')
             if fields == 2: inputs().nth(0).fill(first); inputs().nth(1).fill(second)
             else: inputs().first.fill((first + ' ' + second).strip())
-            page.click('form.typed button.primary'); until(page, f"!!{S}.feedback"); assert page.evaluate(f"{S}.feedback.ok") is False, (first, second)
+            page.click('form.typed button.primary')
+            if fields == 2 and not (first and second):
+                page.wait_for_timeout(150); assert page.evaluate(f"!{S}.feedback && !{S}.local"), ('champ vide : rien n’est jugé', first, second)
+                assert page.evaluate("document.activeElement?.name") == ('answer2' if first else 'answer'), ('le curseur va dans le champ vide', first, second)
+                assert [x.input_value() for x in inputs().all()] == [first, second], 'ce qui est écrit reste'
+                continue
+            until(page, f"!!{S}.feedback"); assert page.evaluate(f"{S}.feedback.ok") is False, (first, second)
         # Rien d'écrit : rien ne se passe.
         force('To turn something on', 'cloze-type'); page.click('form.typed button.primary'); page.wait_for_timeout(150); assert page.evaluate(f"!{S}.feedback && !{S}.local")
         # Le pronom entre les deux morceaux (seconde phrase de la fiche, boîte 3, deuxième révision).

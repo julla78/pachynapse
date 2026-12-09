@@ -137,6 +137,15 @@ def play(page, right=True, shots=None, near=False, article=False):
                 page.locator('.bank .chunk:not(:disabled)', has_text=re.compile('^' + re.escape(ans) + '$')).first.click()
             shot('bank', True); page.click('[data-action=check-bank]'); page.evaluate("window.__spoken.length = 0")
             assert page.locator('[data-action=say-line]').count() == n, 'après validation : un bouton d’écoute par phrase'
+        elif kind in ('cloze-type', 'type') and page.evaluate("!!window.__elefiches.step.activity.parts"):
+            # Mot en deux morceaux (« Can you ___ the light ___? ») : deux champs, sans signe entre eux. Un champ laissé vide n'est
+            # jamais une erreur : rien n'est jugé, le curseur va dans le champ vide. Puis la réponse, juste ou fausse.
+            kinds.add('split'); two = page.evaluate("window.__elefiches.step.activity.parts.map(p => p.answer)")
+            shot('split'); assert page.locator('.typed .pair input').count() == 2 and not page.locator('.typed .pair .dots').count()
+            page.fill('input[name=answer]', two[0]); page.click('.typed button.primary')
+            assert not page.locator('.feedback').count() and not page.locator('p.again').count(), 'un champ vide : rien n’est jugé'
+            assert page.evaluate("document.activeElement && document.activeElement.name") == 'answer2', 'le curseur va dans le champ vide'
+            page.fill('input[name=answer2]', two[1] if right else 'zzzz'); page.press('input[name=answer2]', 'Enter')
         elif kind in ('cloze-type', 'situation-type', 'type', 'number', 'listen-type'):
             ans = page.evaluate("(a => a.cloze || a.type === 'number' ? a.answer : a.accepted[0])(window.__elefiches.step.activity)")
             shot(kind)

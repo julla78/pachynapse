@@ -1895,7 +1895,7 @@ function activityView(step, lang) {
     const typed = `<form class="typed${pair ? ' split' : ''}" data-submit="typed">
       ${a.hint && !fb ? `<p class="helpline" id="helpline"><span class="tag">${t('hintLabel')}</span> <span>${a.aid ? `<span class="vh">${t(a.aid === 'opening' ? 'aidOpening' : 'aidInitials', String(a.hint).trim().split(/\s+/).length)} </span>` : ''}<span class="letters" lang="${lang}">${esc(a.hint)}</span></span></p>` : ''}
       ${L.again && !fb ? `<p class="again" role="status">${againText(L)}</p>` : ''}
-      ${pair ? `<div class="pair">${[0, 1].map(i => `<label>${t(i ? 'part2' : 'part1')} <input name="${i ? 'answer2' : 'answer'}" maxlength="200" lang="${lang}" enterkeyhint="${i ? 'done' : 'next'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typedParts?.[i] ?? '')}"` : `${i ? '' : 'autofocus '}value="${esc(L.values?.[i] || '')}"`}></label>`).join('<span class="dots" aria-hidden="true">…</span>')}</div>`
+      ${pair ? `<div class="pair">${[0, 1].map(i => `<label>${t(i ? 'part2' : 'part1')} <input name="${i ? 'answer2' : 'answer'}" maxlength="200" lang="${lang}" enterkeyhint="${i ? 'done' : 'next'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typedParts?.[i] ?? '')}"` : `${i === (L.part === 1 ? 1 : 0) ? 'autofocus ' : ''}${L.again && L.part === i ? 'class="fix" aria-invalid="true" ' : ''}value="${esc(L.values?.[i] || '')}"`}></label>`).join('')}</div>`
       : `<label>${t('answerLabel')} <input name="answer" maxlength="200" lang="${lang}" ${a.type === 'number' ? 'inputmode="numeric"' : ''} ${a.parts ? 'placeholder="…  …" ' : ''}autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typed ?? '')}"` : `autofocus value="${esc(L.value || '')}"`}></label>`}
       ${fb || a.type === 'number' ? '' : keyRow(S.session.deck, lang)}
       ${fb ? '' : `<div class="row"><button class="primary">${t('validate')}</button>${skip}</div>`}</form>`;
@@ -2141,11 +2141,12 @@ function submitTyped(value) {
   // Mot en deux morceaux, variante A : value est le couple des deux champs.
   const both = Array.isArray(value);
   let r = judge(value, a, S.session.deck, !!L.again && !formOnly);
-  if (r.empty) return;
+  // Mot en deux morceaux, deux champs : un champ laissé vide n'est jamais une erreur. Rien n'est jugé, le curseur va dans le champ vide.
+  if (r.empty) { if (both && r.part != null) app.querySelector(`form.typed.split input[name="${r.part ? 'answer2' : 'answer'}"]`)?.focus({ preventScroll: true }); return; }
   if (formOnly && r.retry && r.form) r = { ok: false, near: true };
   // Mesure locale : secondes entre l'affichage d'une question écrite et sa première validation (vraie séance, hors nombres).
   if (!L.again && S.stepAt && !S.session.challenge && !S.session.placement && a.type !== 'number') addWrite(S.measure, Date.now() - S.stepAt);
-  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, prep: r.prep, ...(both ? { values: value } : { value }) }; sfx('steps'); return render(); }
+  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, prep: r.prep, ...(both ? { values: value, part: r.part } : { value }) }; sfx('steps'); return render(); }
   const extra = { typed: both ? value.map(x => String(x).trim()).filter(Boolean).join(' ') : value, ...(both ? { typedParts: value } : {}), shown: a.cloze ? a.answer : S.step.card.word };
   // a.aided : l'aide graduée a donné les initiales ou les premiers mots (rattrapage d'une expression ou d'un proverbe) ; la réussite compte comme aidée.
   if (r.ok && (!L.again || formOnly) && !a.aided) return ask({ ok: true, note: r.note }, extra);

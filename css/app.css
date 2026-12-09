@@ -769,7 +769,8 @@ button.prairie::after { position: absolute; right: 12px; top: 50%; transform: tr
 @media (max-height: 700px) { .study.second .hint { display: none; } }
 
 /* ---------- Lot « Verbe séparé » : un mot écrit en deux morceaux, deux champs côte à côte (variante A) ---------- */
-.typed .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 8px; align-items: end; }
+.typed .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; align-items: end; }
 .typed .pair label { min-width: 0; }
 .typed .pair input { min-width: 0; padding-left: 10px; padding-right: 10px; }
-.typed .pair .dots { align-self: end; height: 52px; display: grid; place-items: center; font-weight: 700; color: var(--muted); }
+/* Second essai : le champ à corriger est désigné par la teinte du message « Presque… » (fond et bord), par le curseur et par aria-invalid ; jamais par la couleur seule. */
+.typed .pair input.fix { background: var(--soft); border-color: var(--soft-ink); }
