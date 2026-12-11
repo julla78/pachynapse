@@ -159,6 +159,9 @@ with sync_playwright() as p:
                 page.wait_for_timeout(150); assert page.evaluate(f"!{S}.feedback && !{S}.local"), ('champ vide : rien n’est jugé', first, second)
                 assert page.evaluate("document.activeElement?.name") == ('answer2' if first else 'answer'), ('le curseur va dans le champ vide', first, second)
                 assert [x.input_value() for x in inputs().all()] == [first, second], 'ce qui est écrit reste'
+                # aucun mot visible ; la zone lue par les lecteurs d'écran dit quel champ est vide
+                assert flat(page.evaluate("document.querySelector('#pairstatus').textContent")) == ('Il manque : Second mot.' if first else 'Il manque : Premier mot.')
+                assert page.evaluate("(e => { const r = e.getBoundingClientRect(); return r.width <= 1 && r.height <= 1 && e.getAttribute('role') === 'status'; })(document.querySelector('#pairstatus'))")
                 continue
             until(page, f"!!{S}.feedback"); assert page.evaluate(f"{S}.feedback.ok") is False, (first, second)
         # Rien d'écrit : rien ne se passe.

@@ -1895,7 +1895,7 @@ function activityView(step, lang) {
     const typed = `<form class="typed${pair ? ' split' : ''}" data-submit="typed">
       ${a.hint && !fb ? `<p class="helpline" id="helpline"><span class="tag">${t('hintLabel')}</span> <span>${a.aid ? `<span class="vh">${t(a.aid === 'opening' ? 'aidOpening' : 'aidInitials', String(a.hint).trim().split(/\s+/).length)} </span>` : ''}<span class="letters" lang="${lang}">${esc(a.hint)}</span></span></p>` : ''}
       ${L.again && !fb ? `<p class="again" id="againline" role="status">${againText(L)}</p>` : ''}
-      ${pair ? `<div class="pair">${[0, 1].map(i => `<label${L.again && !fb && L.part === i ? ' class="fixlab"' : ''}>${t((i ? 'part2' : 'part1') + (wordy ? 'w' : ''))} <input name="${i ? 'answer2' : 'answer'}" maxlength="200" lang="${lang}" enterkeyhint="${i ? 'done' : 'next'}" aria-required="true" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${!fb && (a.hint || (L.again && L.part === i)) ? `aria-describedby="${[L.again && L.part === i ? 'againline' : '', a.hint ? 'helpline' : ''].filter(Boolean).join(' ')}" ` : ''}${fb ? `disabled value="${esc(fb.typedParts?.[i] ?? '')}"` : `${i === (L.part === 1 ? 1 : 0) ? 'autofocus ' : ''}${L.again && L.part === i ? 'class="fix" aria-invalid="true" ' : ''}value="${esc(L.values?.[i] || '')}"`}></label>`).join('')}</div>`
+      ${pair ? `<p class="vh" id="pairstatus" role="status" aria-live="polite"></p><div class="pair">${[0, 1].map(i => `<label${L.again && !fb && L.part === i ? ' class="fixlab"' : ''}>${t((i ? 'part2' : 'part1') + (wordy ? 'w' : ''))} <input name="${i ? 'answer2' : 'answer'}" maxlength="200" lang="${lang}" enterkeyhint="${i ? 'done' : 'next'}" aria-required="true" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${!fb && (a.hint || (L.again && L.part === i)) ? `aria-describedby="${[L.again && L.part === i ? 'againline' : '', a.hint ? 'helpline' : ''].filter(Boolean).join(' ')}" ` : ''}${fb ? `disabled value="${esc(fb.typedParts?.[i] ?? '')}"` : `${i === (L.part === 1 ? 1 : 0) ? 'autofocus ' : ''}${L.again && L.part === i ? 'class="fix" aria-invalid="true" ' : ''}value="${esc(L.values?.[i] || '')}"`}></label>`).join('')}</div>`
       : `<label>${t('answerLabel')} <input name="answer" maxlength="200" lang="${lang}" ${a.type === 'number' ? 'inputmode="numeric"' : ''} ${a.parts ? 'placeholder="…  …" ' : ''}autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${a.hint && !fb ? 'aria-describedby="helpline" ' : ''}${fb ? `disabled value="${esc(fb.typed ?? '')}"` : `autofocus value="${esc(L.value || '')}"`}></label>`}
       ${fb || a.type === 'number' ? '' : keyRow(S.session.deck, lang)}
       ${fb ? '' : `<div class="row"><button class="primary">${t('validate')}</button>${skip}</div>`}</form>`;
@@ -2142,7 +2142,15 @@ function submitTyped(value) {
   const both = Array.isArray(value);
   let r = judge(value, a, S.session.deck, !!L.again && !formOnly);
   // Mot en deux morceaux, deux champs : un champ laissé vide n'est jamais une erreur. Rien n'est jugé, le curseur va dans le champ vide.
-  if (r.empty) { if (both && r.part != null) app.querySelector(`form.typed.split input[name="${r.part ? 'answer2' : 'answer'}"]`)?.focus({ preventScroll: true }); return; }
+  if (r.empty) {
+    if (both && r.part != null) {
+      app.querySelector(`form.typed.split input[name="${r.part ? 'answer2' : 'answer'}"]`)?.focus({ preventScroll: true });
+      // Rien ne s'affiche (décision du 11 décembre 2026) ; un lecteur d'écran, lui, dit quel champ est vide : la zone est vidée puis remplie, pour être relue même deux fois de suite.
+      const say = app.querySelector('#pairstatus'), wordy = a.parts.some(x => String(x.answer || '').trim().split(/\s+/).length > 1);
+      if (say) { say.textContent = ''; requestAnimationFrame(() => { say.textContent = t('partEmpty', t((r.part ? 'part2' : 'part1') + (wordy ? 'w' : ''))); }); }
+    }
+    return;
+  }
   if (formOnly && r.retry && r.form) r = { ok: false, near: true };
   // Mesure locale : secondes entre l'affichage d'une question écrite et sa première validation (vraie séance, hors nombres).
   if (!L.again && S.stepAt && !S.session.challenge && !S.session.placement && a.type !== 'number') addWrite(S.measure, Date.now() - S.stepAt);
