@@ -506,7 +506,7 @@ t('contrôle d’un paquet : images, longueur des définitions, exemples', () =>
   assert.deepEqual(found.auLongDef.cards.map(c => c.word), ['a sheep']); assert.deepEqual(found.auNoExample.cards.map(c => c.word), ['a horse']);
   assert.deepEqual(found.auNoCloze.cards.map(c => c.word), ['a sheep'], 'le mot « sheep » n’est pas dans son exemple'); assert.deepEqual(found.auDefHasWord.cards.map(c => c.word), ['a horse']);
   assert.ok(!found.auNoSituation.warn);
-  assert.ok(!audit(mk('B2', [{ word: 'a lease', definition: 'A contract.', examples: ['I signed the lease.'] }])).find(f => f.key === 'auNoImage').warn, 'B2 : image facultative');
+  assert.equal(audit(mk('B2', [{ word: 'a lease', definition: 'A contract.', examples: ['I signed the lease.'] }])).find(f => f.key === 'auNoImage'), undefined, 'B2 : image facultative, aucun conseil');
 });
 
 t('prompts : phrase qui n’admet qu’un mot, image pour chaque fiche en A1, prompt de correction', () => {

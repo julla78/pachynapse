@@ -597,7 +597,9 @@ export function audit(deck) {
     const pairs = list.filter(p => by(p.a) && by(p.b)).map(p => ({ a: p.a, b: p.b, note: p.note, key: okKey(kind, p.a, p.b), ok: okSet.has(okKey(kind, p.a, p.b)) })), open = pairs.filter(p => !p.ok), ids = new Set(open.flatMap(p => [p.a, p.b]));
     add(key, deck.cards.filter(c => ids.has(c.id)), false, open.map(p => `${by(p.a).bare} / ${by(p.b).bare}${p.note ? ` (${p.note})` : ''}`), pairs);
   };
-  add('auNoImage', deck.cards.filter(c => !c.image && !c.sheet), !!lim.image);
+  // Une image pour chaque mot aux niveaux A1 et A2 seulement. Au-delà, seuls les mots qui nomment un objet ou un comportement
+  // observable en reçoivent une (décision du 12 décembre 2026) : une fiche sans image n'y est plus un conseil.
+  add('auNoImage', lim.image ? deck.cards.filter(c => !c.image && !c.sheet) : [], true);
   add('auLongDef', deck.cards.filter(c => c.definition && lim.def && wc(c.definition) > lim.def));
   add('auNoExample', deck.cards.filter(c => !c.examples.length));
   add('auNoCloze', deck.cards.filter(c => c.examples.length && !c.clozes.length));
