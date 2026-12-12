@@ -3127,5 +3127,39 @@ t('lot Simplification : article sorti des crochets, collages successifs, dessins
   const bk = makeBackupS({ decks: [], progress: {}, settings: {} }); assert.ok(bk.includes('"pachynapse":"sauvegarde"') && !bk.includes('elefiches')); assert.ok(readBackupS(bk)); assert.ok(readBackupS(bk.replace('"pachynapse"', '"elefiches"')), 'une sauvegarde faite avant le changement de nom se restaure toujours');
 });
 
+import { gridCells, EDGE } from '../js/sheets.js';
+t('planches : les cases suivent les marges réelles de l’image, sinon parts égales rognées', () => {
+  // Une planche de synthèse : fond donné, cases de couleur aux bornes voulues (en pixels, bornes comprises).
+  const sheet = (W, H, bg, xs, ys, noise = 0) => {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) px.set([bg[0] - (i * 7 % (noise + 1)), bg[1] - (i * 3 % (noise + 1)), bg[2], bg[3]], i * 4);
+    ys.forEach(([y0, y1], r) => xs.forEach(([x0, x1], c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) px.set([200 - 20 * c, 180, 150 + 20 * r, 255], (y * W + x) * 4); }));
+    return px;
+  };
+  // Marge de page et grille décalée (comme la planche d'une IA) : les cases trouvées sont exactement les cases dessinées.
+  const xs = [[25, 332], [358, 665], [691, 998]], ys = [[36, 336], [361, 662], [686, 987]];
+  let g = gridCells(sheet(1024, 1024, [255, 255, 255, 255], xs, ys, 6), 1024, 1024, 3, 3);
+  assert.equal(g.found, true); assert.deepEqual(g.xs, xs); assert.deepEqual(g.ys, ys);
+  // Fond transparent (PNG) : même résultat.
+  g = gridCells(sheet(768, 768, [0, 0, 0, 0], [[8, 247], [256, 495], [504, 743]], [[8, 247], [256, 495], [504, 743]]), 768, 768, 3, 3);
+  assert.equal(g.found, true); assert.deepEqual(g.xs, [[8, 247], [256, 495], [504, 743]]);
+  // Dernière rangée vide (planche incomplète) : les rangées pleines sont bien coupées, la rangée vide garde une part égale.
+  g = gridCells(sheet(900, 900, [255, 255, 255, 255], [[10, 290], [310, 590], [610, 890]], [[10, 290], [310, 590]]), 900, 900, 3, 3);
+  assert.equal(g.found, true); assert.deepEqual(g.ys.slice(0, 2), [[10, 290], [310, 590]]); assert.ok(g.ys[2][0] >= 600 && g.ys[2][1] <= 899 && g.ys[2][1] - g.ys[2][0] > 200);
+  // Cases collées, sans marge : parts égales, rognées de 4 % par côté.
+  g = gridCells(sheet(600, 600, [200, 180, 150, 255], [[0, 199], [200, 399], [400, 599]], [[0, 199], [200, 399], [400, 599]]), 600, 600, 3, 3);
+  assert.equal(g.found, false); assert.deepEqual(g.xs, [[8, 191], [208, 391], [408, 591]]); assert.equal(EDGE, 0.04);
+  // Grille de 10 sur 9 : 90 cases trouvées.
+  const many = (n, len, gap) => Array.from({ length: n }, (_, i) => [Math.round(i * len / n) + gap, Math.round((i + 1) * len / n) - gap - 1]);
+  g = gridCells(sheet(1000, 900, [255, 255, 255, 255], many(10, 1000, 4), many(9, 900, 4)), 1000, 900, 10, 9);
+  assert.equal(g.found, true); assert.deepEqual(g.xs, many(10, 1000, 4)); assert.deepEqual(g.ys, many(9, 900, 4));
+  // Entrées abîmées ou hostiles : jamais d'exception, toujours le bon nombre de cases, bornes dans l'image.
+  for (const [px, W, H, c, r] of [[null, 100, 100, 3, 3], [new Uint8ClampedArray(10), 100, 100, 3, 3], [new Uint8ClampedArray(0), 0, 0, 3, 3], [new Uint8ClampedArray(4 * 16), 4, 4, 3, 3], [new Uint8ClampedArray(4 * 100 * 100), 100, 100, 9999, -5], [new Uint8ClampedArray(4 * 100 * 100), 100, 100, NaN, 'x']]) {
+    const out = gridCells(px, W, H, c, r); assert.ok(out.xs.length >= 1 && out.xs.length <= 20 && out.ys.length >= 1 && out.ys.length <= 20);
+    for (const [a, b] of [...out.xs, ...out.ys]) assert.ok(Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b >= a, JSON.stringify(out));
+  }
+  const t0 = Date.now(); gridCells(new Uint8ClampedArray(4 * 4096 * 4096), 4096, 4096, 10, 9); assert.ok(Date.now() - t0 < 1500, 'très grande image : ' + (Date.now() - t0) + ' ms');
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);
