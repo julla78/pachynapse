@@ -111,8 +111,8 @@ with sync_playwright() as p:
     page.on('console', lambda m: all_errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: all_errs.append(str(e)))
     F = 'form[data-submit=card]'
     def load(path, name, lang, level):
-        page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
-        page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+        page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+        page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
         page.fill('form[data-submit=import] input[name=name]', name); page.set_input_files('input[name=files]', path)
         page.select_option('form[data-submit=import] select[name=lang]', lang); page.select_option('form[data-submit=import] select[name=level]', level)
         page.click('form[data-submit=import] button.primary'); until(page, f"{S}.decks.some(d => d.name === '{name}')")

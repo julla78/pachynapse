@@ -249,16 +249,18 @@ with sync_playwright() as p:
     assert page.locator('.deck').first.locator('.prairie .ele').count() == 3, 'trois éléphanteaux attendus après la première session'
 
     # espace enseignant : tutoriel, modèles, import du CSV réel
-    page.click('[data-action=teacher]'); page.wait_for_selector('[data-b=level]')
-    # le prompt n'apparaît qu'une fois le niveau choisi, puis suit ce que l'enseignant décrit
-    assert 'Choisis d’abord le niveau' in page.inner_text('pre[data-prompt=file]')
-    page.select_option('[data-b=lang]', 'en'); page.select_option('[data-b=level]', 'B2')
-    page.fill('[data-b=topic]', 'Job interviews'); page.fill('[data-b=count]', '120')
-    pr = page.inner_text('pre[data-prompt=file]'); assert 'paquet de 120 fiches' in pr and 'UN SEUL fichier ZIP' in pr
+    page.click('[data-action=teacher]'); page.wait_for_selector('[data-action=tuto-start]')
+    # la Demande 1 suit ce que l'enseignant décrit dans le pas à pas « Créer un paquet » (le détail est dans tuto_test.py)
+    page.click('[data-action=tuto-start]'); page.wait_for_selector('[data-tu=level]')
+    page.select_option('[data-tu=lang]', 'en'); page.select_option('[data-tu=level]', 'B2')
+    page.fill('[data-tu=topic]', 'Job interviews'); page.check('[data-tu=has][value="0"]'); page.fill('[data-tu=count]', '120')
+    page.click('[data-action=tu-done]'); page.wait_for_selector('pre[data-prompt=cards]', state='attached')
+    pr = page.locator('pre[data-prompt=cards]').text_content(); assert '120 fiches' in pr
     assert 'niveau B2' in pr and 'Job interviews' in pr and '"lang":"en","level":"B2"' in pr and '"translations":{"fr":""}' in pr, pr[:200]
-    assert page.input_value('[data-b=topic]') == 'Job interviews'
+    page.click('[data-action=tu-back]'); assert page.input_value('[data-tu=topic]') == 'Job interviews'
+    page.click('[data-action=tuto-quit]'); page.wait_for_selector('.tdeck')
     page.screenshot(path=f'{out}/teacher.png', full_page=True)
-    page.click('details.card.more > summary'); page.wait_for_selector('.models')
+    page.click('details[data-k=tmanual] > summary'); page.wait_for_selector('.models')
     page.locator('[data-action=try][data-model=es]').click(); page.wait_for_selector('.deck')
     assert page.locator('.deck').count() == 2
     page.locator('.deck').nth(1).locator('[data-action=start]').click()
@@ -295,7 +297,7 @@ with sync_playwright() as p:
     assert st == ['Levantarse muy pronto.', 'data:image/', 5, 1], st
     # paquet collé + planche : les dessins sont découpés et posés sur les bonnes fiches
     page.click('[data-action=teacher]')
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] textarea[name=text]', '```json\n' + PACKET + '\n```\nPlanche 1 : …')
     page.set_input_files('input[name=files]', sheet)
     page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.imggrid')
@@ -312,7 +314,7 @@ with sync_playwright() as p:
     assert page.locator('.imgtile img').count() == 3, 'archive : trois dessins attendus'
     page.click('button.primary[data-action=teacher]')
     # image isolée, sans nom reconnaissable : l'enseignant touche le mot qu'elle illustre
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] textarea[name=text]', PACKET.replace('Logement (B1)', 'Logement libre (B1)').replace('"P1-', '"'))
     page.set_input_files('input[name=files]', png); page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.loose')
     page.locator('.imgtile').nth(1).click(); assert page.locator('.imgtile img').count() == 1 and not page.locator('.loose').count()
@@ -337,11 +339,11 @@ with sync_playwright() as p:
     assert ank == ['A1', 4, 2, 1], ank
     page.click('[data-action=teacher]')
     # fichier CSV : le niveau doit être choisi, il n'est jamais deviné en silence
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', 'Sans niveau'); page.set_input_files('input[name=files]', csv)
     page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.banner.warn')
     assert 'niveau' in page.inner_text('.banner.warn')
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', 'A2+ test'); page.set_input_files('input[name=files]', csv)
     page.click('form[data-submit=import] button.primary')
     page.wait_for_selector('.deck')
@@ -540,8 +542,8 @@ with sync_playwright() as p:
         p2.on('pageerror', lambda e: errors.append(str(e)))
         p2.goto(student + '?paquet=_test'); p2.wait_for_selector('.deck')
         assert not p2.locator('[data-action=teacher]').count(), 'interface étudiant : aucun accès à l’éditeur'
-        p3 = b.new_context().new_page(); p3.goto(url.split('#')[0]); p3.wait_for_selector('[data-b=level]')   # enseignant.html s'ouvre sur l'éditeur
-        assert 'index.html' not in p3.inner_text('.studenturl') and p3.inner_text('.studenturl').strip().endswith('/'); p3.close()
+        p3 = b.new_context().new_page(); p3.goto(url.split('#')[0]); p3.wait_for_selector('[data-action=tuto-start]')   # enseignant.html s'ouvre sur l'espace enseignant (l'adresse de la page étudiant est vérifiée dans tuto_test.py)
+        p3.close()
         assert p2.locator('.deck').count() == 1 and 'Logement (B1)' in p2.inner_text('.deck') and 'est prêt' in p2.inner_text('.banner.good'), p2.inner_text('body')[:300]
         # le lien reste dans l'adresse : une icône posée sur l'écran d'accueil rouvre ainsi le paquet, sans doublon ni perte
         assert '?paquet=_test' in p2.url

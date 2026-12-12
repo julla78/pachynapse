@@ -99,7 +99,7 @@ with sync_playwright() as p:
     # ---- 3 et 4. Positionnement en mode essai (espace enseignant sans code sur la copie de test), puis un jour plus tard.
     c, page = ctx(390, 844)
     page.goto(teacher); page.wait_for_selector('.deck'); give(page, PLAN, 'plan.json')      # la page enseignant de la copie de test s'ouvre sur l'accueil (#accueil)
-    page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.click('.sbcard [data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+    page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
     did = page.evaluate(f"{S}.decks.find(d => d.name === 'Le logement (B1)').id"); prog = lambda: page.evaluate(f"{S}.progress[{json.dumps(did)}]")
     def to_place():
         page.click(f'.deck [data-action=place][data-id="{did}"]'); page.wait_for_timeout(300)
@@ -175,8 +175,8 @@ with sync_playwright() as p:
     c, page = ctx(390, 844)
     def load(pack, file):      # import par l'espace enseignant, avec les jours conseillés du formulaire
         path = os.path.join(TMP, file); open(path, 'w', encoding='utf-8').write(json.dumps({k: v for k, v in pack.items() if k != 'days'}))
-        page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
-        page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+        page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+        page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
         page.fill('form[data-submit=import] input[name=name]', pack['name']); page.set_input_files('input[name=files]', path)
         page.select_option('form[data-submit=import] select[name=lang]', 'fr'); page.select_option('form[data-submit=import] select[name=level]', 'B1')
         if pack.get('days'): page.fill('form[data-submit=import] input[name=days]', str(pack['days']))

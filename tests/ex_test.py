@@ -49,14 +49,16 @@ with sync_playwright() as p:
     assert shown == [exs[0]], ('mot retombé : retour à l’ancrage', shown, exs)
 
     # ---- 4. Espace enseignant : de deux à cinq phrases.
-    page.goto(url.replace('index.html', 'enseignant.html')); page.wait_for_selector('select[data-b=examples]', state='attached')
-    sel = page.locator('select[data-b=examples]'); warn = page.locator('[data-exwarn]')
+    page.goto(url.replace('index.html', 'enseignant.html')); page.wait_for_selector('[data-action=tuto-start]'); page.click('[data-action=tuto-start]'); page.wait_for_selector('[data-tu=level]')
+    page.fill('[data-tu=topic]', 'Essai'); page.check('[data-tu=has][value="0"]'); page.click('.tumore summary')      # le réglage est dans le pas à pas, sous « Autres réglages »
+    sel = page.locator('select[data-tu=examples]'); warn = page.locator('[data-exwarn]')
+    prompt = lambda: (page.click('[data-action=tu-done]'), page.wait_for_selector('pre[data-prompt=cards]', state='attached'), flat(page.locator('pre[data-prompt=cards]').text_content()), page.click('[data-action=tu-back]'), page.click('.tumore summary'))[2]
     assert [flat(o) for o in sel.locator('option').all_inner_texts()] == ['2 phrases', '3 phrases', '4 phrases', '5 phrases'] and sel.input_value() == '4'
-    page.select_option('select[data-b=level]', 'A2'); assert warn.is_hidden(), 'quatre phrases : aucun message'
+    page.select_option('select[data-tu=level]', 'A2'); assert warn.is_hidden(), 'quatre phrases : aucun message'
     sel.select_option('2'); assert warn.is_visible() and 'trois ou plus' in flat(warn.inner_text()) and 'warn' not in (warn.get_attribute('class') or '')
-    pr = flat(page.locator('pre[data-prompt=cards]').text_content()); assert 'EXACTEMENT DEUX phrases' in pr and "phrase d'ancrage" in pr and 'Ancrer, puis varier' in pr
-    sel.select_option('5'); assert warn.is_hidden() and 'EXACTEMENT CINQ phrases' in flat(page.locator('pre[data-prompt=cards]').text_content())
-    page.locator('section.card.import').first.screenshot(path=f'{out}/ex-4-reglage.png')
+    pr = prompt(); assert 'EXACTEMENT DEUX phrases' in pr      # le mot « ancrage » ne figure plus dans la Demande (règle du lot « Simplification »)
+    sel.select_option('5'); assert warn.is_hidden() and 'EXACTEMENT CINQ phrases' in prompt()
+    page.locator('.tucard').screenshot(path=f'{out}/ex-4-reglage.png')
 
     print('ERREURS CONSOLE:', errs or 'aucune'); assert not errs
     b.close()

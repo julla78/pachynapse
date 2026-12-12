@@ -44,8 +44,8 @@ def deck(page, name): return f"{S}.decks.find(d => d.name === '{name}')"
 def unfold(page): page.wait_for_selector('.intro details.ffnote'); page.click('.intro details.ffnote > summary'); page.wait_for_selector('.intro details.ffnote[open] p')      # à la découverte, les lignes s'ouvrent au toucher
 def card(page, name, word): return page.evaluate(f"{S}.decks.find(d => d.name === '{name}').cards.find(c => c.word === '{word}').falseFriend || null")
 def load(page, path, name, lang, level):
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', name); page.set_input_files('input[name=files]', path)
     page.select_option('form[data-submit=import] select[name=lang]', lang); page.select_option('form[data-submit=import] select[name=level]', level)
     page.click('form[data-submit=import] button.primary'); until(page, f"{S}.decks.some(d => d.name === '{name}')")

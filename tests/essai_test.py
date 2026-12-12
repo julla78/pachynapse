@@ -37,14 +37,14 @@ with sync_playwright() as p:
     assert not page.locator('.sandbox').count() and kv('essai') is None
 
     # 2. Entrée par l'espace enseignant : bandeau, progression d'essai vide, vraie progression intacte.
-    page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.screenshot(path=out + '/essai-1-enseignant.png')
+    page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.screenshot(path=out + '/essai-1-enseignant.png')
     # Typographie française (lot 2b) : à l'écran, aucune espace ordinaire devant « : ; ! ? » ni dans les guillemets.
     import re as _re; raw = page.evaluate("document.querySelector('#app').innerText")
     assert '\u00a0:' in raw and not _re.search(r'[ \u202f][:;!?»]|«[ \u202f]', raw), 'espace ordinaire : ' + repr(_re.findall(r'.{0,14}[ \u202f][:;!?»]', raw)[:3])
     # Point (i) de « Tester sans limites » : fermé au départ, il s'ouvre et se referme au toucher.
     assert page.locator('.sbcard .infonote').count() == 1 and not page.is_visible('.sbcard .infobox')
     page.click('.sbcard .infonote summary'); assert page.is_visible('.sbcard .infobox'); page.screenshot(path=out + '/essai-1b-info.png'); page.click('.sbcard .infonote summary'); assert not page.is_visible('.sbcard .infobox')
-    page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox'); page.screenshot(path=out + '/essai-2-accueil.png', full_page=True)
+    page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox'); page.screenshot(path=out + '/essai-2-accueil.png', full_page=True)
     assert page.evaluate("window.__pachynapse.state.sandbox") is True and kv('essai')['on'] is True
     assert seen(page.evaluate("window.__pachynapse.state.progress")[did]) == [], 'le mode essai commence sans progression'
     assert not page.locator('[data-action=backup]').count() and not page.locator('[data-file=backup]').count(), 'pas de sauvegarde en mode essai'
@@ -81,7 +81,7 @@ with sync_playwright() as p:
     assert kv('progress:' + did) == real and kv('essai')['on'] is True; st.close()
 
     # 5 bis. Depuis l'espace enseignant, « Reprendre mes essais » ramène à l'accueil d'essai.
-    page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.click('.sbcard [data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+    page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
     # 6. Remise à zéro en deux temps : seuls les essais sont effacés.
     page.click('[data-action=sb-reset]'); assert kv('essai:' + did) == kv('essai:' + did) and len(seen(kv('essai:' + did))) >= 3
     page.click('[data-action=sb-reset-yes]'); page.wait_for_timeout(200); assert len(seen(kv('essai:' + did))) >= 3, 'un double-clic ne suffit pas'
@@ -90,7 +90,7 @@ with sync_playwright() as p:
 
     # 7. Sortie : retour à l'espace enseignant, vraie progression retrouvée telle quelle.
     intros(page, 1); page.click('.deck [data-action=start]'); page.wait_for_selector('p.sandbox.mini'); page.click('p.sandbox.mini [data-action=sb-off]')
-    page.wait_for_selector('.sbcard'); assert page.evaluate("window.__pachynapse.state.sandbox") is False and kv('essai')['on'] is False
+    page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); assert page.evaluate("window.__pachynapse.state.sandbox") is False and kv('essai')['on'] is False
     assert seen(page.evaluate("window.__pachynapse.state.progress")[did]) == seen(real) and kv('progress:' + did) == real
     page.click('[data-action=home]'); page.wait_for_selector('.deck'); assert not page.locator('.sandbox').count()
     assert page.locator('[data-action=backup]').count(), 'la sauvegarde revient hors du mode essai'
@@ -110,7 +110,7 @@ with sync_playwright() as p:
     reals = {i: kv('progress:' + i) for i in ids}; assert all(len(seen(reals[i])) >= 3 for i in ids), reals
     same = lambda: all(kv('progress:' + i) == reals[i] for i in ids)
     fire = lambda *acts: page.evaluate("""acts => { for (const [a, d] of acts) { const x = document.createElement('button'); x.dataset.action = a; if (d !== null) x.dataset.days = d; if (a === 'start') x.dataset.id = window.__pachynapse.state.decks[0].id; document.getElementById('app').append(x); x.click(); x.remove(); } }""", [list(a) for a in acts])
-    page.click('[data-action=teacher]'); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+    page.click('[data-action=teacher]'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
     page.locator('.deck [data-action=start]').nth(1).click(); page.wait_for_selector('.intro'); page.click('[data-action=next]'); page.click('[data-action=quit]'); page.wait_for_selector('.deck')
     assert all(len(seen(kv('essai:' + i))) >= 1 for i in ids), 'des essais existent dans les deux paquets'
     fire(('sb-skip', '1'), ('sb-off', None), ('sb-skip', '7')); page.wait_for_timeout(600)
@@ -120,7 +120,7 @@ with sync_playwright() as p:
     fire(('sb-reset-yes', None), ('sb-off', None)); page.wait_for_timeout(600)
     assert same(), 'remise à zéro puis sortie immédiate : la vraie progression ne bouge pas'
     assert all(seen(kv('essai:' + i)) == [] for i in ids)
-    if not page.evaluate("window.__pachynapse.state.sandbox"): page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+    if not page.evaluate("window.__pachynapse.state.sandbox"): page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
     page.locator('.deck [data-action=start]').first.click(); page.wait_for_selector('.intro'); page.click('[data-action=next]'); page.click('[data-action=quit]'); page.wait_for_selector('.deck')
     fire(('sb-off', None), ('start', None)); page.wait_for_timeout(600)
     assert same(), 'sortie puis « Commencer » immédiat : aucun essai n’est écrit dans la vraie progression'
