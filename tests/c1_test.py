@@ -83,8 +83,8 @@ with sync_playwright() as p:
 
     # ---- 4. « Classer les mots » (paquet d'anglais sans catégories).
     path = os.path.join(tempfile.mkdtemp(), 'verbs.csv'); open(path, 'w', encoding='utf-8').write(CSV)
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')      # même adresse : sans ce détour, la page ne serait pas rechargée
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")      # même adresse : sans ce détour, la page ne serait pas rechargée
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', 'Phrasal verbs'); page.set_input_files('input[name=files]', path)
     page.select_option('form[data-submit=import] select[name=lang]', 'en'); page.select_option('form[data-submit=import] select[name=level]', 'B1')
     page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.banner.warn [data-action=sort]')

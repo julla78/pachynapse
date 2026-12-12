@@ -1,6 +1,6 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
-import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
+import { deckFromCSV, deckFromJSON, appendCards, auditCounts, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
 import { summary, boxOf, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
 import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
@@ -30,7 +30,7 @@ const siteBase = () => location.origin + location.pathname.replace(/[^/]*\.html$
 const plainSp = s => String(s).replace(/\u00a0/g, ' ');      // espaces insécables de l'interface ramenées à des espaces simples
 const colon = () => (uiLang() === 'fr' ? '\u00a0:' : ':');      // « Exemple : » en français, « Example: » en anglais et en espagnol
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { locked: GATED, lang: 'auto', minutes: 5, maxNew: 3, help: 'fr', sound: true, voice: true, remind: { time: '18:00', days: 'daily' }, savedAt: 0, decks: [], progress: {}, view: 'home', notice: null, toast: null, confirmReset: null, confirmDel: null, editId: null, cardId: null, draft: {}, local: null, gate: false, builder: { lang: 'fr', level: '', topic: '', count: 20, words: '', grid: '3x3', examples: 4, langs: '' }, sheets: [], loose: [], perm: 0, sandbox: false, sbDays: 0, confirmSb: false, measure: emptyMeasure(), planId: null, stepAt: 0, langs: [], langsAsked: [], langsOther: false, langsFor: null, hello: null, helloDue: null };
+const S = { locked: GATED, lang: 'auto', minutes: 5, maxNew: 3, help: 'fr', sound: true, voice: true, remind: { time: '18:00', days: 'daily' }, savedAt: 0, decks: [], progress: {}, view: 'home', notice: null, toast: null, confirmReset: null, confirmDel: null, editId: null, cardId: null, draft: {}, local: null, gate: false, sheets: [], loose: [], perm: 0, sandbox: false, sbDays: 0, confirmSb: false, measure: emptyMeasure(), planId: null, stepAt: 0, langs: [], langsAsked: [], langsOther: false, langsFor: null, hello: null, helloDue: null };
 // Langue des consignes et du feedback. En mode automatique : français jusqu'au niveau B1,
 // langue apprise à partir de B2 (règle fixée par la responsable du projet). L'étudiant peut toujours choisir lui-même.
 function uiLang() {
@@ -363,6 +363,7 @@ async function load() {
       await saveDecks(); S.notice = { text: t('opened', deck.name) };
     } catch { S.notice = { bad: true, text: t('errLink') }; }
   }
+  if (TEACHER) S.tuto = cleanTuto(await store.get('tuto'));      // pas à pas en cours : relu champ par champ
   if (TEACHER && location.hash !== '#accueil') S.view = 'teacher';
 }
 // Démonstration intacte : exactement les fiches livrées avec l'application. Seule celle-là peut être retirée d'office
@@ -899,59 +900,33 @@ function home() {
 
 // ---------- Espace enseignant ----------
 
-const prompts = () => buildPrompts(S.builder);
-const promptBox = (k, label) => `<div class="promptbox"><p class="label">${t(label)}</p><pre class="prompt" data-prompt="${k}" tabindex="0">${esc(S.builder.level ? prompts()[k] : t('pickLevel'))}</pre>
-  <button type="button" class="secondary small" data-action="copy-prompt" data-k="${k}">${t('copyPrompt')}</button></div>`;
-// Met à jour les prompts sans redessiner la page, pour ne pas effacer ce que l'enseignant est en train d'écrire.
-function refreshPrompts() {
-  const p = prompts();
-  for (const el of app.querySelectorAll('[data-prompt]')) el.textContent = S.builder.level ? p[el.dataset.prompt] : t('pickLevel');
-}
-
 function teacherView() {
-  const B = S.builder;
+  const T = S.tuto;
   const model = (k, title, sub) => `<li><b>${t(title)}</b><span class="meta">${t(sub)}</span>
     <span class="row"><button class="secondary small" data-action="dl" data-model="${k}">${t('download')}</button>
     <button class="secondary small" data-action="copy" data-model="${k}">${t('copy')}</button>
     <button class="secondary small" data-action="try" data-model="${k}">${t('tryIt')}</button></span></li>`;
   const row = (name, need, what) => `<tr><th scope="row">${name}</th><td>${t(need)}</td><td>${t(what)}</td></tr>`;
   const levels = cur => `<option value="">${t('choose')}</option>${LEVELS.map(l => opt(l, cur, l)).join('')}`;
+  // Les trois nombres du contrôle, sous le nom du paquet ; un nombre à zéro ne s'affiche pas.
+  const pills = d => { const n = auditCounts(d); return [['fix', 'tuPillFix'], ['check', 'tuPillCheck'], ['tip', 'tuPillTip']].filter(([k]) => n[k] > 0).map(([k, key]) => `<span class="tupill ${k}">${esc(tn(key, n[k]))}</span>`).join(''); };
   return `<header class="thead"><button class="link" data-action="home">${t('asStudent')} →</button>
-    <h1>${t('tTitle')}</h1><p class="lead">${t('tIntro')}</p>
-    <p class="studenturl"><span>${t('studentUrl')}</span> <b>${esc(siteBase())}</b></p></header>
+    <h1 tabindex="-1">${t('tTitle')}</h1><p class="lead">${t('tuLead')}</p></header>
     ${banners()}
-    <section class="card sbcard hasinfo"><h2>${t('sbTitle')}</h2>${infoNote(t('sbMore'), t('sbTitle'))}<p class="sethint">${t('sbIntro')}</p>
-      <div class="row"><button type="button" class="primary" data-action="sb-on">${t(S.sandbox ? 'sbResume' : 'sbStart')}</button>${S.sandbox ? `<button type="button" class="link" data-action="sb-off">${t('sbQuit')}</button>` : ''}</div></section>
-    <section class="card"><h2>${t('myDecks')}</h2><ul class="decklist">${S.decks.map(d => `<li class="tdeck">
-      <span><b lang="${d.lang}">${esc(d.name)}</b><br><span class="meta">${t('nCards', d.cards.length)} · ${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${d.level}${d.days ? ' · ' + t('tDaysMeta', d.days) : ''}${d.seen ? ' · ' + t('tSeenMeta') : ''}</span>${auditView(d)}</span>
-      <span class="row"><button class="secondary small" data-action="tour" data-id="${d.id}">${t('tourBtn')}</button>
-      <button class="secondary small" data-action="edit" data-id="${d.id}">${t('edit')}</button>
-      <button class="secondary small" data-action="images" data-id="${d.id}">${t('imgBtn')}</button>
-      <button class="secondary small" data-action="export" data-id="${d.id}">${t('exportBtn')}</button>
-      ${S.confirmDel === d.id ? `<button class="link danger" data-action="del-yes" data-id="${d.id}">${t('delSure')}</button>` : `<button class="link" data-action="del" data-id="${d.id}">${t('del')}</button>`}</span></li>`).join('')}</ul></section>
-    <h2 class="sec">${t('tNew')}</h2>
-    <section class="card import"><h2>${t('b1')}</h2>
-      <div class="fields">
-        <label>${t('bLang')} <select data-b="lang">${langOpts(B.lang)}</select></label>
-        <label>${t('bLevel')} <select data-b="level">${levels(B.level)}</select></label>
-        <label>${t('bTopic')} <input data-b="topic" value="${esc(B.topic)}" placeholder="${t('bTopicPh')}" autocomplete="off"></label>
-        <label>${t('bCount')} <input data-b="count" type="number" min="3" max="500" inputmode="numeric" value="${B.count}"><span class="sethint">${t('bCountHint')}</span></label>
-        <label>${t('bEx')} <select data-b="examples">${[2, 3, 4, 5].map(n => opt(n, B.examples, t('bExN', n))).join('')}</select><span class="sethint">${t('bExHint')}</span></label>
-        <p class="banner" role="status" data-exwarn${+B.examples > 2 ? ' hidden' : ''}>${+B.examples === 2 ? t('bExWarn2') : ''}</p>
-        <label>${t('bLangs')} <input data-b="langs" value="${esc(B.langs || '')}" placeholder="${t('bLangsPh')}" maxlength="80" autocomplete="off"><span class="sethint">${t('bLangsHint')}</span></label>
-        <details class="more"${B.words ? ' open' : ''}><summary>${t('bWordsSum')}</summary>
-          <label>${t('bWords')} <textarea data-b="words" rows="4">${esc(B.words)}</textarea><span class="sethint">${t('bWordsHint')}</span></label></details>
-      </div></section>
-    <section class="card"><h2>${t('b2')}</h2><p>${t('b2Intro')}</p>
-      ${promptBox('file', 'pFile')}
-      <p class="sethint">${t('pGoHint')}</p>${promptBox('go', 'pGo')}
-      <details class="more"><summary>${t('pReviewSum')}</summary><p class="sethint">${t('pReviewHint')}</p>${promptBox('review', 'pReview')}</details>
-      <details class="more"><summary>${t('noFile')}</summary><p>${t('noFileHint')}</p>
-        ${promptBox('cards', 'pCards')}
-        <p class="sethint">${t('pGoHint')}</p>${promptBox('go', 'pGo')}
-        <label class="inline">${t('bGrid')} <select data-b="grid">${GRIDS.map(g => opt(g, B.grid, t('gridOpt', gridOf(g).n, gridOf(g).cols, gridOf(g).rows))).join('')}</select></label>
-        ${promptBox('sheet', 'pSheet')}${promptBox('next', 'pNext')}</details></section>
-    <section class="card import"><h2>${t('b3')}</h2>
+    <section class="card tcreate"><h2>${t('tuCreate')}</h2><p>${t('tuCreateLead')}</p>
+      ${T ? `<div class="turesume"><p>${fill('tuAt', `<b>${esc(tuLabel(T))}</b>`, tuScreen(T).step)}</p><button type="button" class="primary" data-action="tuto-open">${t('tuResume')}</button></div>
+        ${S.tu.confirmNew ? `<div class="banner warn" role="alert"><p>${t('tuNewSure')}</p><div class="row"><button type="button" class="secondary" data-action="tuto-new-yes">${t('tuNewYes')}</button><button type="button" class="link" data-action="tuto-new-no">${t('cancel')}</button></div></div>`
+        : `<button type="button" class="link" data-action="tuto-new">${t('tuNew')}</button>`}`
+      : `<button type="button" class="primary" data-action="tuto-start">${t('tuCreate')}</button>`}</section>
+    <section class="card"><h2>${t('myDecks')}</h2><ul class="decklist">${S.decks.map(d => `<li class="tdeck" data-id="${esc(d.id)}">
+      <span><b lang="${esc(d.lang)}">${esc(d.name)}</b><br><span class="meta">${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${esc(d.level)} · ${t('nCards', d.cards.length)}${d.days ? ' · ' + t('tDaysMeta', d.days) : ''}${d.seen ? ' · ' + t('tSeenMeta') : ''}</span><span class="tupills">${pills(d)}</span>${auditView(d)}</span>
+      <span class="row"><button class="secondary small" data-action="audit" data-id="${esc(d.id)}">${t('tuAudit')}</button>
+      <button class="secondary small" data-action="edit" data-id="${esc(d.id)}">${t('edit')}</button>
+      <button class="secondary small" data-action="images" data-id="${esc(d.id)}">${t('imgBtn')}</button>
+      <button class="secondary small" data-action="tour" data-id="${esc(d.id)}">${t('tourBtn')}</button>
+      <button class="secondary small" data-action="export" data-id="${esc(d.id)}">${t('exportBtn')}</button>
+      ${S.confirmDel === d.id ? `<button class="link danger" data-action="del-yes" data-id="${esc(d.id)}">${t('delSure')}</button>` : `<button class="link" data-action="del" data-id="${esc(d.id)}">${t('del')}</button>`}</span></li>`).join('')}</ul></section>
+    <details class="card more tfold import" data-k="timport"><summary>${t('openPacket')}</summary>
       <form data-submit="import">
         <label>${t('filesLabel')} <input name="files" type="file" multiple accept=".zip,.apkg,.json,.csv,.tsv,.txt,image/*,audio/*"><span class="sethint">${t('filesHint')}</span></label>
         <details class="more"><summary>${t('pasteSum')}</summary>
@@ -967,8 +942,11 @@ function teacherView() {
           <label class="pick"><input type="checkbox" name="seen"> <span>${t('fSeen')}</span></label><p class="sethint">${t('fSeenHint')}</p></fieldset>
         </details>
         <button class="primary">${t('importBtn')}</button>
-      </form></section>
-    <details class="card more"><summary>${t('manual')}</summary>
+      </form></details>
+    <details class="card more tfold sbcard" data-k="tsb"${S.sandbox ? ' open' : ''}><summary>${t('sbTitle')}</summary>
+      <p>${t('tuSbLine')}</p>${infoNote(t('sbMore'), t('sbTitle'))}
+      <div class="row"><button type="button" class="primary" data-action="sb-on">${t(S.sandbox ? 'sbResume' : 'sbStart')}</button>${S.sandbox ? `<button type="button" class="link" data-action="sb-off">${t('sbQuit')}</button>` : ''}</div></details>
+    <details class="card more tfold" data-k="tmanual"><summary>${t('manual')}</summary>
       <ol class="steps">${t('tSteps').map(s => `<li>${s}</li>`).join('')}</ol>
       <h2>${t('tModels')}</h2><ul class="models">
       ${model('fr', 'tModelFr', 'tModelFrSub')}${model('en', 'tModelEn', 'tModelEnSub')}${model('es', 'tModelEs', 'tModelEsSub')}</ul>
@@ -981,6 +959,268 @@ function teacherView() {
       ${row('Image', 'optional', 'cImg')}${row('Image 2', 'optional', 'cImg2')}${row('Audio', 'optional', 'cAudio')}${row('IPA', 'optional', 'cIpa')}${row('Faux ami', 'optional', 'cFriend')}
       </tbody></table></div></details>
     ${accessCard()}`;
+}
+
+// ---------- Pas à pas « Créer un paquet » ----------
+// Une chose à la fois : chaque écran dit où l'on est (ici, ou dans son IA), le geste à faire et ce qui prouve qu'il a réussi.
+// L'état (écran, réglages, paquet reçu) est enregistré à chaque changement : l'enseignant peut fermer la page et reprendre.
+const MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '');
+const modKey = () => (MAC ? 'Cmd' : 'Ctrl');
+const TU_MAX = 5e6, TU_WORDS = 500;      // une réponse collée ou déposée : cinq millions de caractères au plus ; une liste : 500 mots
+const TU_STEPS = ['tuStep1', 'tuStep2', 'tuStep3', 'tuStep4'];
+const tuFresh = () => ({ copy: {}, err: '', help: false, paste: null, shown: '', confirmNew: false });      // ce qui ne s'enregistre pas : messages de l'écran en cours
+const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '' });
+const tuWords = T => String(T.words || '').split(/\n+/).map(w => w.trim()).filter(Boolean);
+const tuExpect = T => (T.has ? tuWords(T).length : T.count);
+const tuDeck = (T = S.tuto) => (T?.deckId && S.decks.find(d => d.id === T.deckId)) || null;
+const tuLabel = T => tuDeck(T)?.name || T.topic.trim() || t('tuNoName');
+const tuDescribeErr = T => (!LEVELS.includes(T.level) ? ['tuErrLevel', 'level'] : !T.topic.trim() ? ['tuErrTopic', 'topic'] : T.has && tuWords(T).length < 3 ? ['tuErrWords', 'words'] : T.has && tuWords(T).length > TU_WORDS ? ['tuErrMany', 'words'] : null);
+const exportName = d => { const lv = (d.level || '').toLowerCase(), base = slug(d.name); return lv && !base.split('-').includes(lv) ? `${base}-${lv}` : base; };
+S.tuto = null; S.tu = tuFresh();
+
+// Les écrans, dans l'ordre. Pour en ajouter un (les écrans d'images, par exemple) : une ligne de plus dans cette liste, à sa
+// place. « when » dit si l'écran s'applique (sinon il est sauté, dans les deux sens) ; « check » refuse d'avancer et renvoie
+// [clé du message, champ fautif] ; « acts » remplace le bouton « C'est fait » ; « help » nomme les cas de dépannage montrés.
+const TUTO = [
+  { id: 'describe', step: 1, place: 'here', title: 'tuT1', body: tuDescribeView, check: tuDescribeErr, see: T => (T.has ? fill('tuSee1', `<span data-tucount>${esc(tn('tuWordsN', tuWords(T).length))}</span>`) : ''), help: ['nocount'] },
+  { id: 'copy', step: 2, place: 'here', title: 'tuT2', body: tuCopyView, see: () => esc(t('tuSee2')), help: ['nocopy'] },
+  { id: 'ai', step: 2, place: 'ai', title: 'tuT3', body: () => `<ol class="tunum"><li>${t('tuAi1')}</li><li>${t('tuAi2')}</li><li>${t('tuAi3', modKey())}</li></ol>`, see: () => esc(t('tuSee3')), help: ['ask', 'stop', 'panel', 'file', 'noicon', 'notcards', 'limit'] },
+  { id: 'paste', step: 3, place: 'here', title: 'tuT4', body: tuPasteView, acts: tuPasteActs, help: ['stop', 'panel', 'file', 'noicon', 'notcards', 'limit'] },
+  { id: 'review', step: 3, place: 'here', title: 'tuT5', body: tuReviewView, ok: 'tuReviewed', see: T => esc(tn('tuSee5', tuDeck(T).cards.length, tuDeck(T).name)), help: [] },
+  { id: 'images', step: 3, place: 'here', title: 'tuT6', body: tuImagesView, acts: T => (T.pick === 'ai' || T.pick === 'own' ? `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button>` : `<p class="sethint">${t('tuPickHint')}</p>`), help: [] },
+  { id: 'export', step: 4, place: 'here', title: 'tuT7', body: tuExportView, ok: 'tuFinish', help: ['nofile'] },
+];
+const tuList = T => TUTO.filter(s => !s.when || s.when(T));
+const tuScreen = T => tuList(T).find(s => s.id === T.at) || TUTO[0];
+// Aucun écran n'est montré avant que ce qui le précède soit fait : sans réglages, on décrit ; sans paquet reçu, on colle.
+function tuSettle(T) {
+  const i = TUTO.findIndex(s => s.id === T.at), max = tuDescribeErr(T) ? 0 : tuDeck(T) ? TUTO.length : TUTO.findIndex(s => s.id === 'paste');
+  if (i < 0 || i > max || !tuList(T).some(s => s.id === T.at)) T.at = TUTO[Math.max(0, Math.min(i, max))].id;
+  return T;
+}
+// État relu depuis le stockage : chaque champ est contrôlé (forme et bornes) avant de servir.
+function cleanTuto(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''), int = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
+  const T = { at: TUTO.some(s => s.id === v.at) ? v.at : 'describe', lang: typeof v.lang === 'string' && Object.hasOwn(LANG_NAMES, v.lang) ? v.lang : 'fr', level: LEVELS.includes(v.level) ? v.level : '', topic: str(v.topic, 80), has: v.has !== false,
+    words: str(v.words, 40000), count: int(v.count, 3, 500, 20), examples: int(v.examples, 2, 5, 4), langs: str(v.langs, 80), grid: GRIDS.includes(v.grid) ? v.grid : '3x3', deckId: safeKey(v.deckId), pick: ['none', 'ai', 'own'].includes(v.pick) ? v.pick : '' };
+  if (T.deckId && !S.decks.some(d => d.id === T.deckId)) T.deckId = '';      // le paquet a été supprimé depuis
+  return tuSettle(T);
+}
+let tuTimer = 0;
+const tuSave = () => { clearTimeout(tuTimer); return store.set('tuto', S.tuto ? { ...S.tuto } : null); };
+function tuShow(id) {      // changement d'écran : le haut de la page, et le titre reçoit le focus
+  const T = S.tuto; if (!TEACHER || !T) return;
+  if (id) T.at = id; tuSettle(T); S.tu = { ...tuFresh(), copy: S.tu.copy }; S.view = 'tuto'; S.notice = null; S.focusTitle = true; tuSave(); window.scrollTo?.(0, 0); render();
+}
+const tuStep = by => { const T = S.tuto, L = tuList(T), i = L.findIndex(s => s.id === T.at) + by; if (i >= 0 && i < L.length) tuShow(L[i].id); };
+function tuEnd() {      // « C'est fini » : le pas à pas est oublié, le paquet reste dans « Mes paquets »
+  const name = tuLabel(S.tuto); S.tuto = null; S.tu = tuFresh(); tuSave(); S.view = 'teacher'; S.notice = { text: t('tuFinished', name) }; S.focusTitle = true; window.scrollTo?.(0, 0); render();
+}
+function tuDone() {
+  const T = S.tuto, s = tuScreen(T), L = tuList(T), bad = s.check?.(T);
+  if (bad) {      // le message s'affiche sans redessiner l'écran : rien de ce qui est écrit n'est perdu, et le champ fautif reçoit le focus
+    S.tu.err = bad[0]; const p = app.querySelector('[data-tuerr]'); if (p) { p.textContent = t(bad[0]); p.hidden = false; }
+    return app.querySelector(`[data-tu="${bad[1]}"]`)?.focus();
+  }
+  if (L.indexOf(s) === L.length - 1) tuEnd(); else tuStep(1);
+}
+
+function tutoView() {
+  const T = S.tuto, U = S.tu, L = tuList(T), s = tuScreen(T), i = L.indexOf(s), same = L.filter(x => x.step === s.step);
+  const frieze = `<ol class="tufrise" aria-label="${esc(t('tuSteps'))}">${TU_STEPS.map((k, j) => { const st = j + 1 < s.step ? 'done' : j + 1 === s.step ? 'now' : '';
+    return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}><span class="num" aria-hidden="true">${st === 'done' ? '✓' : j + 1}</span><span>${t(k)}</span>${st === 'done' ? `<span class="vh"> ${t('tuStepDone')}</span>` : ''}</li>`; }).join('')}</ol>`;
+  const where = `<p class="tuwhere"><span class="tuplace ${s.place}">${t(s.place === 'ai' ? 'tuInAi' : 'tuHere')}</span><span class="meta">${t('tuStepN', s.step)}${same.length > 1 ? ' · ' + t('tuGesture', same.indexOf(s) + 1, same.length) : ''}</span></p>`;
+  const see = U.help ? '' : s.see?.(T) || '';
+  const card = U.help ? tuHelpView(s) : `<h1 tabindex="-1">${t(s.title)}</h1>${s.body(T, U)}
+    ${see ? `<p class="tusee"><b>${t('tuSee')}</b> ${see}</p>` : ''}
+    <p class="again" role="alert" data-tuerr${U.err ? '' : ' hidden'}>${U.err ? esc(t(U.err)) : ''}</p>
+    <div class="tuacts">${s.acts ? s.acts(T, U) : `<button type="button" class="primary tuwide" data-action="tu-done">${t(s.ok || 'tuDone')}</button>`}</div>
+    <p class="tulinks"><button type="button" class="link" data-action="tu-help">${t('tuNotThat')}</button>${i > 0 ? `<button type="button" class="link" data-action="tu-back">${t('tuBack')}</button>` : ''}</p>`;
+  return `<header class="tuhead"><p class="tuname">${t('tuCreate')}</p><button type="button" class="link" data-action="tuto-quit">${t('tuQuit')}</button></header>
+    ${frieze}${store.isPersistent() ? '' : `<p class="banner warn">${t('notSaved')}</p>`}
+    <section class="card tucard">${where}${card}</section>`;
+}
+
+function tuDescribeView(T) {
+  return `<div class="tufields"><label>${t('bLang')} <select data-tu="lang">${langOpts(T.lang)}</select></label>
+      <label>${t('tuLevel')} <select data-tu="level"><option value="">${t('choose')}</option>${LEVELS.map(l => opt(l, T.level, l)).join('')}</select></label>
+      <label>${t('bTopic')} <input data-tu="topic" value="${esc(T.topic)}" maxlength="80" autocomplete="off"><span class="sethint">${t('tuTopicHint')}</span></label></div>
+    <fieldset class="tuhas"><legend>${t('tuHasQ')}</legend>
+      <label class="tuopt"><input type="radio" name="tuhas" data-tu="has" value="1"${T.has ? ' checked' : ''}><span><b>${t('tuHasYes')}</b><span>${t('tuHasYesSub')}</span></span></label>
+      <label class="tuopt"><input type="radio" name="tuhas" data-tu="has" value="0"${T.has ? '' : ' checked'}><span><b>${t('tuHasNo')}</b><span>${t('tuHasNoSub')}</span></span></label></fieldset>
+    ${T.has ? `<label class="tufield">${t('tuWords')} <textarea data-tu="words" rows="6" spellcheck="false" autocomplete="off">${esc(T.words)}</textarea><span class="sethint">${t('tuWordsHint')}</span></label>
+      <p class="tucount" data-tucount aria-live="polite">${esc(tn('tuWordsN', tuWords(T).length))}</p>`
+    : `<label class="tufield">${t('tuCount')} <input data-tu="count" type="number" min="3" max="500" inputmode="numeric" value="${T.count}"></label>`}
+    <details class="more tumore" data-k="tumore"><summary>${t('tuMore')}</summary>
+      <label class="tufield">${t('bEx')} <select data-tu="examples">${[2, 3, 4, 5].map(n => opt(n, T.examples, t('bExN', n))).join('')}</select><span class="sethint">${t('bExHint')}</span></label>
+      <p class="banner" role="status" data-exwarn${T.examples > 2 ? ' hidden' : ''}>${T.examples === 2 ? t('bExWarn2') : ''}</p>
+      <label class="tufield">${t('bLangs')} <input data-tu="langs" value="${esc(T.langs)}" placeholder="${t('bLangsPh')}" maxlength="80" autocomplete="off"><span class="sethint">${t('bLangsHint')}</span></label>
+      <label class="tufield">${t('bGrid')} <select data-tu="grid">${GRIDS.map(g => opt(g, T.grid, t('gridOpt', gridOf(g).n, gridOf(g).cols, gridOf(g).rows))).join('')}</select></label></details>`;
+}
+// Saisie de l'écran 1 : l'état suit chaque frappe, sans redessiner la page (le curseur et le texte restent en place).
+function tuInput(k, el) {
+  const T = S.tuto, v = String(el.value ?? '');
+  if (k === 'lang') { if (Object.hasOwn(LANG_NAMES, v)) T.lang = v; }
+  else if (k === 'level') T.level = LEVELS.includes(v) ? v : '';
+  else if (k === 'topic') T.topic = v.slice(0, 80);
+  else if (k === 'words') { T.words = v.slice(0, 40000); const n = tn('tuWordsN', tuWords(T).length); for (const x of app.querySelectorAll('[data-tucount]')) x.textContent = n; }
+  else if (k === 'count') T.count = Math.min(500, Math.max(3, Math.round(+v) || 20));
+  else if (k === 'examples') { T.examples = Math.min(5, Math.max(2, Math.round(+v) || 4)); const w = app.querySelector('[data-exwarn]'); if (w) { w.hidden = T.examples > 2; w.textContent = T.examples === 2 ? t('bExWarn2') : ''; } }
+  else if (k === 'langs') T.langs = v.slice(0, 80);
+  else if (k === 'grid') { if (GRIDS.includes(v)) T.grid = v; }
+  else if (k === 'has') { T.has = v === '1'; S.tu.err = ''; tuSave(); render(); return app.querySelector('[data-tu=has]:checked')?.focus(); }      // un autre champ apparaît : seul cas où l'écran est redessiné
+  else return;
+  const p = app.querySelector('[data-tuerr]'); if (p && !p.hidden) { p.hidden = true; p.textContent = ''; S.tu.err = ''; }
+  clearTimeout(tuTimer); tuTimer = setTimeout(tuSave, 250);
+}
+
+// Bouton « Copier » à trois états : avant ; « copiée », écrit à côté du bouton ; échec, avec le texte à sélectionner à la main.
+const TU_COPY = { d1: ['tuCopy1', 'tuCopied1', 'tuManual1'], msg: ['tuCopyMsg', 'tuCopiedMsg'], ask: ['tuCopyShort', 'tuCopiedShort'], cont: ['tuCopyShort', 'tuCopiedShort'] };
+const tuPrompt = T => buildPrompts({ lang: T.lang, level: T.level, topic: T.topic, count: T.count, words: T.has ? T.words : '', grid: T.grid, examples: T.examples, langs: T.langs }).cards;
+const tuMessage = T => plainSp(t('tuMsg', tuLabel(T), siteBase(), t('openPacket'), t('importedHome')));      // les mots exacts que l'étudiant verra sur sa page
+function tuText(k) { const T = S.tuto; return (!T ? '' : k === 'd1' ? tuPrompt(T) : k === 'msg' ? tuMessage(T) : k === 'ask' ? t('tuAskLine') : k === 'cont' ? t('tuContWord') : '').slice(0, 200000); }
+function tuCopyBox(k, cls = 'secondary') {
+  const st = S.tu.copy[k], [btn, ok, manual] = TU_COPY[k], short = k === 'ask' || k === 'cont';
+  return `<div class="tucopy"><button type="button" class="${cls}" data-action="tu-copy" data-k="${k}">${t(btn)}</button><span class="tucopied" role="status" data-copied="${k}">${st === 'ok' ? t(ok) : ''}</span></div>
+    <div class="tufail" data-fail="${k}"${st === 'fail' ? '' : ' hidden'}><p class="again"><b>${t('tuCopyFail')}</b> ${t(short ? 'tuCopyHowShort' : 'tuCopyHow', modKey())}</p>
+      ${manual ? `<label>${t(manual)} <textarea readonly rows="6" data-manual="${k}">${st === 'fail' ? esc(tuText(k)) : ''}</textarea></label>` : ''}</div>`;
+}
+// Le résultat d'une copie s'écrit sans redessiner l'écran ; si l'écran a changé entre-temps, il n'y a plus rien à mettre à jour.
+function tuCopied(k, st, text) {
+  S.tu.copy[k] = st;
+  for (const x of app.querySelectorAll(`[data-copied="${k}"]`)) x.textContent = st === 'ok' ? t(TU_COPY[k][1]) : '';
+  for (const x of app.querySelectorAll(`[data-fail="${k}"]`)) x.hidden = st !== 'fail';
+  const box = app.querySelector(`[data-manual="${k}"]`); if (box && st === 'fail') { box.value = text; box.focus(); box.select(); }
+}
+function tuCopy(k) {
+  if (!Object.hasOwn(TU_COPY, k) || !S.tuto) return; const text = tuText(k);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => tuCopied(k, 'ok', text), () => tuCopied(k, 'fail', text)); else tuCopied(k, 'fail', text);
+}
+function tuCopyView(T) {
+  return `<p>${t('tuCopyLead')}</p><p class="sethint">${t('tuAiIs')}</p>${tuCopyBox('d1')}
+    <details class="more"><summary>${t('tuShow1')}</summary><pre class="prompt" data-prompt="cards" tabindex="0">${esc(tuPrompt(T))}</pre></details>`;
+}
+
+// La réponse de l'IA : un texte collé, ou un fichier déposé ou choisi. Seules les fiches sont gardées ; le paquet est enregistré
+// tout de suite dans « Mes paquets ». Une suite (« continue ») s'ajoute au même paquet, sans doublon.
+function tuPasteView(T, U) {
+  const d = tuDeck(T), N = tuExpect(T), n = d ? d.cards.length : 0, miss = Math.max(0, N - n), P = U.paste;
+  return `<ol class="tunum"><li>${t('tuPaste1')}</li><li>${t('tuPaste2', modKey())}</li></ol>
+    <label class="tufield tudrop" data-tudrop>${t('tuAnswer')} <textarea data-tupaste rows="6" spellcheck="false" autocomplete="off">${esc(U.shown)}</textarea></label>
+    <p class="sethint">${t('tuPasteHint')}</p>
+    <label class="secondary small filelabel tufile">${t('tuPickFile')}<input type="file" class="vh" data-file="tuanswer" accept=".json,.txt,.md,application/json,text/plain,text/markdown"></label>
+    ${P?.more ? `<p class="banner" role="status">${t('tuMoreNow')}</p>` : ''}
+    ${P?.bad ? `<div class="banner warn tubad" role="alert"><p>${esc(t(P.key))}</p><button type="button" class="link" data-action="tu-help" data-case="notcards">${t('tuH_notcards')}</button></div>` : ''}
+    ${d ? `<div class="banner ${miss ? 'warn' : 'good'} tugot" role="status"><p><b>${esc(tn('tuGot', n, N))}${miss ? ' ' + esc(tn('tuMiss', miss)) : ''}</b></p>
+      ${miss ? `<progress class="tubar" max="${N}" value="${n}" aria-hidden="true"></progress><p>${t('tuMissHow')}</p>` : ''}${P?.note ? `<p>${esc(P.note)}</p>` : ''}</div>` : ''}`;
+}
+function tuPasteActs(T) {
+  const d = tuDeck(T), n = d ? d.cards.length : 0;
+  return !d ? `<button type="button" class="primary tuwide" data-action="tu-read">${t('tuDone')}</button>`
+    : n < tuExpect(T) ? `<button type="button" class="primary" data-action="tu-more">${t('tuMoreBtn')}</button><button type="button" class="link" data-action="tu-done">${esc(tn('tuGoWith', n))}</button>`
+    : `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button><button type="button" class="link" data-action="tu-more">${t('tuMoreBtn')}</button>`;
+}
+// Un nom libre : jamais celui d'un paquet déjà là, pour ne rien écraser (l'identifiant d'un paquet vient de son nom).
+function tuFreeName(base) {
+  const taken = n => S.decks.some(d => d.name === n || d.id === 'd' + hash(norm(n)));
+  if (!taken(base)) return base;
+  for (let i = 2; i < 200; i++) if (!taken(`${base} (${i})`)) return `${base} (${i})`;
+  return `${base} (${Date.now()})`;
+}
+let tuBusy = false;      // une lecture à la fois : deux collages rapprochés ne se mélangent pas
+async function tuRead(raw) {
+  const T = S.tuto, U = S.tu; if (!T || tuBusy || S.view !== 'tuto' || T.at !== 'paste' || U.help) return;
+  const text = String(raw ?? ''); U.err = '';
+  U.shown = text.slice(0, 2000) + (text.length > 2000 ? '\n…' : '');      // la case ne montre que le début : un très long collage ne ralentit pas la page
+  if (!text.trim()) { U.paste = { bad: true, key: 'tuErrPaste' }; return render(); }
+  if (text.length > TU_MAX) { U.shown = ''; U.paste = { bad: true, key: 'tuTooBig' }; return render(); }
+  tuBusy = true;
+  try {
+    const old = tuDeck(T); let deck, added, note = '';
+    if (old) { const r = appendCards(old, text); deck = r.deck; added = r.added; note = added ? tn('tuAdded', added) : t('tuNoNew'); if (added) await hardenImages({ cards: deck.cards.slice(old.cards.length) }); }
+    else {
+      const want = T.topic.trim(), name = tuFreeName(want);
+      deck = deckFromJSON(text, name, T.level); if (deck.lang !== T.lang) deck = prepare({ ...serialize(deck), lang: T.lang });      // la langue choisie à l'étape 1 fait foi
+      added = deck.cards.length; if (name !== want) note = t('tuRenamed', name); await hardenImages(deck);
+    }
+    if (added) { await ensureProgress(deck.id); keepDoubts(deck); S.decks = [...S.decks.filter(d => d.id !== deck.id), deck]; await saveDecks(); T.deckId = deck.id; await tuSave(); }
+    U.paste = { note };
+  } catch (e) { U.paste = { bad: true, key: e?.message === 'too-many' ? 'errMany' : e?.message === 'too-few' ? 'errFew' : 'tuErrRead' }; }
+  finally { tuBusy = false; }
+  if (S.view !== 'tuto' || S.tuto !== T) return;
+  render(); (app.querySelector('.tugot') || app.querySelector('.tubad'))?.scrollIntoView?.({ block: 'nearest' });
+}
+async function tuFile(f) {
+  const bad = key => { S.tu.paste = { bad: true, key }; render(); };
+  if (!f || S.view !== 'tuto' || S.tuto?.at !== 'paste' || S.tu.help) return;
+  if (!/\.(json|txt|md)$/i.test(f.name || '')) return bad('tuErrFileType');
+  if (f.size > TU_MAX) return bad('tuTooBig');
+  let text = ''; try { text = await f.text(); } catch { return bad('tuErrFile'); }
+  tuRead(text);
+}
+
+function tuReviewView(T) {
+  const d = tuDeck(T), n = auditCounts(d);
+  return `<p>${t('tuReviewLead')}</p>
+    <ul class="tunums">${[['fix', 'tuNFix'], ['check', 'tuNCheck'], ['tip', 'tuNTip']].map(([k, key]) => `<li class="${k}"><b>${n[k]}</b><span>${t(key)}</span></li>`).join('')}</ul>
+    <button type="button" class="secondary" data-action="audit" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenAudit')}</button>`;
+}
+function tuImagesView(T) {
+  const pick = (v, a, b) => `<button type="button" class="tuopt" data-action="tu-pick" data-v="${v}" aria-pressed="${T.pick === v}"><span><b>${t(a)}</b><span>${t(b)}</span></span></button>`;
+  return `<p>${t('tuImgLead')}</p><div class="tupicks">${pick('none', 'tuImgNone', 'tuImgNoneSub')}${pick('ai', 'tuImgAi', 'tuImgAiSub')}${pick('own', 'tuImgOwn', 'tuImgOwnSub')}</div>`;
+}
+function tuExportView(T) {
+  const d = tuDeck(T);
+  return `<h2>${t('tuEx1')}</h2><p>${t('tuEx1Lead')}</p>
+    <div class="tucopy"><button type="button" class="secondary" data-action="tu-export">${t('tuExport')}</button><span class="tucopied" role="status" data-exported></span></div>
+    <p class="tusee"><b>${t('tuSee')}</b> ${esc(t('tuSee7', exportName(d) + '.json'))}</p>
+    <h2>${t('tuEx2')}</h2><p>${t('tuEx2Lead')}</p>
+    <label class="tufield">${t('tuMsgLabel')} <textarea readonly rows="7" data-manual="msg">${esc(tuMessage(T))}</textarea></label>${tuCopyBox('msg')}`;
+}
+// Dépannage : « Que vois-tu à la place ? ». Les cas dépendent de l'écran d'où l'on vient ; « Autre chose » est toujours là.
+const TU_HELP = { ask: 'ask', stop: 'cont', panel: '', file: '', noicon: '', notcards: 'd1', limit: '', nocount: '', nocopy: '', nofile: '', other: '' };
+function tuHelpView(s) {
+  const open = S.tu.help, mail = 'pachynapse@gmail.com';
+  const one = c => `<details class="more tucase"${open === c ? ' open' : ''}><summary>${t('tuH_' + c)}</summary>
+    <p>${c === 'other' ? fill('tuH_other_a', `<a class="link" href="mailto:${mail}">${mail}</a>`) : t('tuH_' + c + '_a', modKey())}</p>
+    ${TU_HELP[c] === 'd1' ? tuCopyBox('d1') : TU_HELP[c] ? `<p class="tusay" lang="fr">${esc(tuText(TU_HELP[c]))}</p>${tuCopyBox(TU_HELP[c])}` : ''}</details>`;
+  return `<p class="tuname">${t('tuNotThat')}</p><h1 tabindex="-1">${t('tuHelpTitle')}</h1>
+    ${[...(s.help || []), 'other'].map(one).join('')}
+    <div class="tuacts"><button type="button" class="primary tuwide" data-action="tu-help-off">${t('tuHelpBack')}</button></div>`;
+}
+// Gestes du pas à pas. Renvoie vrai si le geste était pour lui.
+function tutoAction(action, b) {
+  const T = S.tuto, on = S.view === 'tuto' && !!T;
+  if (!TEACHER || !/^(tuto|tu)-/.test(action)) return false;
+  if (action === 'tuto-start') { if (!T) { S.tuto = tuBlank(); S.tu = tuFresh(); tuShow(); } else tuShow(); }
+  else if (action === 'tuto-open') { if (T) tuShow(); }
+  else if (action === 'tuto-new') { if (!T) return true; S.tu.confirmNew = true; S.armedAt = Date.now(); render(); app.querySelector('[data-action=tuto-new-no]')?.focus(); }
+  else if (action === 'tuto-new-no') { S.tu.confirmNew = false; render(); app.querySelector('[data-action=tuto-new]')?.focus(); }
+  else if (action === 'tuto-new-yes') { if (!S.tu.confirmNew || !armed()) return true; S.tuto = tuBlank(); S.tu = tuFresh(); tuShow(); }
+  else if (!on) return true;
+  else if (action === 'tuto-quit') { S.view = 'teacher'; S.tu.help = false; S.focusTitle = true; tuSave(); window.scrollTo?.(0, 0); render(); }
+  else if (action === 'tu-help') { const c = b.dataset.case; S.tu.help = Object.hasOwn(TU_HELP, c) ? c : true; S.focusTitle = true; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'tu-help-off') { S.tu.help = false; S.focusTitle = true; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'tu-back') { if (S.tu.help) { S.tu.help = false; S.focusTitle = true; render(); } else tuStep(-1); }
+  else if (action === 'tu-done') { if (!S.tu.help) tuDone(); }
+  else if (action === 'tu-copy') tuCopy(b.dataset.k);
+  else if (action === 'tu-read') { if (T.at === 'paste') tuRead(app.querySelector('[data-tupaste]')?.value || ''); }
+  else if (action === 'tu-more') {      // « Coller la suite » : un texte déjà écrit dans la case est lu ; sinon la case se vide et attend le collage
+    if (T.at !== 'paste') return true; const v = app.querySelector('[data-tupaste]')?.value || '';
+    if (v.trim() && v !== S.tu.shown) tuRead(v); else { S.tu.shown = ''; S.tu.paste = { more: true }; render(); app.querySelector('[data-tupaste]')?.focus(); }
+  }
+  else if (action === 'tu-pick') {
+    const v = b.dataset.v, d = tuDeck(T); if (T.at !== 'images' || !d || !['none', 'ai', 'own'].includes(v)) return true;
+    T.pick = v; tuSave();
+    if (v === 'none') tuStep(1);
+    else { if (S.imgId !== d.id) { S.sheets = []; S.loose = []; } S.imgId = d.id; S.notice = null; S.view = 'images'; window.scrollTo?.(0, 0); render(); }      // provisoire : la page « Images » du paquet, en attendant les écrans d'images du pas à pas
+  }
+  else if (action === 'tu-export') {
+    const d = tuDeck(T); if (T.at !== 'export' || !d) return true;
+    download(exportName(d) + '.json', deckToJSON(d), false); const p = app.querySelector('[data-exported]'); if (p) p.textContent = t('tuExported');
+  }
+  return true;
 }
 
 async function addDeck(text, name, lang, json = false, level) {
@@ -1152,6 +1392,7 @@ function auditView(d) {
 function imagesView() {
   const d = S.decks.find(x => x.id === S.imgId), waiting = d.cards.filter(c => (c.sheet && !c.image) || (c.sheet2 && !c.image2)).length, wantsSheets = d.cards.some(c => c.sheet || c.sheet2);
   return `<button class="link" data-action="teacher">← ${t('eBack')}</button>
+    ${S.tuto?.deckId === d.id ? `<p><button type="button" class="secondary" data-action="tuto-open">← ${t('tuBackToTuto')}</button></p>` : ''}
     <h1>${t('imgTitle')}</h1><p class="lead" lang="${d.lang}">${esc(d.name)}</p>
     ${deckTabs(d, 'images')}
     ${banners()}
@@ -2283,11 +2524,13 @@ function hello() {
 // Glisser-déposer. Sur l'accueil, un fichier lâché n'importe où s'ouvre comme un paquet reçu (la zone en pointillé le montre) ;
 // ailleurs il est ignoré : sans cela, le navigateur quitterait l'appli pour afficher le fichier. Un champ de fichier garde son dépôt.
 const dragged = e => [...(e.dataTransfer?.types || [])].includes('Files') && !e.target?.closest?.('input[type=file]');
-const dropHere = () => S.view === 'home' && !S.locked && !S.session ? app.querySelector('.dropzone') : null;
-const dropOff = () => { for (const z of document.querySelectorAll('.dropzone.over')) z.classList.remove('over'); };
+const dropHere = () => (S.locked || S.session ? null : S.view === 'home' ? app.querySelector('.dropzone') : S.view === 'tuto' ? app.querySelector('[data-tudrop]') : null);      // l'accueil, ou la case « La réponse de ton IA »
+const dropOff = () => { for (const z of document.querySelectorAll('.dropzone.over, .tudrop.over')) z.classList.remove('over'); };
 document.addEventListener('dragover', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(); e.dataTransfer.dropEffect = z ? 'copy' : 'none'; z?.classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) dropOff(); });
-document.addEventListener('drop', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(); dropOff(); if (z && e.dataTransfer.files.length) importPacket({ files: [...e.dataTransfer.files], home: true }); });
+document.addEventListener('drop', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(); dropOff(); if (z && e.dataTransfer.files.length) { if (S.view === 'tuto') tuFile(e.dataTransfer.files[0]); else importPacket({ files: [...e.dataTransfer.files], home: true }); } });
+// Collage dans la case « La réponse de ton IA » : le texte est lu tout de suite ; la case n'en montre que le début.
+app.addEventListener('paste', e => { if (S.locked || S.view !== 'tuto' || !e.target?.closest?.('[data-tupaste]')) return; const text = e.clipboardData?.getData('text/plain') || ''; if (!text) return; e.preventDefault(); tuRead(text); });
 const hush = () => { if (S.hello) { S.hello = null; pachyStop(); } };      // le geste passe l'animation ET agit : rien n'est retenu
 for (const ev of ['pointerdown', 'keydown', 'click']) document.addEventListener(ev, hush, true);
 function render() {
@@ -2340,10 +2583,11 @@ function paint() {
   if (S.locked) { document.documentElement.lang = 'fr'; app.innerHTML = gateView(); app.querySelector('[autofocus]')?.focus({ preventScroll: true }); return; }
   document.documentElement.lang = uiLang();
   const open = [...app.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k);      // volets ouverts de l'accueil : ils le restent quand la page se redessine
-  app.innerHTML = (S.sandbox && !['home', 'teacher'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'teacher' ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
+  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
   for (const d of app.querySelectorAll('details[data-k]')) if (open.includes(d.dataset.k)) d.open = true;
   holdRelease();
-  if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });      // écran nouveau : le titre est annoncé, le clavier repart de lui
+  if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });
+  if (S.focusTitle) { S.focusTitle = false; if (S.view === 'tuto' || S.view === 'teacher') app.querySelector('h1')?.focus({ preventScroll: true }); }      // écran nouveau du pas à pas : même règle      // écran nouveau : le titre est annoncé, le clavier repart de lui
   if (S.view === 'session' || S.view === 'done') {
     app.querySelector('[autofocus]')?.focus({ preventScroll: true });
     app.querySelector('.feedback')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
@@ -2359,6 +2603,7 @@ app.addEventListener('click', e => {
   const b = e.target.closest('[data-action]'); if (!b || S.locked || sbBusy) return;      // porte fermée : aucun geste de l'appli n'est possible
   const { action, id, model } = b.dataset;
   if (action !== 'pace' && action !== 'pace-undo') S.paceUndo = null;      // « Annuler » ne vaut que juste après un changement de pas fait sur la carte
+  if (tutoAction(action, b)) return;
   if (action === 'start') startSession(id);
   else if (action === 'sb-on') { if (S.sandbox) { S.view = 'home'; S.notice = null; window.scrollTo?.(0, 0); render(); } else setSandbox(true); }
   else if (action === 'sb-off') setSandbox(false);
@@ -2466,7 +2711,7 @@ app.addEventListener('click', e => {
     d.demo = false; prepare(d); saveDecks(); render(); toast(t('cardRestored'));
   }
   else if (action === 'export') {
-    const d = S.decks.find(x => x.id === id), lv = (d.level || '').toLowerCase(), base = slug(d.name), name = lv && !base.split('-').includes(lv) ? `${base}-${lv}` : base;
+    const d = S.decks.find(x => x.id === id); if (!d) return; const name = exportName(d);
     download(name + '.json', deckToJSON(d), false);
     S.notice = { text: t('exported', name + '.json', siteBase() + '?paquet=' + name) }; render();
   }
@@ -2549,10 +2794,11 @@ app.addEventListener('click', e => {
     cheer(commit({ ok: !L.missed.length }, { missed: L.missed, assisted: !!L.again })); render();
   }
   else if (action === 'challenge') startChallenge(id, +b.dataset.stage);
-  else if (action === 'copy-prompt') {
-    if (!S.builder.level) return toast(t('pickLevel'));
-    const pre = b.parentElement.querySelector('pre'), manual = () => { getSelection().selectAllChildren(pre); toast(t('copyManual')); };
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(prompts()[b.dataset.k]).then(() => toast(t('copied')), manual); else manual();
+  else if (action === 'audit') {      // repli provisoire : la page du contrôle du paquet est écrite dans un autre morceau du lot
+    if (!TEACHER || !S.decks.some(d => d.id === id)) return;
+    S.view = 'teacher'; S.notice = null; render();
+    const box = [...app.querySelectorAll('.tdeck')].find(li => li.dataset.id === id)?.querySelector('.audit');
+    if (box) { if (box.tagName === 'DETAILS') box.open = true; box.scrollIntoView?.({ block: 'start' }); box.querySelector('summary')?.focus?.({ preventScroll: true }); }
   }
   else if (action === 'sort') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.sortId = id; S.notice = null; S.view = 'sort'; window.scrollTo?.(0, 0); render(); }
   else if (action === 'sort-all') { const boxes = [...(b.closest('fieldset')?.querySelectorAll('input[type=checkbox]') ?? [])], on = boxes.some(x => !x.checked); for (const x of boxes) x.checked = on; }
@@ -2620,6 +2866,7 @@ app.addEventListener('error', e => {
 }, true);
 app.addEventListener('change', e => {
   if (S.locked || sbBusy) return;
+  if (e.target.dataset.file === 'tuanswer') { const f = e.target.files?.[0]; e.target.value = ''; return tuFile(f); }      // la réponse de l'IA, en fichier
   if (e.target.dataset.file) return attach(e.target);
   if (e.target.dataset.remind) { if (S.sandbox) { e.target.value = (S.remind && S.remind.time) || '18:00'; return toast(t('sbNoRemind')); } S.remind = { ...S.remind, time: e.target.value || '18:00' }; return saveSettings(); }      // en mode essai, les vrais rappels de l'appareil ne changent pas
   if (e.target.dataset.fflang !== undefined) { const o = e.target.closest('[data-ffblock]')?.querySelector('[data-ffother]'); if (o) o.hidden = e.target.value !== '+'; return; }      // « Autre langue » : un champ pour l'écrire
@@ -2645,13 +2892,7 @@ app.addEventListener('change', e => {
 });
 app.addEventListener('input', e => {
   if (S.locked || sbBusy) return;
-  const k = e.target.dataset?.b;
-  if (k) { S.builder[k] = k === 'count' ? Math.min(500, Math.max(3, Math.round(+e.target.value) || 20)) : e.target.value;
-    if (k === 'examples') {      // seul le message change : le reste du formulaire (fichiers choisis, texte collé) n'est pas redessiné
-      const n = +S.builder.examples, w = app.querySelector('[data-exwarn]');
-      if (w) { w.hidden = n > 2; w.textContent = n === 2 ? t('bExWarn2') : ''; }
-    }
-    return refreshPrompts(); }
+  if (e.target.dataset?.tu && S.view === 'tuto' && S.tuto && !S.tu.help) return tuInput(e.target.dataset.tu, e.target);
   if (e.target.dataset.input !== 'search') return;
   const q = e.target.value.trim().toLowerCase();
   for (const li of app.querySelectorAll('.cardlist li')) li.hidden = !!q && !li.dataset.text.includes(q);

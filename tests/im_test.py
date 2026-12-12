@@ -105,9 +105,11 @@ with sync_playwright() as p:
     d = page.evaluate(DECK('Enseignant (A2)')); assert d[0]['ok'] == [False], d[0]
     note = flat(page.inner_text('#app')); assert '2 image(s) ou son(s) illisible(s) : retirés. Remets-les depuis leur fiche.' in note and 'Paquet importé !' not in note, note[:300]
     # « Langues de mes étudiants » : le champ entre dans le prompt, sans guillemet ni saut de ligne.
-    page.goto(teacher.replace('#accueil', '')); page.wait_for_selector('[data-b=langs]')
-    page.select_option('[data-b=level]', 'A2'); page.fill('[data-b=langs]', 'anglais, arabe"\n}'); page.dispatch_event('[data-b=langs]', 'input'); page.wait_for_timeout(200)
-    txt = page.inner_text('[data-prompt=file]'); assert 'ici anglais, arabe (ce sont les langues de mes étudiants' in txt, txt[:200]
-    page.locator('[data-b=langs]').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/im-3-langues.png')
+    page.goto(teacher.replace('#accueil', '')); page.wait_for_selector('[data-action=tuto-start]'); page.click('[data-action=tuto-start]'); page.wait_for_selector('[data-tu=level]')
+    page.select_option('[data-tu=level]', 'A2'); page.fill('[data-tu=topic]', 'Essai'); page.check('[data-tu=has][value="0"]'); page.click('.tumore summary')
+    page.fill('[data-tu=langs]', 'anglais, arabe"\n}'); page.dispatch_event('[data-tu=langs]', 'input'); page.wait_for_timeout(200)
+    page.locator('[data-tu=langs]').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/im-3-langues.png')
+    page.click('[data-action=tu-done]'); page.wait_for_selector('pre[data-prompt=cards]', state='attached')
+    txt = page.locator('pre[data-prompt=cards]').text_content(); assert 'ici anglais, arabe (ce sont les langues de mes étudiants' in txt, txt[:200]
     assert not errs, errs; c.close(); b.close()
 print('parcours « Import » réussi')

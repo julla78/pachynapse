@@ -74,8 +74,8 @@ with sync_playwright() as p:
     # ---- 4. Espace enseignant : le conseil du contrôle du paquet, avec son action.
     page2 = c.new_page(); page2.on('pageerror', lambda e: errs.append(str(e)))
     path = os.path.join(TMP, 'cafe.csv'); open(path, 'w', encoding='utf-8').write(CSV)
-    page2.goto(teacher); page2.wait_for_selector('.deck'); page2.click('[data-action=teacher]'); page2.wait_for_selector('form[data-submit=import]')
-    page2.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page2.goto(teacher); page2.wait_for_selector('.deck'); page2.click('[data-action=teacher]'); page2.wait_for_selector('form[data-submit=import]', state='attached'); page2.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+    page2.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page2.fill('form[data-submit=import] input[name=name]', 'Service'); page2.set_input_files('input[name=files]', path)
     page2.select_option('form[data-submit=import] select[name=lang]', 'fr'); page2.select_option('form[data-submit=import] select[name=level]', 'A2')
     page2.click('form[data-submit=import] button.primary'); until(page2, f"{S}.decks.some(d => d.name === 'Service')")

@@ -43,8 +43,8 @@ with sync_playwright() as p:
 
     # ---- 1. Import par l'espace enseignant : la case est proposée, pas confirmée.
     path = os.path.join(TMP, 'pronoms.json'); open(path, 'w', encoding='utf-8').write(json.dumps(PACK))
-    page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', PACK['name']); page.set_input_files('input[name=files]', path)
     page.select_option('form[data-submit=import] select[name=lang]', 'fr'); page.select_option('form[data-submit=import] select[name=level]', 'B1')
     page.click('form[data-submit=import] button.primary'); until(page, f"{S}.decks.some(d => d.name === 'Pronoms (B1)')")

@@ -96,9 +96,9 @@ with sync_playwright() as p:
     # ---- 2 (fin) et 3. Espace enseignant : jamais d'accueil. Puis un paquet qui n'a de note que pour l'anglais.
     c, page, errs = fresh(); opened(page, teacher)
     assert page.evaluate(f"{S}.hello") is None and page.evaluate(f"{S}.helloDue") is None and page.evaluate(PACHY) is None, 'espace enseignant : pas d\'accueil'
-    page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
+    page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
     path = os.path.join(TMP, 'une.json'); open(path, 'w', encoding='utf-8').write(json.dumps(UN, ensure_ascii=False))
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', UN['name']); page.set_input_files('input[name=files]', path)
     page.select_option('form[data-submit=import] select[name=lang]', 'fr'); page.select_option('form[data-submit=import] select[name=level]', 'A2')
     page.click('form[data-submit=import] button.primary'); until(page, f"{S}.decks.some(d => d.name === '{UN['name']}')")

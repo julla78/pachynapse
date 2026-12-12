@@ -192,7 +192,7 @@ with sync_playwright() as p:
     page.click('[data-action=privacy]'); assert 'Ta vitesse et tes réussites' in page.inner_text('#app')
 
     # 7. Le temps avance (mode essai de l'enseignant). Jour 2 : « Tout revoir » à la demande et séances courtes proposées.
-    page.goto(url); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+    page.goto(url); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
     page.click('.deck [data-action=place]'); page.wait_for_selector('.placelist'); page.click('[data-action=place-skip]'); page.wait_for_selector('.paces')
     assert f'Mots à apprendre : {n_cards}' in txt('.planlead'), 'progression d’essai : aucun mot déjà su'
     page.click('[data-action=pace][data-pace=mid]'); page.wait_for_selector('.study'); play(page)
@@ -246,7 +246,7 @@ with sync_playwright() as p:
     page.click('.ownbox [data-action=pace]'); page.wait_for_selector('.banner.good')
     sb = state(f"progress['{did}']._plan"); assert sb['pace'] == 'own' and sb['days'] == 8 and 'Jour 6 sur 8' in txt('.planline') and 'tes jours' in txt('.planline') and not page.locator('.pacepick[aria-pressed=true]').count(), sb
     assert page.locator('.deck .pacepick').count() == 3, 'les trois pas restent proposés quand l’étudiant a choisi ses jours'
-    page.click('[data-action=sb-off]'); page.wait_for_selector('.sbcard')
+    page.click('[data-action=sb-off]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
 
     # 8. Un second paquet, sans jours conseillés : il a ses trois pattes (mots nouveaux par séance) et sa séance minutée, à côté du paquet à plan.
     page.click('summary:has-text("Faire le paquet à la main")'); page.click('[data-action=try][data-model=fr]'); page.wait_for_selector('.deck')
@@ -258,8 +258,8 @@ with sync_playwright() as p:
     page.set_viewport_size({'width': 1100, 'height': 800}); page.wait_for_selector('.deck'); page.screenshot(path=out + '/plan-7-large.png', full_page=True)
 
     # 8 bis. Un fichier qui règle lui-même le rythme (écrit par une IA ou par un tiers) : l'import le dit à l'enseignant.
-    page.set_viewport_size({'width': 390, 'height': 844}); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.set_viewport_size({'width': 390, 'height': 844}); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] textarea[name=text]', json.dumps({**exported, 'days': 5})); page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.banner.good')
     warn = txt('.banner.good'); assert 'règle lui-même le rythme' in warn and 'jours conseillés 5' in warn and 'classe : oui' in warn, warn
     assert [d for d in state('decks.map(d => ({ id: d.id, days: d.days }))') if d['id'] == did][0]['days'] == 5
@@ -267,13 +267,13 @@ with sync_playwright() as p:
     # 9. Longue liste (si un CSV est fourni) : jours conseillés saisis à l'import. Un jour manqué se rattrape pour cinq
     # minutes de plus par jour au plus : simple annonce. Au-delà, l'étudiant choisit entre garder la fin et garder ses minutes.
     if csv:
-        page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
+        page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
         page.click('summary:has-text("Pour un fichier CSV")'); page.fill('form[data-submit=import] input[name=name]', 'Longue liste (A2)'); page.select_option('form[data-submit=import] select[name=level]', 'A2')
         page.click('form[data-submit=import] summary:has-text("Rythme")'); page.fill('form[data-submit=import] input[name=days]', '6'); page.set_input_files('input[name=files]', csv)
         page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.banner.good')
         long = [d for d in state('decks.map(d => ({ id: d.id, name: d.name, days: d.days || 0, seen: d.seen === true, n: d.cards.length }))') if d['name'] == 'Longue liste (A2)'][0]
         assert long['days'] == 6 and not long['seen'] and long['n'] > 60, long
-        page.click('[data-action=teacher]'); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+        page.click('[data-action=teacher]'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
         page.click(f'.deck [data-action=place][data-id="{long["id"]}"]'); page.wait_for_selector('.placelist'); assert page.locator('.pick').count() == long['n'] and narrow()
         page.screenshot(path=out + '/plan-8a-deja-su-longue.png', full_page=True); page.click('[data-action=place-skip]'); page.wait_for_selector('.paces'); page.screenshot(path=out + '/plan-8-longue-liste.png', full_page=True)
         assert 'jusqu’à' in txt('.paces'), 'les jours de découverte sont plus chargés : l’écran le dit'
@@ -289,7 +289,7 @@ with sync_playwright() as p:
         page.screenshot(path=out + '/plan-9-choix.png', full_page=True)
         page.click(mine + ' .planmiss [data-action=plan-keep][data-v=min]'); page.wait_for_selector(mine + ' .planmiss', state='detached')
         lp = state(f"progress['{long['id']}']._plan"); assert lp['days'] == 8 and lp['ack'] == 2 and 'Jour 3 sur 8' in txt(mine + ' .planline'), lp
-        page.click('[data-action=sb-off]'); page.wait_for_selector('.sbcard')
+        page.click('[data-action=sb-off]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
 
     print('ERREURS CONSOLE:', errors or 'aucune'); assert not errors, errors
     b.close()

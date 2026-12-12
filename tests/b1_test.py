@@ -60,8 +60,8 @@ with sync_playwright() as p:
 
     # ---- 1. Un ancien paquet est relu et reclassé.
     path = os.path.join(TMP, 'old.csv'); open(path, 'w', encoding='utf-8').write(CSV)
-    page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]')
-    page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
+    page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })")
     page.fill('form[data-submit=import] input[name=name]', 'Ancien paquet'); page.set_input_files('input[name=files]', path)
     page.select_option('form[data-submit=import] select[name=lang]', 'en'); page.select_option('form[data-submit=import] select[name=level]', 'B1')
     page.click('form[data-submit=import] button.primary'); until(page, f"{S}.decks.some(d => d.name === 'Ancien paquet')")
@@ -167,9 +167,9 @@ with sync_playwright() as p:
     assert fb == {'ok': True, 'ask': False, 'assisted': True}, fb
 
     # ---- 5. Mode essai : les vrais rappels ne changent pas.
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard')
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
     before = page.evaluate(f"JSON.stringify({S}.remind || null)")
-    page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
+    page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
     page.locator('.deck [data-action=place]').first.click(); page.wait_for_selector('.placelist'); page.click('[data-action=place-skip]'); page.wait_for_selector('.paces')      # « Ton plan », en mode essai
     pills = page.locator('.moment .days [data-action=rem-day]')
     assert pills.count() >= 7, 'les pastilles de jours sont à l’écran en mode essai'
