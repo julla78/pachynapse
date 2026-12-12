@@ -18,7 +18,7 @@ url, out = sys.argv[1], sys.argv[2]
 teacher = url.split('index.html')[0] + 'enseignant.html'
 PACKET = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'paquets', 'les-animaux-a1.json')
 ANIMAUX = json.load(open(PACKET, encoding='utf-8'))['id']
-S = "window.__elefiches.state"
+S = "window.__pachynapse.state"
 errors = []
 
 def fits(page, what):      # rien ne dépasse de l'écran en largeur
@@ -68,7 +68,7 @@ with sync_playwright() as p:
     big_enough(page, '.morebtn'); fits(page, 'accueil')
     page.click(f'.deck [data-action=start][data-id="{ANIMAUX}"]'); page.wait_for_selector('.intro, .study')
     for _ in range(12):
-        if page.evaluate("!!window.__elefiches.step?.activity"): break
+        if page.evaluate("!!window.__pachynapse.step?.activity"): break
         page.click('[data-action=next]'); page.wait_for_timeout(60)
     page.click('[data-action=quit]'); page.wait_for_selector('.deck')
     before = prog(page)
