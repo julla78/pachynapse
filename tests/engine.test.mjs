@@ -3041,7 +3041,7 @@ t('« Voir les exercices » : la phrase à deux trous est une forme à part ; le
 });
 
 // Lot « Simplification » (12 décembre 2026) : leçons de l'essai des Demandes dans deux IA.
-import { appendCards, trimMarks, okKey, OK_MAX } from '../js/deck.js';
+import { appendCards, trimMarks, okKey, OK_MAX, auditCounts } from '../js/deck.js';
 import { makeBackup as makeBackupS, readBackup as readBackupS } from '../js/backup.js';
 t('lot Simplification : article sorti des crochets, collages successifs, dessins décrits, contrôle en trois rangements', () => {
   const card = (word, pos, ex, more = {}) => ({ word, pos, definition: 'Définition de ' + word.length + ' ' + pos + '.', translations: { fr: 'traduction ' + word }, examples: ex, distractors: ['aaa', 'bbb', 'ccc'], ...more });
@@ -3099,9 +3099,11 @@ t('lot Simplification : article sorti des crochets, collages successifs, dessins
   assert.equal(item('auTwinTr').group, 'tip'); assert.deepEqual(item('auTwinTr').lines, ['an insurance excess / a deductible']); assert.deepEqual(item('auTwinTr').pairs.map(p => [p.a, p.b, p.ok]), [[id('an insurance excess'), id('a deductible'), false]]);
   assert.deepEqual(item('auNoFamily').lines, ['to switch something off / to turn something off'], 'même traduction de base, précisions différentes, pas de famille commune');
   assert.deepEqual(item('auTrapEcho').lines, ['a charger / a deductible (an accidental deductible)']);
+  assert.deepEqual(auditCounts(twins), { fix: 0, check: 1, tip: A.filter(a => a.group === 'tip').reduce((n, a) => n + (a.pairs ? a.pairs.length : 1), 0) });
   const key = item('auTwinTr').pairs[0].key; assert.equal(key, okKey('tr', id('an insurance excess'), id('a deductible')));
   const kept = prepare({ ...serialize(twins), ok: [key, key, 'tr:x:y', 'n’importe quoi', 42, '__proto__', okKey('zz', id('a charger'), id('a deductible'))] });
   assert.deepEqual(kept.ok, [key], 'liste contrôlée : paires connues, fiches du paquet, sans doublon');
+  assert.equal(auditCounts(kept).tip, auditCounts(twins).tip - 1, 'une paire écartée ne compte plus');
   const B = audit(kept); assert.equal(B.find(a => a.key === 'auTwinTr').cards.length, 0); assert.deepEqual(B.find(a => a.key === 'auTwinTr').lines, []); assert.equal(B.find(a => a.key === 'auTwinTr').pairs[0].ok, true, 'écartée, mais toujours là : l’enseignant peut la faire revenir');
   assert.deepEqual(JSON.parse(deckToJSON(kept)).ok, [key]); assert.deepEqual(deckFromJSON(deckToJSON(kept)).ok, [key], 'le choix voyage dans le paquet exporté');
   assert.equal(prepare({ ...serialize(twins), ok: Array.from({ length: 5000 }, () => key) }).ok.length, 1); assert.ok(OK_MAX <= 400);

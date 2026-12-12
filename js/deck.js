@@ -655,6 +655,13 @@ export function audit(deck) {
   return out;
 }
 
+// Les trois nombres du contrôle du paquet, tels que l'enseignant les lit : fiches à corriger, fiches à vérifier, conseils.
+// Un conseil fait de paires compte une fois par paire non écartée ; un autre conseil compte une fois.
+export function auditCounts(deck, items = audit(deck)) {
+  const cardsOf = g => new Set(items.filter(a => a.group === g).flatMap(a => a.cards.map(c => c.id))).size;
+  return { fix: cardsOf('fix'), check: cardsOf('check'), tip: items.filter(a => a.group === 'tip').reduce((n, a) => n + (a.pairs ? a.pairs.filter(p => !p.ok).length : a.cards.length ? 1 : 0), 0) };
+}
+
 // Forme enregistrable d'un paquet (sans les champs calculés).
 export const loadSig = deck => `${deck.cards.length}/${deck.days || 0}/${deck.seen === true ? 1 : 0}`;   // ce dont dépend le conseil des gros paquets
 export function serialize(deck) {
