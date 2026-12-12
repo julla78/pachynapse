@@ -528,7 +528,7 @@ with sync_playwright() as p:
     fresh.reload(); fresh.wait_for_selector('.deck'); assert fresh.locator('.deck').count() == 1
     fresh.close()
     # espace enseignant : contrôle automatique du paquet et prompt de correction
-    page.click('[data-action=teacher]'); assert page.locator('.decklist .audit').count() >= 1
+    page.click('[data-action=teacher]'); assert page.locator('.decklist .ctsum').count() >= 1
     page.screenshot(path=f'{out}/teacher_v10.png', full_page=True); page.click('[data-action=home]')
 
     # paquet reçu : par un lien (« ?paquet=… ») ou par un fichier ouvert depuis l'accueil, sur un appareil neuf

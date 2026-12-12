@@ -1,6 +1,6 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
-import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
+import { deckFromCSV, deckFromJSON, deckFromAnki, mergeDecks, audit, auditCounts, OK_MAX, DECK_LIMITS, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
 import { summary, boxOf, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
 import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
@@ -923,7 +923,7 @@ function teacherView() {
     <section class="card sbcard hasinfo"><h2>${t('sbTitle')}</h2>${infoNote(t('sbMore'), t('sbTitle'))}<p class="sethint">${t('sbIntro')}</p>
       <div class="row"><button type="button" class="primary" data-action="sb-on">${t(S.sandbox ? 'sbResume' : 'sbStart')}</button>${S.sandbox ? `<button type="button" class="link" data-action="sb-off">${t('sbQuit')}</button>` : ''}</div></section>
     <section class="card"><h2>${t('myDecks')}</h2><ul class="decklist">${S.decks.map(d => `<li class="tdeck">
-      <span><b lang="${d.lang}">${esc(d.name)}</b><br><span class="meta">${t('nCards', d.cards.length)} · ${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${d.level}${d.days ? ' · ' + t('tDaysMeta', d.days) : ''}${d.seen ? ' · ' + t('tSeenMeta') : ''}</span>${auditView(d)}</span>
+      <span><b lang="${d.lang}">${esc(d.name)}</b><br><span class="meta">${t('nCards', d.cards.length)} · ${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${d.level}${d.days ? ' · ' + t('tDaysMeta', d.days) : ''}${d.seen ? ' · ' + t('tSeenMeta') : ''}</span>${auditChips(d)}</span>
       <span class="row"><button class="secondary small" data-action="tour" data-id="${d.id}">${t('tourBtn')}</button>
       <button class="secondary small" data-action="edit" data-id="${d.id}">${t('edit')}</button>
       <button class="secondary small" data-action="images" data-id="${d.id}">${t('imgBtn')}</button>
@@ -1119,34 +1119,183 @@ async function cutSheets(deck, sheets) {
   return n;
 }
 
-// Contrôle du paquet : ce que l'application peut vérifier seule (images, longueur des définitions, exemples).
-function auditView(d) {
+// ---------- Contrôle du paquet : la page entière (décisions du 12 décembre 2026) ----------
+// Tous les constats d'un paquet : ceux du moteur (audit), plus ceux que seule l'appli sait calculer (catégories, genre,
+// seconde image, gros paquet). Chacun porte son rangement : « fix », à corriger ; « check », à vérifier ; « tip », un conseil.
+function findings(d) {
   const found = audit(d);
-  // Catégories grammaticales : une fiche dont la catégorie reste inconnue, ou seule de sa catégorie, n'aura jamais de
-  // question à choix (on ne mêle pas les catégories). L'enseignant le voit ici.
-  const kinds = d.cards.map(c => kindOf(c, d.lang)), size = k => kinds.filter(x => x === k).length;
-  const unknown = d.cards.filter((c, i) => kinds[i] === 'autre'), alone = d.cards.filter((c, i) => kinds[i] !== 'autre' && size(kinds[i]) < 3), nogender = ungendered(d);
-  if (unknown.length) found.unshift({ key: 'auNoKind', cards: unknown, warn: true });
-  if (nogender.length) found.push({ key: 'auNoGender', cards: nogender, warn: true });
-  if (alone.length) found.push({ key: 'auAlone', cards: alone, warn: false });
-  { const one = d.cards.filter(c => c.image && !c.image2 && !c.sheet2 && secondOf(c.word, c.pos, d.lang)); if (one.length) found.push({ key: 'auOneImage', cards: one, warn: false }); }
+  // Catégories grammaticales : une fiche dont la catégorie reste inconnue, ou presque seule de sa catégorie, n'aura jamais de
+  // question à choix (on ne mêle pas les catégories).
+  const kinds = d.cards.map(c => kindOf(c, d.lang)), sizes = new Map(); for (const k of kinds) sizes.set(k, (sizes.get(k) || 0) + 1);      // un seul passage : un paquet de deux mille fiches reste rapide
+  const unknown = d.cards.filter((c, i) => kinds[i] === 'autre'), alone = d.cards.filter((c, i) => kinds[i] !== 'autre' && sizes.get(kinds[i]) < 3), nogender = ungendered(d);
+  if (unknown.length) found.unshift({ key: 'auNoKind', cards: unknown, warn: true, group: 'fix' });
+  if (nogender.length) found.push({ key: 'auNoGender', cards: nogender, warn: true, group: 'fix' });
+  if (alone.length) found.push({ key: 'auAlone', cards: alone, warn: false, group: 'tip' });
+  { const one = d.cards.filter(c => c.image && !c.image2 && !c.sheet2 && secondOf(c.word, c.pos, d.lang)); if (one.length) found.push({ key: 'auOneImage', cards: one, warn: false, group: 'tip' }); }
   // Gros paquet : minutes par jour au pas du cours, jours à conseiller, taille de paquet qui tiendrait (plan.js, loadAdvice).
   { const L = loadAdvice({ cards: d.cards.length, days: d.days, perNew: perNew(d), sec: startSec(d) });
-    if (L && d.loadSeen !== loadSig(d)) found.push({ ack: true, key: !L.days ? (L.advise ? 'auLoadFree' : 'auLoadFreeMax') : L.advise ? 'auLoad' : 'auLoadMax', cards: [], warn: false, args: [L.cards, L.days || PLAN_DAYS.min, L.avg, L.max, L.target, L.advise || PLAN_DAYS.max, L.split] }); }
-  const warn = found.filter(f => f.warn), tips = found.filter(f => !f.warn);
-  if (!found.length) return `<p class="audit ok">${t('auOk')}</p>`;
-  // Chaque remarque dit quoi faire, et chaque mot est un bouton qui ouvre sa fiche : l'enseignant n'a rien à chercher.
-  const word = c => `<button type="button" class="chipbtn" data-action="fix-card" data-deck="${esc(d.id)}" data-id="${esc(c.id)}" lang="${esc(d.lang)}">${esc(c.bare)}</button>`;
+    if (L && d.loadSeen !== loadSig(d)) found.push({ ack: true, key: !L.days ? (L.advise ? 'auLoadFree' : 'auLoadFreeMax') : L.advise ? 'auLoad' : 'auLoadMax', cards: [], warn: false, group: 'tip', args: [L.cards, L.days || PLAN_DAYS.min, L.avg, L.max, L.target, L.advise || PLAN_DAYS.max, L.split] }); }
+  return found;
+}
+// Les trois nombres, tels que l'enseignant les lit partout (pastilles, titres des rangements) : ceux du moteur, plus le conseil des gros paquets.
+const ctCounts = (d, items = findings(d)) => { const n = auditCounts(d, items); return { ...n, tip: n.tip + items.filter(f => f.ack).length }; };
+// Résumé court, là où le contrôle n'est pas la page : trois pastilles (une pastille à zéro ne s'affiche pas) et le bouton qui ouvre la page.
+function auditChips(d, back = '') {
+  const n = ctCounts(d), chip = (k, text) => (n[k] ? `<span class="ctchip ${k}">${text}</span>` : '');
+  return `<span class="ctsum">${chip('fix', t('ctNFix', n.fix))}${chip('check', t('ctNCheck', n.check))}${chip('tip', tn('ctNTip', n.tip))}${n.fix + n.check + n.tip ? '' : `<span class="meta">${t('ctClean')}</span>`}
+    <button type="button" class="secondary small" data-action="audit" data-id="${esc(d.id)}"${back === 'tuto' ? ' data-back="tuto"' : ''}>${t('ctTitle')}</button></span>`;
+}
+// Ce que l'enseignant a fait depuis qu'il a ouvert la page : doutes marqués « Vu » (pour « Annuler »), constats réglés à
+// l'instant, recherche en cours. Oublié quand il quitte la page.
+const newAudit = () => ({ seen: new Map(), solved: [], order: [], confirmAll: false, msg: false, q: '', ret: null });
+let CT = null;      // constats de la page affichée : les gestes y retrouvent fiches et paires, sans rien croire de ce qui est écrit dans la page
+const ctFold = x => noAcc(norm(String(x ?? '')));
+const ctOpenBtn = (c, at, label = 'ctOpen', cls = 'secondary small') => `<button type="button" class="${cls}" data-action="ct-open" data-id="${esc(c.id)}" data-at="${esc(at)}" aria-label="${esc(t(label) + ' : ' + c.word)}">${t(label)}</button>`;
+// Repères de chaque constat, pour savoir après un enregistrement ce qui vient d'être réglé : « constat|fiche » ou « p|paire ».
+function ctSnap(items) {
+  const out = new Map();
+  for (const f of items) {
+    if (f.ack) continue;
+    if (f.pairs) f.pairs.filter(p => !p.ok).forEach((p, i) => out.set('p|' + p.key, { fkey: f.key, group: f.group, i, pair: { a: p.a, b: p.b, key: p.key, note: p.note } }));
+    else for (const c of f.cards) out.set(f.key + '|' + c.id, { fkey: f.key, group: f.group, id: c.id });
+  }
+  return out;
+}
+// Recherche d'une fiche par son mot, sans accents ni majuscules : huit résultats au plus, chacun avec ce qu'il lui reste.
+function ctResults(q) {
+  q = ctFold(q).slice(0, 80); if (!q || !CT) return '';
+  const hits = []; for (const c of CT.d.cards) if (ctFold(c.word).includes(q)) { hits.push(c); if (hits.length >= 8) break; }
+  if (!hits.length) return `<p class="ctnone">${t('ctNone')}</p>`;
+  return `<ul class="ctrows">${hits.map(c => {
+    const n = CT.left.get(c.id), parts = n ? [n.fix && t('ctNFix', n.fix), n.check && t('ctNCheck', n.check), n.tip && tn('ctNTip', n.tip)].filter(Boolean) : [];
+    return `<li class="ctrow" data-row="${esc('q|' + c.id)}" tabindex="-1"><span><b lang="${esc(CT.d.lang)}">${esc(c.word)}</b><br><span class="meta">${parts.length ? parts.join(', ') : t('ctDone')}</span></span>${ctOpenBtn(c, 'q|' + c.id)}</li>`; }).join('')}</ul>`;
+}
+function auditPage() {
+  const d = S.decks.find(x => x.id === S.auditId), A = S.audit ||= newAudit(), items = findings(d), n = ctCounts(d, items), lang = esc(d.lang), has = id => Object.hasOwn(d.byId, id);
+  const left = new Map(); for (const f of items) for (const c of f.cards) { const e = left.get(c.id) || { fix: 0, check: 0, tip: 0 }; e[f.group]++; left.set(c.id, e); }
+  CT = { d, items, left };
+  for (const f of items) if (!A.order.includes(f.key)) A.order.push(f.key);      // l'ordre des constats pendant la visite : un constat entièrement réglé garde sa place
+  const solved = A.solved.filter(s => (s.pair ? has(s.pair.a) && has(s.pair.b) : has(s.id)));
+  // Au-delà de huit lignes, les suivantes sont repliées ; au-delà de trois cents, la recherche prend le relais (la page reste légère).
+  const list = (rows, k, cls = 'ctrows') => `<ul class="${cls}">${rows.slice(0, 8).join('')}</ul>${rows.length > 8 ? `<details class="more" data-k="${esc('ct-' + k)}"><summary>${t('ctMore', rows.length - 8)}</summary><ul class="${cls}">${rows.slice(8, 308).join('')}</ul>${rows.length > 308 ? `<p class="ctnone">${t('ctCapped', rows.length - 308)}</p>` : ''}</details>` : ''}`;
+  const done = (c, at) => `<span class="ctdone">${t('ctSolved')}</span>${ctOpenBtn(c, at, 'ctReview', 'link')}`;
   const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'], auLoad: ['edit-days', 'edit'], auLoadMax: ['edit-days', 'edit'], auLoadFree: ['edit-days', 'edit'], auLoadFreeMax: ['edit-days', 'edit'] };
-  const item = f => `<li><p class="autext">${t(f.key, ...(f.args || [f.cards.length, d.cards.length, d.level]))}</p>
-      <p class="audo"><b>${t('auDo')}</b> ${t(f.key + 'Do', ...(f.args || []))}</p>
-      ${f.lines?.length ? `<ul class="aulines" lang="${esc(d.lang)}">${f.lines.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
-      <p class="aucards">${f.cards.slice(0, 10).map(word).join('')}${f.cards.length > 10 ? `<span class="meta">${t('auMore', f.cards.length - 10)}</span>` : ''}${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}${f.ack ? `<button type="button" class="link" data-action="ack-load" data-id="${esc(d.id)}">${t('auGotIt')}</button>` : ''}</p></li>`;
-  return `<details class="audit${warn.length ? ' warn' : ''}"><summary>${warn.length ? t('auSum', warn.length, tips.length) : t('auSum0', tips.length)}</summary>
-    <p class="sethint">${t('auHow')}</p>
-    ${warn.length ? `<h3 class="auh w">${t('auFixH', warn.length)}</h3><ul class="aulist">${warn.map(item).join('')}</ul>` : ''}
-    ${tips.length ? `<h3 class="auh">${t('auTipH', tips.length)}</h3><ul class="aulist">${tips.map(item).join('')}</ul>` : ''}
-    <p class="sethint">${t('auNote')}</p></details>`;
+  const todo = f => (Object.hasOwn(STR.fr, f.key + 'Do') ? `<p>${t(f.key + 'Do', ...(f.args || []))}</p>` : '');      // jamais de constat sans action
+  // Un constat ordinaire : son titre, ce qu'il faut faire, puis une ligne par fiche.
+  const plain = f => {
+    const gone = new Set(solved.filter(s => s.fkey === f.key && !s.pair).map(s => s.id)), cur = new Set(f.cards.map(c => c.id));
+    const rows = d.cards.filter(c => cur.has(c.id) || gone.has(c.id)).map(c => { const at = f.key + '|' + c.id, ok = !cur.has(c.id);
+      return `<li class="ctrow${ok ? ' solved' : ''}" data-row="${esc(at)}" tabindex="-1"><b lang="${lang}">${esc(c.word)}</b>${ok ? done(c, at) : ctOpenBtn(c, at)}</li>`; });
+    const title = Object.hasOwn(STR.fr, 'ctT_' + f.key) ? t('ctT_' + f.key) + (f.cards.length ? ` · ${tn('ctCards', f.cards.length)}` : '') :      /* tout est réglé : le titre seul, sans « 0 fiche » */ t(f.key, ...(f.args || [f.cards.length, d.cards.length, d.level]));
+    return `<div class="ctblock"><h3 data-fh="${esc(f.key)}" tabindex="-1">${title}</h3>${todo(f)}
+      ${f.lines?.length && !f.pairs ? `<ul class="aulines" lang="${lang}">${f.lines.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
+      ${list(rows, f.key)}
+      ${go[f.key] || f.ack ? `<p class="row">${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}${f.ack ? `<button type="button" class="link" data-action="ack-load" data-id="${esc(d.id)}">${t('auGotIt')}</button>` : ''}</p>` : ''}</div>`;
+  };
+  // Les doutes de l'IA : le tableau complet. Une ligne marquée « Vu » reste affichée, avec « Annuler », tant qu'on ne quitte pas la page.
+  const doubts = () => {
+    const fixed = new Map(solved.filter(s => s.fkey === 'auDoubt').map(s => [s.id, s.text || '']));
+    const cards = d.cards.filter(c => c.doubt || A.seen.has(c.id) || fixed.has(c.id)), open = d.cards.filter(c => c.doubt).length, seen = d.doubtsSeen || 0;
+    if (!cards.length && !seen) return '';      // plus aucun doute, mais le compteur reste : « 4 sur 4 vérifiés »
+    const row = c => { const at = 'auDoubt|' + c.id, st = c.doubt ? '' : A.seen.has(c.id) ? 'seen' : 'solved';
+      return `<tr${st ? ` class="${st}"` : ''} data-row="${esc(at)}" tabindex="-1"><th scope="row" lang="${lang}">${esc(c.word)}</th><td>${esc(c.doubt || (st === 'seen' ? A.seen.get(c.id) : fixed.get(c.id)))}</td>
+        <td class="ctacts">${!st ? `<button type="button" class="secondary small" data-action="ct-seen" data-id="${esc(c.id)}" aria-label="${esc(t('ctSeen') + ' : ' + c.word)}">${t('ctSeen')}</button>${ctOpenBtn(c, at, 'ctOpen', 'link')}`
+          : st === 'seen' ? `<span class="ctdone">${t('ctSeen')}</span><button type="button" class="link" data-action="ct-unseen" data-id="${esc(c.id)}" aria-label="${esc(t('ctUndo') + ' : ' + c.word)}">${t('ctUndo')}</button>` : done(c, at)}</td></tr>`; };
+    return `<div class="ctblock"><h3 data-fh="auDoubt" tabindex="-1">${t('ctT_auDoubt')}</h3><p>${t('ctDoubtDo')}</p>
+      <p class="ctcount" role="status"><b>${t('ctDoubtN', seen, seen + open)}</b></p><progress class="ctbar" max="${seen + open}" value="${seen}" aria-hidden="true"></progress>
+      ${cards.length ? `<table class="cttable"><thead><tr><th scope="col">${t('ctColCard')}</th><th scope="col">${t('ctColAI')}</th><th scope="col">${t('ctColYou')}</th></tr></thead><tbody>${cards.map(row).join('')}</tbody></table>` : ''}
+      ${open ? `<div class="ctall"><p>${t('ctAllLead')}</p>${A.confirmAll ? `<p class="row" data-row="ct-all" tabindex="-1"><b>${t('ctAllSure', open)}</b><button type="button" class="secondary small" data-action="ct-all-yes">${t('ctAllYes')}</button><button type="button" class="link" data-action="ct-all-no">${t('cancel')}</button></p>` : `<span data-row="ct-all"><button type="button" class="secondary" data-action="ct-all">${t('ctAll')}</button></span>`}</div>` : ''}</div>`;
+  };
+  // Un conseil fait de paires : les deux fiches côte à côte, avec ce qui se ressemble, et « C'est voulu » paire par paire.
+  const side = (f, p, c, first) => `<div><b lang="${lang}">${esc(c.word)}</b><span class="meta"${f.key === 'auTwinDef' ? ` lang="${lang}"` : ''}>${f.key === 'auTwinDef' ? esc(c.definition || '') : f.key === 'auTrapEcho' ? (first ? t('ctTrap', esc(p.note || '')) : '') : esc(Object.values(c.translations || {})[0] || '')}</span></div>`;
+  const pairs = f => {
+    const open = (f.pairs || []).filter(p => !p.ok && has(p.a) && has(p.b)).map(p => ({ p })), gone = solved.filter(s => s.fkey === f.key && s.pair);
+    for (const s of gone) open.splice(Math.min(s.i, open.length), 0, { p: s.pair, s });      // la paire réglée garde sa place
+    if (!open.length) return '';
+    const rows = open.map(({ p, s }) => { const a = d.byId[p.a], b = d.byId[p.b], at = 'p|' + p.key;
+      return `<li class="ctpair${s ? ' solved' : ''}" data-row="${esc(at)}" tabindex="-1"><div class="cttwo">${side(f, p, a, true)}${side(f, p, b, false)}</div>
+        <p class="row">${s ? done(has(s.by) ? d.byId[s.by] : a, at) : `${ctOpenBtn(a, at, 'ctOpen1')}${ctOpenBtn(b, at, 'ctOpen2')}<button type="button" class="link" data-action="ct-ok" data-key="${esc(p.key)}" data-fh="${esc(f.key)}" aria-label="${esc(t('ctWanted') + ' : ' + a.word + ' · ' + b.word)}">${t('ctWanted')}</button>`}</p></li>`; });
+    return `<div class="ctblock"><h3 data-fh="${esc(f.key)}" tabindex="-1">${t(f.key)}${open.length > gone.length ? ` · ${tn('ctPairs', open.length - gone.length)}` : ''}</h3>${todo(f)}
+      ${f.key === 'auTwinDef' || f.key === 'auTwinTr' ? `<p class="ctex"><b>${t('ctEx')}</b> ${t(f.key === 'auTwinDef' ? 'ctExDef' : 'ctExTr')}</p>` : ''}
+      ${list(rows, f.key, 'ctrows ctpairs')}</div>`;
+  };
+  const section = (g, title, lead, none) => {
+    const mine = items.filter(f => f.group === g && f.key !== 'auDoubt');
+    for (const s of solved) if (s.group === g && s.fkey !== 'auDoubt' && !mine.some(f => f.key === s.fkey)) { const at = mine.findIndex(f => A.order.indexOf(f.key) > A.order.indexOf(s.fkey)); mine.splice(at < 0 ? mine.length : at, 0, { key: s.fkey, group: g, cards: [], ...(s.pair ? { pairs: [] } : {}) }); }      // un constat entièrement réglé reste affiché, à sa place, jusqu'au départ
+    const body = (g === 'check' ? doubts() : '') + mine.map(f => (f.pairs ? pairs(f) : plain(f))).join('');
+    const ignored = g === 'tip' ? items.flatMap(f => (f.pairs || []).filter(p => p.ok && has(p.a) && has(p.b)).map(p => ({ f, p }))) : [];
+    return `<section class="card ctsec"><h2><span class="ctchip ${g}">${t(title)} · ${n[g]}</span></h2><p class="meta">${t(lead)}</p>
+      ${body || `<p class="ctnone">${t(none)}</p>`}
+      ${ignored.length ? `<details class="more ctignored" data-k="ct-ignored"><summary>${t('ctIgnored', ignored.length)}</summary><ul class="ctrows">${ignored.slice(0, OK_MAX).map(({ f, p }) => `<li class="ctrow" data-row="${esc('ok|' + p.key)}" tabindex="-1"><span><b lang="${lang}">${esc(d.byId[p.a].word)}</b> · <b lang="${lang}">${esc(d.byId[p.b].word)}</b><br><span class="meta">${t(f.key)}</span></span><button type="button" class="link" data-action="ct-unok" data-key="${esc(p.key)}" aria-label="${esc(t('ctRestore') + ' : ' + d.byId[p.a].word + ' · ' + d.byId[p.b].word)}">${t('ctRestore')}</button></li>`).join('')}</ul></details>` : ''}</section>`;
+  };
+  return `${S.auditBack === 'tuto' ? `<button class="link" data-action="tuto-open">← ${t('ctBackTuto')}</button>` : `<button class="link" data-action="teacher">← ${t('ctBack')}</button>`}
+    ${A.msg ? `<p class="banner good ctmsg" role="status"><b>${t('ctSaved')}</b> ${t('ctSavedBack')}</p>` : ''}
+    <h1 tabindex="-1">${t('ctTitle')}</h1><p class="lead"><span lang="${lang}">${esc(d.name)}</span> · ${Object.hasOwn(STR.fr, 'lang_' + d.lang) ? cap(t('lang_' + d.lang)) : esc(d.lang)} · ${esc(d.level)} · ${tn('ctCards', d.cards.length)}</p>
+    ${banners()}
+    <div class="ctsearch"><label for="ct-q">${t('ctSearch')}</label><input id="ct-q" type="search" data-input="ct-search" placeholder="${t('ctSearchPh')}" value="${esc(A.q)}" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="ct-qh">
+      <p class="meta" id="ct-qh">${t('ctSearchHint')}</p><div id="ct-res" aria-live="polite">${ctResults(A.q)}</div></div>
+    ${section('fix', 'ctFix', 'ctFixLead', 'ctFix0')}${section('check', 'ctCheck', 'ctCheckLead', 'ctCheck0')}${section('tip', 'ctTip', 'ctTipLead', 'ctTip0')}`;
+}
+// Après un geste dans la page : la page est redessinée au même endroit, et le clavier repart de la ligne touchée (ou, si elle a
+// disparu, du titre de son constat).
+function ctFocus(row, fh) {
+  const r = row ? [...app.querySelectorAll('[data-row]')].find(x => x.dataset.row === row) : null;
+  for (let p = r?.parentElement; p && p !== app; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;      // une ligne repliée est dépliée avant de recevoir le clavier
+  const el = r ? r.querySelector('button') || r : (fh && ([...app.querySelectorAll('[data-fh]')].find(x => x.dataset.fh === fh && x.tagName === 'H3') || app.querySelector('details.ctignored > summary'))) || app.querySelector('h1');      // dernière paire d'un conseil écartée : le clavier va à « Conseils ignorés », où elle se trouve maintenant
+  el?.focus({ preventScroll: true }); el?.scrollIntoView?.({ block: 'nearest' });
+}
+function ctPaint(row, fh) { const y = window.scrollY; render(); window.scrollTo?.(0, y); ctFocus(row, fh); }
+// Retour de l'éditeur de fiche vers le contrôle : au même endroit (volets ouverts, défilement, ligne de départ). Après un
+// enregistrement, ce qui vient d'être réglé reste affiché, marqué « Réglé à l'instant », jusqu'à ce qu'on quitte la page.
+function ctReturn(saved) {
+  const d = S.decks.find(x => x.id === S.auditId), A = S.audit, R = A?.ret; S.cardFrom = null;
+  if (!TEACHER || !d || !A) { S.view = TEACHER ? 'teacher' : 'home'; return render(); }
+  if (saved && R) {
+    const now = ctSnap(findings(d)), has = id => Object.hasOwn(d.byId, id);
+    A.solved = A.solved.filter(s => !now.has(s.k));      // un constat revenu n'est plus « réglé »
+    for (const [k, e] of R.before) if (!now.has(k) && !A.solved.some(s => s.k === k) && A.solved.length < 400 && (e.pair ? has(e.pair.a) && has(e.pair.b) : has(e.id))) A.solved.push({ ...e, k, by: R.id, text: e.fkey === 'auDoubt' ? R.doubt : undefined });
+    // Un doute effacé dans la fiche elle-même est un doute vérifié : il compte dans « x sur y vérifiés ».
+    if (R.doubt && has(R.id) && !d.byId[R.id].doubt) { d.doubtsSeen = Math.min(DECK_LIMITS.cards, (d.doubtsSeen || 0) + 1); saveDecks(); }
+    A.msg = true;
+  }
+  A.ret = null; S.notice = null; S.view = 'audit'; render();
+  for (const x of app.querySelectorAll('details[data-k]')) if (R?.open.includes(x.dataset.k)) x.open = true;
+  window.scrollTo?.(0, R?.y || 0);
+  // Le message « Fiche enregistrée. » et les lignes réglées changent la hauteur de la page : la ligne de départ revient à la même hauteur de l'écran.
+  const r = R?.row ? [...app.querySelectorAll('[data-row]')].find(x => x.dataset.row === R.row) : null; if (r && Number.isFinite(R.top)) window.scrollBy?.(0, r.getBoundingClientRect().top - R.top);
+  const y = window.scrollY; ctFocus(R?.row); if (r) window.scrollTo?.(0, y);
+}
+// Les gestes de la page. Fiches et paires sont retrouvées dans le paquet et dans les constats calculés, jamais crues sur parole.
+function ctAct(action, b) {
+  const d = S.decks.find(x => x.id === S.auditId), A = S.audit; if (!TEACHER || !d || !A) return;
+  if (action === 'ct-back') { if (S.view === 'card' && S.cardFrom === 'audit') ctReturn(false); return; }
+  if (S.view !== 'audit' || CT?.d !== d) return;
+  const id = b.dataset.id, card = typeof id === 'string' && Object.hasOwn(d.byId, id) ? d.byId[id] : null, at = b.dataset.at || b.closest('[data-row]')?.dataset.row || '', sure = A.confirmAll;
+  A.msg = false; A.confirmAll = false;
+  if (action === 'ct-open') {
+    if (!card) return;
+    A.ret = { y: window.scrollY, top: b.closest('[data-row]')?.getBoundingClientRect().top, row: at, open: [...app.querySelectorAll('details[data-k]')].filter(x => x.open).map(x => x.dataset.k), before: ctSnap(CT.items), id: card.id, doubt: card.doubt || '' };
+    S.editId = d.id; S.cardId = card.id; S.draft = { image: card.image, image2: card.image2, audio: card.audio }; S.cardFrom = 'audit'; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render();
+    const h = app.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }      // écran nouveau : le titre est annoncé
+  }
+  // « Vu » : le doute de la fiche s'efface sans l'ouvrir. Il est gardé le temps de la visite, pour « Annuler ».
+  else if (action === 'ct-seen') { if (!card?.doubt) return; A.seen.set(card.id, card.doubt); delete card.doubt; d.doubtsSeen = Math.min(DECK_LIMITS.cards, (d.doubtsSeen || 0) + 1); saveDecks(); ctPaint(at); }
+  else if (action === 'ct-unseen') { if (!card || !A.seen.has(card.id)) return; if (!card.doubt) card.doubt = A.seen.get(card.id); A.seen.delete(card.id); d.doubtsSeen = Math.max(0, (d.doubtsSeen || 0) - 1) || undefined; saveDecks(); ctPaint(at); }
+  // « Tout marquer comme vu » : en deux temps, dans la page ; le second geste n'est accepté qu'un instant après le premier.
+  else if (action === 'ct-all') { A.confirmAll = true; S.armedAt = Date.now(); ctPaint('ct-all'); }
+  else if (action === 'ct-all-no') ctPaint('ct-all');
+  else if (action === 'ct-all-yes') {
+    if (!sure || !armed()) { A.confirmAll = sure; return; }
+    let k = 0; for (const c of d.cards) if (c.doubt) { A.seen.set(c.id, c.doubt); delete c.doubt; k++; }
+    if (k) { d.doubtsSeen = Math.min(DECK_LIMITS.cards, (d.doubtsSeen || 0) + k); saveDecks(); } ctPaint(null, 'auDoubt');
+  }
+  // « C'est voulu » : la paire est écartée, et ce choix voyage avec le paquet (liste bornée, relue à chaque ouverture).
+  else if (action === 'ct-ok') {
+    const key = b.dataset.key, f = CT.items.find(x => (x.pairs || []).some(p => p.key === key && !p.ok)); if (!f) return;
+    if ((d.ok || []).length >= OK_MAX) { ctPaint(at); return toast(t('ctOkFull')); }
+    d.ok = [...(d.ok || []), key]; saveDecks(); ctPaint(at, f.key);
+  }
+  else if (action === 'ct-unok') { const key = b.dataset.key; if (typeof key !== 'string' || !(d.ok || []).includes(key)) return; const rest = d.ok.filter(k => k !== key); d.ok = rest.length ? rest : undefined; saveDecks(); ctPaint('p|' + key, null); }
 }
 
 function imagesView() {
@@ -1155,7 +1304,7 @@ function imagesView() {
     <h1>${t('imgTitle')}</h1><p class="lead" lang="${d.lang}">${esc(d.name)}</p>
     ${deckTabs(d, 'images')}
     ${banners()}
-    ${auditView(d)}
+    <p class="ctline">${auditChips(d)}</p>
     <section class="card import"><h2>${t('imgAddTitle')}</h2><p class="sethint">${t('imgAddHint')}</p>
       <input type="file" multiple accept="image/*" data-file="loose" aria-label="${t('imgAddTitle')}"></section>
     ${wantsSheets ? `<section class="card import"><h2>${t('imgSheets')}</h2><p class="sethint">${t('imgSheetsHint')}</p>
@@ -1285,7 +1434,8 @@ function cardView() {
   const raw = isNew ? 'autre' : suggestKind(c, d.lang), guessed = kindName(raw, d.lang);
   const art = isNew ? '' : genderOf({ word: c.word });      // genre que l'article de la fiche donne déjà (« un », « une »)
   const field = (name, label, value, attrs = '') => `<label>${label} <input name="${name}" value="${esc(value || '')}" autocomplete="off" ${attrs}></label>`;
-  return `<button class="link" data-action="edit" data-id="${d.id}">← ${esc(d.name)}</button>
+  const back = S.cardFrom === 'audit' ? 'data-action="ct-back"' : `data-action="edit" data-id="${d.id}"`;      // venu du contrôle du paquet : on y retourne, au même endroit
+  return `<button class="link" ${back}>← ${S.cardFrom === 'audit' ? t('ctBackHere') : esc(d.name)}</button>
     <h1>${t(isNew ? 'cTitleNew' : 'cTitle')}</h1>
     ${banners()}
     <form class="card import" data-submit="card">
@@ -1325,7 +1475,7 @@ function cardView() {
         <input type="file" data-file="audio" accept="audio/*" aria-label="${t('fAudio')}">
         <span class="row"><button type="button" class="secondary small" data-action="test-audio">${t('listen')}</button>
         <button type="button" class="link" data-action="clear" data-key="audio">${t('remove')}</button></span></fieldset>
-      <div class="row"><button class="primary">${t('save')}</button><button type="button" class="link" data-action="edit" data-id="${d.id}">${t('cancel')}</button>
+      <div class="row"><button class="primary">${t('save')}</button><button type="button" class="link" ${back}>${t('cancel')}</button>
       ${isNew ? '' : `<button type="button" class="link danger" data-action="del-card">${t('delCard')}</button>`}</div>
     </form>`;
 }
@@ -1362,6 +1512,7 @@ async function saveCard(form) {
   const old = d.byId[S.cardId];
   if (old) { delete old.marks; Object.assign(old, data); } else d.cards.push({ id: 'c' + hash(data.word + Date.now()), extra: {}, ...data });
   prepare(d); await saveDecks();
+  if (S.cardFrom === 'audit') return ctReturn(true);      // fiche ouverte depuis le contrôle du paquet : retour au même endroit
   S.notice = { text: t('saved') }; S.view = 'edit'; window.scrollTo?.(0, 0); render();
 }
 
@@ -2340,7 +2491,7 @@ function paint() {
   if (S.locked) { document.documentElement.lang = 'fr'; app.innerHTML = gateView(); app.querySelector('[autofocus]')?.focus({ preventScroll: true }); return; }
   document.documentElement.lang = uiLang();
   const open = [...app.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k);      // volets ouverts de l'accueil : ils le restent quand la page se redessine
-  app.innerHTML = (S.sandbox && !['home', 'teacher'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'teacher' ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
+  app.innerHTML = (S.sandbox && !['home', 'teacher'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'teacher' ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
   for (const d of app.querySelectorAll('details[data-k]')) if (open.includes(d.dataset.k)) d.open = true;
   holdRelease();
   if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });      // écran nouveau : le titre est annoncé, le clavier repart de lui
@@ -2439,11 +2590,16 @@ app.addEventListener('click', e => {
   // « J'ai compris » : le conseil des gros paquets se replie pour ce paquet ; il revient si le nombre de mots, les jours
   // conseillés ou « mots déjà vus en classe » changent (l'estimation n'est alors plus la même).
   else if (action === 'ack-load') { const dk = S.decks.find(x => x.id === id); if (!TEACHER || !dk) return; dk.loadSeen = loadSig(dk); saveDecks(); render(); }
+  // Contrôle du paquet : la page entière. « data-back="tuto" » : on vient du pas à pas, le lien de retour y ramène.
+  else if (action === 'audit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; if (S.session) S.session = null; S.auditId = id; S.auditBack = b.dataset.back === 'tuto' ? 'tuto' : null; S.audit = newAudit(); S.cardFrom = null; S.notice = null; S.view = 'audit'; window.scrollTo?.(0, 0); render(); app.querySelector('h1')?.focus({ preventScroll: true }); }
+  else if (action.startsWith('ct-')) ctAct(action, b);
+  // Repli provisoire : « Retour au pas à pas » est écrit par le morceau C ; d'ici la fusion, il ramène à l'espace enseignant.
+  else if (action === 'tuto-open') { if (!TEACHER) return; S.view = 'teacher'; S.notice = null; window.scrollTo?.(0, 0); render(); }
   else if (action === 'fix-card') {      // depuis le contrôle du paquet : ouvre la fiche du mot touché
     const dk = S.decks.find(x => x.id === b.dataset.deck); if (!TEACHER || !dk || !Object.hasOwn(dk.byId, id)) return;
-    const c = dk.byId[id]; S.editId = dk.id; S.cardId = id; S.draft = { image: c.image, image2: c.image2, audio: c.audio }; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render();
+    const c = dk.byId[id]; S.cardFrom = null; S.editId = dk.id; S.cardId = id; S.draft = { image: c.image, image2: c.image2, audio: c.audio }; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render();
   }
-  else if (action === 'card') { if (!TEACHER || !editing()) return; const c = Object.hasOwn(editing().byId, id) ? editing().byId[id] : undefined; S.cardId = id; S.draft = { image: c?.image, image2: c?.image2, audio: c?.audio }; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'card') { if (!TEACHER || !editing()) return; const c = Object.hasOwn(editing().byId, id) ? editing().byId[id] : undefined; S.cardFrom = null; S.cardId = id; S.draft = { image: c?.image, image2: c?.image2, audio: c?.audio }; S.notice = null; S.view = 'card'; window.scrollTo?.(0, 0); render(); }
   else if (action === 'clear') { S.draft[b.dataset.key] = undefined; const f = b.closest('form'), u = f[b.dataset.key + 'Url']; if (u) u.value = ''; for (const i of f.querySelectorAll('input[type=file][data-file]')) if (i.dataset.file === b.dataset.key) i.value = ''; showDraft(); }      // le champ de fichier est vidé aussi : sans cela, rechoisir le même fichier ne ferait rien
   else if (action === 'test-audio') { const f = b.closest('form'); speak({ word: f.word.value, audio: safeAudio(S.draft.audio) }, editing().lang); }
   else if (action === 'del-card') {
@@ -2453,7 +2609,7 @@ app.addEventListener('click', e => {
     const d = editing(), at = d.cards.findIndex(c => c.id === S.cardId);
     if (at < 0) return;
     const [gone] = d.cards.splice(at, 1);
-    d.trash = [...(d.trash || []), { ...gone, trashedAt: at }]; d.demo = false; prepare(d); saveDecks(); S.view = 'edit'; render(); toast(t('cardDeleted'));
+    d.trash = [...(d.trash || []), { ...gone, trashedAt: at }]; d.demo = false; prepare(d); saveDecks(); if (S.cardFrom === 'audit') ctReturn(false); else { S.view = 'edit'; render(); } toast(t('cardDeleted'));
   }
   else if (action === 'undel-card') {
     if (!TEACHER || !editing()) return;
@@ -2652,6 +2808,7 @@ app.addEventListener('input', e => {
       if (w) { w.hidden = n > 2; w.textContent = n === 2 ? t('bExWarn2') : ''; }
     }
     return refreshPrompts(); }
+  if (e.target.dataset.input === 'ct-search') { if (S.view !== 'audit' || !S.audit) return; S.audit.q = e.target.value.slice(0, 80); const box = app.querySelector('#ct-res'); if (box) box.innerHTML = ctResults(S.audit.q); return; }      // seule la liste des résultats change : le champ garde le clavier
   if (e.target.dataset.input !== 'search') return;
   const q = e.target.value.trim().toLowerCase();
   for (const li of app.querySelectorAll('.cardlist li')) li.hidden = !!q && !li.dataset.text.includes(q);
