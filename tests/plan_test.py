@@ -18,7 +18,7 @@ url, out = sys.argv[1], sys.argv[2]
 csv = sys.argv[3] if len(sys.argv) > 3 else ''
 student = url.split('enseignant.html')[0] + 'index.html'
 errors = []
-KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('pachynapse'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('elefiches'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => { db.close(); res(JSON.stringify(q.result ?? null)); }; }); }"""
 STEP = """(() => { const s = window.__pachynapse.step; if (!s) return null; const a = s.activity || {};
   return { intro: !!s.intro, type: a.type || '', accepted: a.accepted || null, options: a.options || null, answer: a.answer ?? null, left: a.left ? a.left.map(x => x.id) : null, hint: a.hint || '' }; })()"""
@@ -249,7 +249,7 @@ with sync_playwright() as p:
     page.click('[data-action=sb-off]'); page.wait_for_selector('.sbcard'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })")
 
     # 8. Un second paquet, sans jours conseillés : il a ses trois pattes (mots nouveaux par séance) et sa séance minutée, à côté du paquet à plan.
-    page.click('summary:has-text("Faire le paquet à la main")'); page.click('[data-action=try][data-model=fr]'); page.wait_for_selector('.deck')
+    page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })"); page.click('[data-action=try][data-model=fr]'); page.wait_for_selector('.deck')
     assert not page.locator('.appetite').count() and page.locator('.deck').count() == 2 and page.locator('.pacepick[data-action=pace-new]').count() == 3 and page.locator('.pacepick[data-action=pace]').count() == 3
     cards = page.locator('.deck'); plain = [i for i in range(2) if not cards.nth(i).locator('.pathbtn').count()]
     assert len(plain) == 1 and 'min' in cards.nth(plain[0]).locator('[data-action=start]').inner_text() and not cards.nth(plain[0]).locator('.status').count()

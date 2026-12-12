@@ -14,7 +14,7 @@ for _c in (_P, _E, _L):
 url, out = sys.argv[1], sys.argv[2]
 student = url.split('enseignant.html')[0] + 'index.html'
 errors = []
-KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('pachynapse'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('elefiches'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => { db.close(); res(JSON.stringify(q.result ?? null)); }; }); }"""
 
 def intros(page, n=3):

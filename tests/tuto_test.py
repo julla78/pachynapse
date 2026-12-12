@@ -126,6 +126,7 @@ with sync_playwright() as p:
     shots(page, 'tuto-2c-incomplet')
     page.click('[data-action=tu-more]'); assert page.input_value('[data-tupaste]') == '' and page.evaluate("document.activeElement?.dataset.tupaste") == ''
     page.evaluate(PASTE, answer(CARDS[2:])); until(page, f"{S}.decks.find(x => x.id === {S}.tuto.deckId).cards.length === 5")      # la suite, avec une fiche répétée : aucun doublon
+    until(page, "(document.querySelector('.tugot')?.innerText || '').trim().search(/^5\\s/) === 0")      # l'écran se redessine après l'enregistrement du paquet
     got = flat(page.inner_text('.tugot')); assert got.startswith('5 fiches reçues sur 5.') and '2 fiches ajoutées à la suite.' in got and 'manque' not in got, got
     shots(page, 'tuto-2c-complet')
     page.click('.tuacts [data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Relis')")

@@ -310,7 +310,7 @@ with sync_playwright() as p:
     for got, want in zip(px[1][:3], [COLORS[0], COLORS[4], COLORS[8]]): assert all(abs(a - b) < 30 for a, b in zip(got, want)), (got, want)
     page.click('button.primary[data-action=teacher]')
     # le même paquet dans une archive : un seul fichier à déposer
-    page.set_input_files('input[name=files]', zpath); page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.imggrid')
+    page.wait_for_selector('form[data-submit=import]', state='attached'); page.evaluate("document.querySelectorAll('details.tfold, form[data-submit=import] details').forEach(d => { d.open = true; })"); page.set_input_files('input[name=files]', zpath); page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.imggrid')
     assert page.locator('.imgtile img').count() == 3, 'archive : trois dessins attendus'
     page.click('button.primary[data-action=teacher]')
     # image isolée, sans nom reconnaissable : l'enseignant touche le mot qu'elle illustre
