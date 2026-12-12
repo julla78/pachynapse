@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)      # fichiers d'essai (tableur, image) : supprimés à la fin
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
     for _ in range(ms // 100):
@@ -39,15 +39,15 @@ Better late than never.;It is better to do something late than not at all.;Mieux
 A deadline;The latest date by which something must be finished.;Une date limite;The deadline is Friday.;We missed the deadline.;noun
 """
 FORCE = """async ([word, force, box]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   const a = m.buildActivity(d, card, box, Math.random, { force });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__elefiches.rerender();
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__pachynapse.rerender();
   return { type: a.type, options: a.options || null }; }"""
 # Premier rattrapage d'une expression : la même question écrite, avec les initiales.
 RETRY = """async ([word, force]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   const a = m.buildActivity(d, card, 3, Math.random, { force, gate: true, initials: true });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', retry: true, tries: 1, force, gate: true, initials: true }; S.local = null; S.feedback = null; window.__elefiches.rerender();
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', retry: true, tries: 1, force, gate: true, initials: true }; S.local = null; S.feedback = null; window.__pachynapse.rerender();
   return { type: a.type, hint: a.hint, aided: a.aided === true }; }"""
 def png(path, rgb=(200, 170, 120), n=48):      # une petite image unie, pour l'encart « Image »
     row = b'\x00' + bytes(rgb) * n; raw = zlib.compress(row * n)
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     # ---- 3 et 4. Côté étudiant : ce que la séance montre.
     page.goto('about:blank'); page.goto(url); page.wait_for_selector('.deck')
     card_ = page.locator('.deck', has_text='Ancien paquet'); card_.locator('button.primary').first.click()
-    until(page, f"!!{S}.session && !!window.__elefiches.step")
+    until(page, f"!!{S}.session && !!window.__pachynapse.step")
     for word in ('Afraid of something', 'A reason for something', 'Proud of someone'):
         for force in ('qcm', 'qcm-rev', 'cloze-choice'):
             for box in (1, 2, 3):

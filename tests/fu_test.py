@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
@@ -19,10 +19,10 @@ def until(page, expr, ms=8000):      # attente par relectures : la politique de 
         page.wait_for_timeout(100)
     raise AssertionError('attente dépassée : ' + expr)
 # Remplace la file de la séance : liste de [mot, sorte].
-QUEUE = """(items) => { const S = window.__elefiches.state, d = S.session.deck, id = w => d.cards.find(c => c.word === w).id;
+QUEUE = """(items) => { const S = window.__pachynapse.state, d = S.session.deck, id = w => d.cards.find(c => c.word === w).id;
   for (const [w] of items) delete S.session.progress[id(w)];
   S.session.queue = items.map(([w, kind]) => (kind === 'intro' ? { id: id(w), kind } : { id: id(w), kind: 'quiz', first: true })); S.session.lead = Object.create(null); return S.session.queue.length; }"""
-WORD = "window.__elefiches.step && window.__elefiches.step.card ? window.__elefiches.step.card.word : ''"
+WORD = "window.__pachynapse.step && window.__pachynapse.step.card ? window.__pachynapse.step.card.word : ''"
 ANY = "(() => { const b = document.querySelector('.options button, [data-action=choose], .choices button'); if (b) { b.click(); return 'choix'; } return ''; })()"
 CSV = """Mot;Définition;Exemple 1;Exemple 2;Catégorie grammaticale
 Un serveur;Personne qui sert les clients.;Le serveur apporte l'addition.;Le serveur prend la commande.;nom
@@ -43,15 +43,15 @@ with sync_playwright() as p:
     seen = flat(page.inner_text('.intro .example'))
     assert seen == "Qu'est-ce que vous voulez boire ?", seen
     assert 'soif' not in flat(page.inner_text('#app')), 'la découverte de « Boire » ne montre pas « soif »'
-    assert page.evaluate("window.__elefiches.step.ex") == 1
+    assert page.evaluate("window.__pachynapse.step.ex") == 1
     page.screenshot(path=f'{out}/fu-1-decouverte-sans-fuite.png')
     # Sa première question, puis une erreur volontaire : la fiche du retour montre la même phrase, pas la première.
-    page.click('[data-action=next]'); until(page, f"{WORD} === 'Boire' && !window.__elefiches.step.intro")
+    page.click('[data-action=next]'); until(page, f"{WORD} === 'Boire' && !window.__pachynapse.step.intro")
     assert 'soif' not in flat(page.inner_text('#app')), 'la question de « Boire » ne montre pas « soif »'
-    page.evaluate(f"(() => {{ const a = window.__elefiches.step.activity; const wrong = (a.options || []).find(o => o !== a.answer); if (!wrong) throw new Error('pas de choix : ' + a.type); [...document.querySelectorAll('button')].find(x => x.textContent.trim() === wrong || x.getAttribute('aria-label') === wrong || x.dataset.v === wrong || x.dataset.option === wrong)?.click(); }})()")
+    page.evaluate(f"(() => {{ const a = window.__pachynapse.step.activity; const wrong = (a.options || []).find(o => o !== a.answer); if (!wrong) throw new Error('pas de choix : ' + a.type); [...document.querySelectorAll('button')].find(x => x.textContent.trim() === wrong || x.getAttribute('aria-label') === wrong || x.dataset.v === wrong || x.dataset.option === wrong)?.click(); }})()")
     page.wait_for_timeout(200)
     if not page.evaluate(f"!!{S}.feedback"):      # choix parmi des images : on touche la première mauvaise case par son rang
-        page.evaluate(f"(() => {{ const a = window.__elefiches.step.activity, i = a.options.findIndex(o => o !== a.answer); document.querySelectorAll('[data-action=answer], .options button, .options [role=button]')[i].click(); }})()")
+        page.evaluate(f"(() => {{ const a = window.__pachynapse.step.activity, i = a.options.findIndex(o => o !== a.answer); document.querySelectorAll('[data-action=answer], .options button, .options [role=button]')[i].click(); }})()")
     until(page, f"!!{S}.feedback"); assert page.evaluate(f"{S}.feedback.ok") is False
     page.wait_for_selector('.feedback.miss .fiche')
     fiche = flat(page.inner_text('.feedback.miss .fiche'))

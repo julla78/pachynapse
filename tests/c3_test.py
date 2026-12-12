@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
     for _ in range(ms // 100):
@@ -32,7 +32,7 @@ POMMES = svg('<rect width="240" height="240" rx="28" fill="#f4ecdc"/><ellipse cx
              + APPLE(70, 176, 26) + APPLE(120, 168, 30, '#d94f45') + APPLE(170, 176, 26) + APPLE(96, 140, 24, '#ef6f5e') + APPLE(146, 140, 24, '#e2574c') + APPLE(44, 196, 16, '#ef6f5e') + APPLE(198, 196, 16, '#d94f45'))
 # Une image ordinaire (le sens du mot) : un petit bateau.
 BATEAU = svg('<rect width="240" height="240" rx="28" fill="#e6f0f4"/><path d="M52 150h136l-22 34h-92z" fill="#b08968"/><path d="M118 60v86" stroke="#7a5a3a" stroke-width="6" stroke-linecap="round"/><path d="M124 66l48 70h-48z" fill="#f6f1e7"/><path d="M112 78l-36 58h36z" fill="#e9c46a"/><path d="M30 196q20 -12 40 0t40 0t40 0t40 0t40 0" stroke="#8fb8c9" stroke-width="6" fill="none" stroke-linecap="round"/>')
-PACK = {"elefiches": 1, "name": "Proverbes (B1)", "lang": "fr", "level": "B1", "cards": [
+PACK = {"pachynapse": 1, "name": "Proverbes (B1)", "lang": "fr", "level": "B1", "cards": [
   {"word": "Tomber dans les pommes", "definition": "Perdre connaissance un court moment.", "pos": "expression", "examples": ["Il fait trop chaud : elle va [tomber dans les pommes].", "Il est [tombé dans les pommes] pendant le cours."], "image": POMMES, "literal": True},
   {"word": "Mieux vaut tard que jamais.", "definition": "Il vaut mieux faire une chose en retard que ne pas la faire.", "pos": "proverbe", "examples": ["Tu arrives enfin ! [Mieux vaut tard que jamais].", "Il a rendu son dossier hier : [mieux vaut tard que jamais]."]},
   {"word": "Qui ne tente rien n'a rien.", "definition": "Il faut oser pour réussir.", "pos": "proverbe", "examples": ["Envoie ta candidature : [qui ne tente rien n'a rien].", "Elle a demandé une bourse, car [qui ne tente rien n'a rien]."]},
@@ -43,13 +43,13 @@ PACK = {"elefiches": 1, "name": "Proverbes (B1)", "lang": "fr", "level": "B1", "
   {"word": "Un loyer", "definition": "Argent payé chaque mois pour un logement.", "pos": "nom", "gender": "m", "examples": ["Je paie [un loyer] de six cents euros.", "Mon [loyer] augmente en janvier."]},
   {"word": "Une salle de bains", "definition": "Pièce où l'on se lave.", "pos": "nom", "gender": "f", "examples": ["L'appartement a [une salle de bains].", "Cette [salle de bains] est petite."]}]}
 FORCE = """async ([word, force, box, extra]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   const a = m.buildActivity(d, card, box, Math.random, { force, ...(extra || {}) });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force, ...(extra && (extra.initials || extra.opening) ? { retry: true, tries: extra.opening ? 2 : 1, gate: true, ...extra } : {}) };
-  S.local = null; S.feedback = null; S.gate = false; window.__elefiches.rerender();
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force, ...(extra && (extra.initials || extra.opening) ? { retry: true, tries: extra.opening ? 2 : 1, gate: true, ...extra } : {}) };
+  S.local = null; S.feedback = null; S.gate = false; window.__pachynapse.rerender();
   return { type: a.type, options: a.options || null, hint: a.hint || '', aided: a.aided === true }; }"""
-INTRO = """([word]) => { const S = window.__elefiches.state, card = S.session.deck.cards.find(c => c.word === word), st = window.__elefiches.step;
-  st.card = card; st.intro = true; st.activity = null; st.ex = 0; S.local = null; S.feedback = null; window.__elefiches.rerender(); return true; }"""
+INTRO = """([word]) => { const S = window.__pachynapse.state, card = S.session.deck.cards.find(c => c.word === word), st = window.__pachynapse.step;
+  st.card = card; st.intro = true; st.activity = null; st.ex = 0; S.local = null; S.feedback = null; window.__pachynapse.rerender(); return true; }"""
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -60,7 +60,7 @@ with sync_playwright() as p:
         page.goto(url); page.wait_for_selector('.deck'); page.set_input_files('[data-file=packet]', path); until(page, f"!!{S}.decks.find(d => d.name === 'Proverbes (B1)')")
         cards = page.evaluate(f"{S}.decks.find(d => d.name === 'Proverbes (B1)').cards.map(c => [c.word, c.literal === true, /^data:image\\/(webp|png);base64/.test(c.image || '')])")
         assert cards[0] == ['Tomber dans les pommes', True, True] and cards[6] == ['Un bateau', False, True], cards      # la marque « sens littéral » et les images redessinées sont gardées
-        page.locator('.deck', has_text='Proverbes (B1)').locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__elefiches.step")
+        page.locator('.deck', has_text='Proverbes (B1)').locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__pachynapse.step")
 
         # ---- 1. Un proverbe s'écrit toujours.
         for word in ('Mieux vaut tard que jamais.', "Qui ne tente rien n'a rien.", "Petit à petit, l'oiseau fait son nid.", "L'habit ne fait pas le moine."):
@@ -132,7 +132,7 @@ with sync_playwright() as p:
         assert last == {'final': True, 'tries': 2, 'aid': False}, last
         # Ce dernier essai, raté : « On le reprend demain. », seulement quand la séance suit un plan (le mot est alors dû avant
         # la fin du lendemain) ; réussi : « Comment c'était ? » n'est pas posé, sa réponse ne changerait pas la note du jour.
-        FINAL = f"(() => {{ const st = window.__elefiches.step; st.item = {{ id: st.card.id, kind: 'quiz', retry: true, tries: 2, final: true, gate: true }}; return true; }})()"
+        FINAL = f"(() => {{ const st = window.__pachynapse.step; st.item = {{ id: st.card.id, kind: 'quiz', retry: true, tries: 2, final: true, gate: true }}; return true; }})()"
         todo = lambda: [flat(x) for x in page.locator('.card.feedback .verdict .todo').all_inner_texts()]
         got = page.evaluate(FORCE, [W, 'type', 3, None]); assert not got['aided'] and got['hint'] == '', got
         page.evaluate(FINAL); answer('Qui ne dit rien'); assert page.evaluate(f"{S}.feedback.ok") is False

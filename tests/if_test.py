@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 WORD = 'Un serveur / une serveuse'
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 def png(path, rgb=(200, 170, 120), n=48):      # une petite image unie
@@ -25,10 +25,10 @@ def until(page, expr, ms=8000):      # attente par relectures : la politique de 
     raise AssertionError('attente dépassée : ' + expr)
 
 FORCE = """async ([word, want]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   let a = null; for (let turn = 0; turn < 8 && !(a && a.ask === want); turn++) a = m.buildActivity(d, card, 3, Math.random, { force: 'type', vary: true, turn });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__elefiches.rerender(); return a.ask; }"""
-INTRO = """word => { const S = window.__elefiches.state, st = window.__elefiches.step; st.card = S.session.deck.cards.find(c => c.word === word); st.activity = null; st.intro = true; S.local = null; S.feedback = null; window.__elefiches.rerender(); }"""
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__pachynapse.rerender(); return a.ask; }"""
+INTRO = """word => { const S = window.__pachynapse.state, st = window.__pachynapse.step; st.card = S.session.deck.cards.find(c => c.word === word); st.activity = null; st.intro = true; S.local = null; S.feedback = null; window.__pachynapse.rerender(); }"""
 CARD = f"{S}.decks[0].cards.find(c => c.word === '{WORD}')"
 
 with sync_playwright() as p:

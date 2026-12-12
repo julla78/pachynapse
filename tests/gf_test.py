@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
     for _ in range(ms // 100):
@@ -25,19 +25,19 @@ NOUNS = [('Un loyer', 'Argent payé chaque mois pour un logement.', 'Je paie [un
          ('Une facture', "Papier qui dit combien il faut payer.", "J'ai reçu [une facture] d'électricité."), ('Un colis', 'Paquet envoyé par la poste.', "Le facteur apporte [un colis] ce matin."),
          ('Une étagère', 'Planche fixée au mur pour poser des livres.', "Je range mes livres sur [une étagère]."), ('Un escalier', "Suite de marches pour monter ou descendre.", "Prends [un escalier] : l'ascenseur est en panne.")]
 card = lambda w, d, e, **k: {"word": w, "definition": d, "pos": "nom", "gender": 'f' if w.startswith('Une') else 'm', "examples": [e, e.replace('.', ' aussi.')], **k}
-PACK = {"elefiches": 1, "name": "Prépositions (B1)", "lang": "fr", "level": "B1", "cards": [
+PACK = {"pachynapse": 1, "name": "Prépositions (B1)", "lang": "fr", "level": "B1", "cards": [
   {"word": "Responsable de quelque chose", "definition": "Qui doit répondre de quelque chose.", "pos": "mot + préposition", "examples": ["Qui est [responsable de] ce projet ?", "Je suis [responsable de] la salle ce soir."]},
   {"word": "Se souvenir de quelque chose", "definition": "Garder quelque chose en mémoire.", "pos": "verbe prépositionnel", "examples": ["Je [me souviens de] mon premier jour ici.", "Tu [te souviens de] son nom ?"]},
   {"word": "Embaucher", "definition": "Donner un travail à quelqu'un.", "pos": "verbe", "examples": ["Ils [embauchent] en juin.", "L'entreprise a [embauché] dix personnes."]},
   *[card(*n) for n in NOUNS[:3]]]}
-PLAN = {"elefiches": 1, "name": "Le logement (B1)", "lang": "fr", "level": "B1", "days": 6, "cards": [card(*n) for n in NOUNS]}
-BIG = {"elefiches": 1, "name": "Grande liste (B1)", "lang": "fr", "level": "B1", "days": 6, "cards": [card(f'Un mot{i}', f'Sens numéro {i} de la liste.', f'Voici [un mot{i}] dans une phrase.') for i in range(100)]}
+PLAN = {"pachynapse": 1, "name": "Le logement (B1)", "lang": "fr", "level": "B1", "days": 6, "cards": [card(*n) for n in NOUNS]}
+BIG = {"pachynapse": 1, "name": "Grande liste (B1)", "lang": "fr", "level": "B1", "days": 6, "cards": [card(f'Un mot{i}', f'Sens numéro {i} de la liste.', f'Voici [un mot{i}] dans une phrase.') for i in range(100)]}
 FREE = {**BIG, "name": "Grande liste libre (B1)", "days": None}
 FORCE = """async ([word, force, box, extra]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   const a = m.buildActivity(d, card, box, () => 0.3, { ...(force ? { force } : {}), ...(extra || {}) });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force: a.type };
-  S.local = null; S.feedback = null; S.gate = false; window.__elefiches.rerender();
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force: a.type };
+  S.local = null; S.feedback = null; S.gate = false; window.__pachynapse.rerender();
   return { type: a.type, answer: a.answer || '' }; }"""
 MSG = "C'est le bon mot. Il manque un petit mot."
 
@@ -54,7 +54,7 @@ with sync_playwright() as p:
     def student(width, height, tag):
         c, page = ctx(width, height)
         page.goto(url); page.wait_for_selector('.deck'); give(page, PACK, 'prep.json')
-        page.locator('.deck', has_text='Prépositions (B1)').locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__elefiches.step")
+        page.locator('.deck', has_text='Prépositions (B1)').locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__pachynapse.step")
 
         # ---- 1. Le mot sans sa préposition, à partir du sens.
         got = page.evaluate(FORCE, ['Responsable de quelque chose', 'type', 5, None]); assert got['type'] == 'type', got
@@ -113,11 +113,11 @@ with sync_playwright() as p:
     assert 'Écrire ces 7 mots' in flat(page.inner_text('.placego'))
     page.click('[data-action=place-go]'); page.wait_for_selector('.study')
     # Premier mot : prouvé.
-    good = page.evaluate("window.__elefiches.step.activity.accepted[0]"); first = page.evaluate("window.__elefiches.step.card.id"); answer(good)
+    good = page.evaluate("window.__pachynapse.step.activity.accepted[0]"); first = page.evaluate("window.__pachynapse.step.card.id"); answer(good)
     assert 'Prouvé !' in flat(page.inner_text('.feedback h3')) and 'encore une fois un autre jour' in flat(page.inner_text('.feedback')), page.inner_text('.feedback')
     page.screenshot(path=f'{out}/gf-3a-prouve.png'); cont()
     # Réussite au second essai seulement (une lettre d'écart, puis la bonne réponse) : ce n'est pas une preuve, et l'écran ne dit pas « Prouvé ! ».
-    good2 = page.evaluate("window.__elefiches.step.activity.accepted[0]"); second = page.evaluate("window.__elefiches.step.card.id")
+    good2 = page.evaluate("window.__pachynapse.step.activity.accepted[0]"); second = page.evaluate("window.__pachynapse.step.card.id")
     page.wait_for_selector('form.typed'); page.fill('form.typed input[name=answer]', good2[:-1] + ('x' if good2[-1] != 'x' else 'y')); page.click('form.typed button.primary'); page.wait_for_selector('.card.study .again')
     answer(good2); fbt = flat(page.inner_text('.feedback')); assert "En cours d'acquisition" in flat(page.inner_text('.feedback h3')) and 'Prouvé' not in fbt and 'autre jour' not in fbt and "tu l'apprendras avec les autres mots" in fbt, fbt
     assert second not in prog(), 'rien n’est enregistré pour ce mot'
@@ -139,9 +139,9 @@ with sync_playwright() as p:
     herd0 = page.evaluate(f"import('./js/scheduler.js').then(m => m.summary({S}.decks.find(d => d.id === {json.dumps(did)}), {S}.progress[{json.dumps(did)}]).herd)"); assert herd0 == 0, 'prouvé une fois : pas encore dans le troupeau'
     # Un jour plus tard : le mot prouvé est au programme, à l'écrit, sans aide.
     page.click('[data-action=sb-skip][data-days="1"]'); page.wait_for_timeout(400)
-    page.locator(f'.deck:has([data-id="{did}"]) button.primary').first.click(); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    page.locator(f'.deck:has([data-id="{did}"]) button.primary').first.click(); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     seen = False
-    STEP = "(() => { const s = window.__elefiches.step; if (!s) return null; const a = s.activity || {}; return { id: s.card.id, intro: !!s.intro, proof: !!(s.item && s.item.proof), type: a.type || '', hint: a.hint ?? null, accepted: a.accepted || null, options: a.options || null, answer: a.answer ?? null, left: a.left ? a.left.map(x => x.id) : null }; })()"
+    STEP = "(() => { const s = window.__pachynapse.step; if (!s) return null; const a = s.activity || {}; return { id: s.card.id, intro: !!s.intro, proof: !!(s.item && s.item.proof), type: a.type || '', hint: a.hint ?? null, accepted: a.accepted || null, options: a.options || null, answer: a.answer ?? null, left: a.left ? a.left.map(x => x.id) : null }; })()"
     for _ in range(80):      # la séance du lendemain : les autres étapes sont jouées juste, jusqu'à la confirmation
         if page.locator('.done').count(): break
         if page.locator('.intro').count(): page.click('.card.study.intro [data-action=next]'); continue

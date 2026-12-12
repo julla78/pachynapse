@@ -52,13 +52,14 @@ export function cleanProgress(P, now = Date.now()) {
 }
 
 export function makeBackup({ decks, progress, settings, now = Date.now() }) {
-  return JSON.stringify({ elefiches: 'sauvegarde', version: 1, date: new Date(now).toISOString(), settings, decks, progress });
+  return JSON.stringify({ pachynapse: 'sauvegarde', version: 1, date: new Date(now).toISOString(), settings, decks, progress });
 }
 
 // Lit un fichier de sauvegarde. Renvoie null si ce n'en est pas un.
 export function readBackup(text) {
   let b; try { b = JSON.parse(text); } catch { return null; }
-  if (!b || b.elefiches !== 'sauvegarde' || !b.progress || typeof b.progress !== 'object' || !Array.isArray(b.decks) || b.decks.length > 200) return null;
+  // Le fichier porte le nom de l'appli. L'ancien nom est encore lu : des sauvegardes faites avant le changement de nom existent.
+  if (!b || (b.pachynapse !== 'sauvegarde' && b.elefiches !== 'sauvegarde') || !b.progress || typeof b.progress !== 'object' || !Array.isArray(b.decks) || b.decks.length > 200) return null;
   return b;
 }
 

@@ -2704,4 +2704,4 @@ load().then(render).catch(err => { app.innerHTML = `<p class="banner warn">${esc
 
 // Accès réservé aux tests automatiques (tests/browser_test.py).
 // Accès à l'état pour les tests : seulement sur un poste de développement, jamais sur le site en ligne.
-if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__elefiches = { get step() { return S.step; }, get state() { return S; }, rerender: render, pachy: id => { S.hello = { id, t0: performance.now() }; render(); } };
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__pachynapse = { get step() { return S.step; }, get state() { return S; }, rerender: render, pachy: id => { S.hello = { id, t0: performance.now() }; render(); } };

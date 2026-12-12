@@ -18,9 +18,9 @@ url, out = sys.argv[1], sys.argv[2]
 csv = sys.argv[3] if len(sys.argv) > 3 else ''
 student = url.split('enseignant.html')[0] + 'index.html'
 errors = []
-KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('elefiches'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('pachynapse'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => { db.close(); res(JSON.stringify(q.result ?? null)); }; }); }"""
-STEP = """(() => { const s = window.__elefiches.step; if (!s) return null; const a = s.activity || {};
+STEP = """(() => { const s = window.__pachynapse.step; if (!s) return null; const a = s.activity || {};
   return { intro: !!s.intro, type: a.type || '', accepted: a.accepted || null, options: a.options || null, answer: a.answer ?? null, left: a.left ? a.left.map(x => x.id) : null, hint: a.hint || '' }; })()"""
 
 def play(page, stop_after=0, seen=None, slow_first=False, wrong=0):
@@ -57,9 +57,9 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); ctx = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True); page = ctx.new_page()
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(url); page.wait_for_selector('.deck')
-    did = page.evaluate("window.__elefiches.state.decks[0].id"); n_cards = page.evaluate("window.__elefiches.state.decks[0].cards.length")
+    did = page.evaluate("window.__pachynapse.state.decks[0].id"); n_cards = page.evaluate("window.__pachynapse.state.decks[0].cards.length")
     kv = lambda k: json.loads(page.evaluate(KV, k))
-    state = lambda expr: page.evaluate('window.__elefiches.state.' + expr)
+    state = lambda expr: page.evaluate('window.__pachynapse.state.' + expr)
     txt = lambda sel: page.inner_text(sel).replace('\u00a0', ' ')      # les textes français portent des espaces insécables avant « : »
     narrow = lambda: page.evaluate("document.scrollingElement.scrollWidth <= window.innerWidth + 1")
 
@@ -203,7 +203,7 @@ with sync_playwright() as p:
     finish_day(); page.wait_for_selector('.deck .rest')
     # Séances courtes : proposées une fois, quand moins de trois premières réponses sur quatre sont justes après deux jours travaillés.
     assert not page.locator('.planoffer').count()
-    page.evaluate("window.__elefiches.state.measure = { t: Array(12).fill(18), tries: 40, ok: 20 }; window.__elefiches.rerender()"); page.wait_for_selector('.planoffer')
+    page.evaluate("window.__pachynapse.state.measure = { t: Array(12).fill(18), tries: 40, ok: 20 }; window.__pachynapse.rerender()"); page.wait_for_selector('.planoffer')
     offer = txt('.planoffer'); assert 'séances plus courtes' in offer and '5 mots nouveaux' in offer and 'profil' not in offer.lower(), offer
     page.screenshot(path=out + '/plan-5a-parcours.png', full_page=True)
     page.click('.planoffer [data-action=offer][data-v=yes]'); page.wait_for_selector('.planoffer', state='detached')

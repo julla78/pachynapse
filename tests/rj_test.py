@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
     for _ in range(ms // 100):
@@ -27,7 +27,7 @@ POMMES = svg('<rect width="240" height="240" rx="28" fill="#f4ecdc"/><ellipse cx
              '<ellipse cx="108" cy="72" rx="15" ry="9" fill="#8f7ab0"/><ellipse cx="150" cy="72" rx="15" ry="9" fill="#8f7ab0"/>'
              + APPLE(70, 176, 26) + APPLE(120, 168, 30, '#d94f45') + APPLE(170, 176, 26) + APPLE(96, 140, 24, '#ef6f5e') + APPLE(146, 140, 24, '#e2574c') + APPLE(44, 196, 16, '#ef6f5e') + APPLE(198, 196, 16, '#d94f45'))
 BATEAU = svg('<rect width="240" height="240" rx="28" fill="#e6f0f4"/><path d="M52 150h136l-22 34h-92z" fill="#b08968"/><path d="M118 60v86" stroke="#7a5a3a" stroke-width="6" stroke-linecap="round"/><path d="M124 66l48 70h-48z" fill="#f6f1e7"/><path d="M112 78l-36 58h36z" fill="#e9c46a"/><path d="M30 196q20 -12 40 0t40 0t40 0t40 0t40 0" stroke="#8fb8c9" stroke-width="6" fill="none" stroke-linecap="round"/>')
-PACK = {"elefiches": 1, "name": "Politesse (B1)", "lang": "fr", "level": "B1", "cards": [
+PACK = {"pachynapse": 1, "name": "Politesse (B1)", "lang": "fr", "level": "B1", "cards": [
   {"word": "À tes souhaits !", "definition": "Ce qu'on dit à quelqu'un qui éternue.", "pos": "formule", "situation": "Ton ami éternue.", "examples": ["« Atchoum ! — [À tes souhaits] ! »"]},
   {"word": "Bonne continuation !", "definition": "Souhait adressé à quelqu'un qui poursuit ce qu'il fait.", "pos": "formule", "examples": ["Au revoir, et [bonne continuation] !"]},
   {"word": "Responsable de quelque chose", "definition": "Qui doit répondre de quelque chose.", "pos": "mot + préposition", "examples": ["Qui est [responsable de] ce projet ?"]},
@@ -35,18 +35,18 @@ PACK = {"elefiches": 1, "name": "Politesse (B1)", "lang": "fr", "level": "B1", "
   {"word": "Tomber dans les pommes", "definition": "Perdre connaissance un court moment.", "pos": "expression", "examples": ["Il fait trop chaud : elle va [tomber dans les pommes]."], "image": POMMES, "literal": True},
   {"word": "Un bateau", "definition": "Véhicule qui avance sur l'eau.", "pos": "nom", "gender": "m", "examples": ["Je vois [un bateau] sur la Seine."], "image": BATEAU},
   {"word": "Un loyer", "definition": "Argent payé chaque mois pour un logement.", "pos": "nom", "gender": "m", "examples": ["Je paie [un loyer] de six cents euros."]}]}
-VERBS = {"elefiches": 1, "name": "Phrasal verbs (B1)", "lang": "en", "level": "B1", "cards": [
+VERBS = {"pachynapse": 1, "name": "Phrasal verbs (B1)", "lang": "en", "level": "B1", "cards": [
   {"word": "To turn something on", "definition": "To start a machine or a light.", "pos": "verbe prépositionnel", "examples": ["She [turned on] the radio.", "Can you [turn] the light on?"]},
   {"word": "To look after someone", "definition": "To take care of someone.", "pos": "verbe prépositionnel", "examples": ["I [look after] my little brother."]},
   {"word": "A deadline", "definition": "The latest time to finish something.", "pos": "nom", "examples": ["The [deadline] is Friday."]}]}
 FORCE = """async ([word, force, box, extra]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   const a = m.buildActivity(d, card, box, () => 0.3, { ...(force ? { force } : {}), ...(extra || {}) });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force: a.type };
-  S.local = null; S.feedback = null; S.gate = false; window.__elefiches.rerender();
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force: a.type };
+  S.local = null; S.feedback = null; S.gate = false; window.__pachynapse.rerender();
   return { type: a.type, answer: a.answer || '', situation: a.situation || '' }; }"""
-INTRO = """([word]) => { const S = window.__elefiches.state, card = S.session.deck.cards.find(c => c.word === word), st = window.__elefiches.step;
-  st.card = card; st.intro = true; st.activity = null; st.ex = 0; S.local = null; S.feedback = null; window.__elefiches.rerender(); return true; }"""
+INTRO = """([word]) => { const S = window.__pachynapse.state, card = S.session.deck.cards.find(c => c.word === word), st = window.__pachynapse.step;
+  st.card = card; st.intro = true; st.activity = null; st.ex = 0; S.local = null; S.feedback = null; window.__pachynapse.rerender(); return true; }"""
 Q = '.card.study .question'
 
 with sync_playwright() as p:
@@ -56,7 +56,7 @@ with sync_playwright() as p:
         page.on('console', lambda m: all_errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: all_errs.append(str(e)))
         path = os.path.join(TMP, 'politesse.json'); open(path, 'w', encoding='utf-8').write(json.dumps(PACK))
         page.goto(url); page.wait_for_selector('.deck'); page.set_input_files('[data-file=packet]', path); until(page, f"!!{S}.decks.find(d => d.name === 'Politesse (B1)')")
-        page.locator('.deck', has_text='Politesse (B1)').locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__elefiches.step")
+        page.locator('.deck', has_text='Politesse (B1)').locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__pachynapse.step")
 
         # ---- 1. Phrase toute faite : la situation d'abord.
         got = page.evaluate(FORCE, ['À tes souhaits !', None, 3, None]); assert got['type'] == 'situation-type' and got['situation'] == 'Ton ami éternue.', got

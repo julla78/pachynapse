@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
@@ -22,7 +22,7 @@ def until(page, expr, ms=8000):      # attente par relectures : la politique de 
 PACHY = "(async () => (await import('./js/store.js')).get('pachy'))()"
 OLD = "(async () => { const st = await import('./js/store.js'), g = await st.get('pachy'); await st.set('pachy', { ...g, day: '2000-01-01' }); })()"
 REST = 'M98 46C106 50 106 62 101 69C99 72 96 71 97 68'
-UN = {"elefiches": 1, "name": "Une seule langue (A2)", "lang": "fr", "level": "A2", "cards": [
+UN = {"pachynapse": 1, "name": "Une seule langue (A2)", "lang": "fr", "level": "A2", "cards": [
   {"word": "Actuellement", "definition": "En ce moment.", "pos": "adverbe", "examples": ["Il travaille [actuellement] à Paris.", "[Actuellement], je cherche un stage."], "falseFriend": {"lang": "en", "word": "actually", "right": "en fait"}},
   {"word": "En fait", "definition": "En réalité.", "pos": "adverbe", "examples": ["[En fait], je préfère le thé.", "Il est gentil, [en fait]."]},
   {"word": "Souvent", "definition": "Beaucoup de fois.", "pos": "adverbe", "examples": ["Je cuisine [souvent].", "Il vient [souvent] ici."]},
@@ -61,7 +61,7 @@ with sync_playwright() as p:
         page.evaluate(OLD); opened(page)
         h = page.evaluate(f"{S}.hello && {S}.hello.id"); assert h in ids and (not seen or h != seen[-1]) and h != ('oreilles' if not seen else None), (h, seen); seen.append(h)
         if k == 0:
-            t0 = page.evaluate(f"{S}.hello.t0"); page.wait_for_timeout(250); page.evaluate("window.__elefiches.rerender()"); page.wait_for_timeout(60)
+            t0 = page.evaluate(f"{S}.hello.t0"); page.wait_for_timeout(250); page.evaluate("window.__pachynapse.rerender()"); page.wait_for_timeout(60)
             assert page.evaluate(f"{S}.hello && {S}.hello.t0") == t0 and 'idle' not in page.get_attribute('header.top .pachy', 'class'), 'redessin : l\'animation reprend, sans repartir du début'
             started = page.evaluate("document.querySelector('header.top .pachy').getAnimations({ subtree: true }).map(a => a.currentTime)"); assert started and max(started) >= 200, started      # toutes les animations ne bougent pas le corps entier ; celles qui ont un délai partent plus tard
             dur = page.evaluate(f"(async () => (await import('./js/pachy.js')).durationOf({S}.hello.id))()"); assert 1700 <= dur <= 2200, dur
@@ -76,7 +76,7 @@ with sync_playwright() as p:
         if (Math.hypot(px - cx, py - cy) < k.width / 2) hit++; }
       const m = svg.getBoundingClientRect(); return { hit, fromLeft: first < m.left + m.width / 2 }; })()"""
     for w in (390, 320):
-        page.set_viewport_size({'width': w, 'height': 844}); page.evaluate("window.__elefiches.pachy('papillon')")
+        page.set_viewport_size({'width': w, 'height': 844}); page.evaluate("window.__pachynapse.pachy('papillon')")
         r = page.evaluate(HIT); assert r and r['hit'] == 0 and r['fromLeft'] is True, (w, r)
         page.mouse.click(5, 800); page.wait_for_timeout(60)
     page.set_viewport_size({'width': 390, 'height': 844})
@@ -89,7 +89,7 @@ with sync_playwright() as p:
     # ---- 2 (suite). Moins d'animations demandé par l'appareil : rien ne bouge, et le sac n'est pas entamé.
     c, page, errs = fresh(reduced_motion='reduce'); opened(page)
     assert page.evaluate(f"{S}.hello") is None and page.evaluate(PACHY) is None and 'idle' in page.get_attribute('header.top .pachy', 'class')
-    page.evaluate("window.__elefiches.pachy('jet')"); page.wait_for_timeout(100)
+    page.evaluate("window.__pachynapse.pachy('jet')"); page.wait_for_timeout(100)
     assert page.evaluate("document.querySelector('header.top .pachy').getAnimations({ subtree: true }).length") == 0 and page.evaluate(f"{S}.hello") is None, 'même demandée, l\'animation ne part pas'
     assert not errs, errs; c.close()
 

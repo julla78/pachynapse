@@ -15,7 +15,7 @@ for _c in (_P, _L):
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.split('index.html')[0] + 'enseignant.html'
 errors = []
-S = "window.__elefiches.state"
+S = "window.__pachynapse.state"
 
 def old_deck(route):      # js/deck.js d'avant E1 : démonstration sans jours conseillés
     r = route.fetch(); body = r.text(); assert 'export const DEMO_DAYS = 6;' in body
@@ -23,7 +23,7 @@ def old_deck(route):      # js/deck.js d'avant E1 : démonstration sans jours co
 
 def to_question(page):      # passe les écrans de découverte jusqu'à la première question
     for _ in range(12):
-        if page.evaluate("!!window.__elefiches.step?.activity"): return
+        if page.evaluate("!!window.__pachynapse.step?.activity"): return
         page.click('[data-action=next]'); page.wait_for_timeout(60)
     raise AssertionError('aucune question')
 
@@ -47,8 +47,8 @@ with sync_playwright() as p:
     assert page.locator('[data-key=minutes]').count() == 4 and 'Durée d’une séance' in page.inner_text('details[data-k=set]'), 'liste sans plan : la durée d’une séance se règle, et le mot est « séance »'
     assert not page.locator('.resetrow').count(), 'rien de commencé : rien à recommencer'
     page.click('.deck [data-action=start]'); page.wait_for_selector('.intro, .study'); to_question(page)
-    first = page.evaluate("window.__elefiches.step.card.id")
-    ans = page.evaluate("window.__elefiches.step.activity.answer"); texts = page.evaluate("window.__elefiches.step.activity.options")
+    first = page.evaluate("window.__pachynapse.step.card.id")
+    ans = page.evaluate("window.__pachynapse.step.activity.answer"); texts = page.evaluate("window.__pachynapse.step.activity.options")
     page.locator('.option').nth(texts.index(ans)).click(); page.wait_for_selector('.feedback')
     page.click('[data-action=quit]'); page.wait_for_selector('.deck')
     page.click('details[data-k=set] > summary')
@@ -93,14 +93,14 @@ with sync_playwright() as p:
 
     # ---- 3. Retour après une erreur.
     to_question(page); page.wait_for_selector('.study .option')
-    card = page.evaluate("window.__elefiches.step.card.id"); word = page.evaluate("window.__elefiches.step.card.word")
-    ans = page.evaluate("window.__elefiches.step.activity.answer"); texts = page.evaluate("window.__elefiches.step.activity.options")
+    card = page.evaluate("window.__pachynapse.step.card.id"); word = page.evaluate("window.__pachynapse.step.card.word")
+    ans = page.evaluate("window.__pachynapse.step.activity.answer"); texts = page.evaluate("window.__pachynapse.step.activity.options")
     t0 = time.time(); page.locator('.option').nth((texts.index(ans) + 1) % len(texts)).click(); page.wait_for_selector('.feedback.miss')
     kids = page.evaluate("[...document.querySelector('.feedback.miss').children].map(e => e.tagName.toLowerCase() + '.' + e.className.split(' ')[0])")
     assert kids == ['div.verdict', 'div.fiche', 'button.primary'], ('le verdict, la fiche complète, « Continuer »', kids)
     assert page.inner_text('.feedback h3').strip() == 'Pas encore.' and page.inner_text('.feedback .todo').strip() == 'Regarde bien cette fiche.'
     assert word in page.inner_text('.fiche .recap') and page.locator('.fiche .recap [data-action=speak]').count() == 1 and page.locator('.fiche .recap img').count() == 1, 'le mot, avec sa voix et son image'
-    meaning = page.evaluate("(c => c.definition)(window.__elefiches.step.card)"); assert meaning and meaning in page.inner_text('.fiche .fichedef'), 'le sens du mot, mis en avant'
+    meaning = page.evaluate("(c => c.definition)(window.__pachynapse.step.card)"); assert meaning and meaning in page.inner_text('.fiche .fichedef'), 'le sens du mot, mis en avant'
     assert page.locator('.fiche .example').count() == 1 and page.locator('.fiche .example b.target').count() >= 1, 'un ou deux exemples, le mot en gras : jamais un mot sans exemple'
     assert float(page.evaluate("getComputedStyle(document.querySelector('.fiche .fichedef')).fontWeight")) >= 600
     assert not page.locator('.feedback .oopsrow, .feedback .mascot').count(), 'ni phrase d’humour, ni second éléphanteau'
@@ -111,7 +111,7 @@ with sync_playwright() as p:
     assert page.evaluate("getComputedStyle(document.querySelector('.feedback.miss .explain') || document.body).paddingLeft") == '0px', 'l’explication du verdict part du bord intérieur de l’encart'
     # Playwright attend de lui-même qu'un bouton « aria-disabled » redevienne actif : le toucher précoce est donc envoyé directement.
     btn.dispatch_event('click'); btn.focus(); page.keyboard.press('Enter'); page.wait_for_timeout(150)
-    assert page.locator('.feedback.miss').count() == 1 and page.evaluate("window.__elefiches.step.card.id") == card, 'avant trois secondes, « Continuer » ne répond pas : la bonne réponse reste à l’écran'
+    assert page.locator('.feedback.miss').count() == 1 and page.evaluate("window.__pachynapse.step.card.id") == card, 'avant trois secondes, « Continuer » ne répond pas : la bonne réponse reste à l’écran'
     page.screenshot(path=f'{out}/e1_erreur_attente.png', full_page=True)
     page.wait_for_selector('.feedback [data-action=next]:not([aria-disabled])', timeout=6000); waited = time.time() - t0
     assert 1.7 <= waited <= 3.5, ('« Continuer » actif après deux secondes', waited)
@@ -120,13 +120,13 @@ with sync_playwright() as p:
     assert page.evaluate(f"{S}.session.queue.findIndex(i => i.id === '{card}' && i.retry)") in (1, 2, 3, 4, 5), 'le mot est redemandé quelques mots plus tard (cinq au plus)'
     assert page.evaluate(f"(i => i.gate === true && i.help === undefined)({S}.session.queue.find(i => i.id === '{card}' && i.retry))"), 'de tête, sans aide ajoutée'
     btn.click(); assert page.evaluate(f"{S}.measure.e.length") == 1 and page.evaluate(f"{S}.measure.e[0]") >= 2, 'le temps passé sur la fiche est mesuré sur l’appareil'
-    page.wait_for_function(f"window.__elefiches.step.card.id !== '{card}' || !{S}.feedback")
+    page.wait_for_function(f"window.__pachynapse.step.card.id !== '{card}' || !{S}.feedback")
     assert not page.locator('.feedback').count(), 'la bonne réponse est masquée'
     back = None
     for k in range(10):      # le mot revient, sous la même forme, sans que sa réponse soit à l'écran
         to_question(page)
-        if page.evaluate("window.__elefiches.step.card.id") == card and page.evaluate("!!window.__elefiches.step.item.retry"): back = k; break
-        a2 = page.evaluate("window.__elefiches.step.activity.answer"); t2 = page.evaluate("window.__elefiches.step.activity.options")
+        if page.evaluate("window.__pachynapse.step.card.id") == card and page.evaluate("!!window.__pachynapse.step.item.retry"): back = k; break
+        a2 = page.evaluate("window.__pachynapse.step.activity.answer"); t2 = page.evaluate("window.__pachynapse.step.activity.options")
         if page.locator('[data-action=reveal]').count(): page.click('[data-action=reveal]')
         page.locator('.option').nth(t2.index(a2)).click(); page.wait_for_selector('.feedback')
         if page.locator('[data-action=felt]').count(): page.click('[data-action=felt][data-v=easy]'); page.wait_for_timeout(60)
@@ -177,10 +177,10 @@ with sync_playwright() as p:
     t = ctx.new_page(); t.on('pageerror', lambda e: errors.append(str(e))); t.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     t.goto(teacher); t.wait_for_selector('.decklist [data-action=tour]'); t.locator('.decklist [data-action=tour]').first.click(); t.wait_for_selector('.study')
     t.evaluate(f"{S}.session.queue = {S}.session.queue.filter(i => i.force === 'type')")      # l'aperçu va droit à la question « écris le mot »
-    a1 = t.evaluate("window.__elefiches.step.activity.answer"); o1 = t.evaluate("window.__elefiches.step.activity.options")
+    a1 = t.evaluate("window.__pachynapse.step.activity.answer"); o1 = t.evaluate("window.__pachynapse.step.activity.options")
     t.locator('.option').nth(o1.index(a1)).click(); t.wait_for_selector('.feedback'); t.click('.feedback [data-action=next]'); t.wait_for_selector('input[name=answer]')
-    assert t.evaluate("window.__elefiches.step.activity.type") == 'type'
-    a = t.evaluate("window.__elefiches.step.activity.answer"); assert len(a) >= 5, a
+    assert t.evaluate("window.__pachynapse.step.activity.type") == 'type'
+    a = t.evaluate("window.__pachynapse.step.activity.answer"); assert len(a) >= 5, a
     bad = a[:-1] + ('z' if a[-1] != 'z' else 'y')
     t.fill('input[name=answer]', bad); t.press('input[name=answer]', 'Enter'); t.wait_for_selector('p.again')
     t.fill('input[name=answer]', bad); t.press('input[name=answer]', 'Enter'); t.wait_for_selector('.feedback.miss')

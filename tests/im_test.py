@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
@@ -32,7 +32,7 @@ HUGE = 'data:image/png;base64,' + b64(png(16000, 16000))      # 256 millions de 
 WAV = 'data:audio/wav;base64,' + b64(b'RIFF' + struct.pack('<I', 36 + len(pcm)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, 8000, 16000, 2, 16) + b'data' + struct.pack('<I', len(pcm)) + pcm)
 FAKE = 'data:audio/mpeg;base64,' + b64(b'<html><body><script>window.pwned=3</script></body></html>' * 2)
 def pack(name):
-    return {"elefiches": 1, "name": name, "lang": "fr", "level": "A2", "cards": [
+    return {"pachynapse": 1, "name": name, "lang": "fr", "level": "A2", "cards": [
       {"word": "Actuellement", "definition": "En ce moment.", "pos": "adverbe", "examples": ["Il travaille [actuellement] à Paris.", "[Actuellement], je cherche un stage."], "image": SVG, "audio": WAV, "falseFriend": [{"lang": "en", "word": "actually", "right": "en fait", "checked": True}]},
       {"word": "Souvent", "definition": "Beaucoup de fois.", "pos": "adverbe", "examples": ["Je cuisine [souvent].", "Il vient [souvent] ici."], "image": PNG, "audio": FAKE},
       {"word": "Parfois", "definition": "Quelques fois.", "pos": "adverbe", "examples": ["Je sors [parfois] le soir.", "[Parfois], il pleut."], "image": BAD},

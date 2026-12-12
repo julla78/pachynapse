@@ -91,9 +91,9 @@ export function decode(text) {
   }
   return s;
 }
-const TEXTS = ['word', 'definition', 'situation', 'theme', 'register', 'family', 'ipa', 'pos', 'gender', 'doubt'];
+const TEXTS = ['word', 'definition', 'situation', 'theme', 'register', 'family', 'ipa', 'pos', 'gender', 'doubt', 'draw'];
 // Plafonds : un paquet démesuré ralentirait chaque ouverture de l'application sur un téléphone.
-export const DECK_LIMITS = { cards: 2000, word: 200, definition: 500, situation: 400, theme: 80, register: 40, family: 80, ipa: 80, pos: 40, gender: 20, doubt: 300, example: 300, examples: 6, trap: 80, traps: 6 };
+export const DECK_LIMITS = { cards: 2000, word: 200, definition: 500, situation: 400, theme: 80, register: 40, family: 80, ipa: 80, pos: 40, gender: 20, doubt: 300, draw: 200, example: 300, examples: 6, trap: 80, traps: 6 };
 // Genre d'un nom, tel que le paquet l'écrit (« m », « masculin », « f », « féminin », « mf » pour un nom qui a les deux).
 export const normGender = v => { const g = plain(String(v || '')).trim(); return /^(mf|m\s*\/\s*f|m et f|epicene|les deux|both|ambos)/.test(g) ? 'mf' : /^m/.test(g) ? 'm' : /^f/.test(g) ? 'f' : ''; };
 // Registres proposés à l'enseignant et expliqués à l'étudiant. Un registre écrit autrement (« Registre courant »,
@@ -411,8 +411,34 @@ export function mergeDecks(decks, name) {
   return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: first.lang, level, grid: first.grid, cards, skipped: decks.reduce((a, d) => a + (d.skipped || 0), 0), fields: [] });
 }
 
+// Une IA laisse parfois l'article dans les crochets (« My [a cracked screen]… », « [The charger] is broken. ») ou le « to » d'un
+// verbe anglais (« I need [to back up] my photos. ») : la réponse attendue le contiendrait, et l'étudiant qui écrit le mot seul
+// aurait faux (essai du 12 décembre 2026). La marque est resserrée à la lecture, sans toucher à la phrase. Seulement pour une
+// fiche dont le mot porte lui-même un article indéfini (un nom, par convention) ou « to » : « The Hague » ou « a piece of cake »
+// (expression) gardent leurs crochets tels quels.
+const MARK_ART = { en: /^(?:an?|the|my|your|his|her|our|their)\s+/i, fr: /^(?:une?|des|les?|la|du|de la|de l['’]|mon|ma|mes|ton|ta|tes|son|sa|ses)\s+|^[ld]['’]/i, es: /^(?:una?|unos|unas|el|la|los|las|mi|mis|tu|tus|su|sus)\s+/i };
+const WORD_ART = { en: /^an?\s/i, fr: /^(?:une?|des|du|de la|de l['’])\s*/i, es: /^(?:una?|unos|unas)\s/i };
+export function trimMarks(card, lang) {
+  const l = String(lang || '').slice(0, 2), kind = kindOf(card), word = String(card.bare || card.word || '');
+  if (!Array.isArray(card.marks) || !Object.hasOwn(MARK_ART, l)) return;
+  const noun = (kind === 'nom' || kind === 'autre') && WORD_ART[l].test(word), verb = l === 'en' && (kind === 'autre' || kind.startsWith('verbe')) && /^to\s/i.test(word);
+  // Un nom sans article (« water damage », que l'on ne compte pas) : l'article n'est retiré que si le reste est exactement le mot.
+  const bareNoun = !noun && !verb && kind === 'nom', same = rest => norm(rest) === norm(word);
+  if (!noun && !verb && !bareNoun) return;
+  const lead = verb ? /^to\s+/i : MARK_ART[l];
+  card.marks = card.marks.map((m, i) => {
+    const ex = card.examples?.[i];
+    if (!Array.isArray(m) || typeof ex !== 'string' || !Number.isInteger(m[0]) || !Number.isInteger(m[1]) || m[0] < 0 || m[1] > ex.length || m[1] <= m[0]) return m;
+    const inside = ex.slice(m[0], m[1]), cut = lead.exec(inside);
+    return cut && /\p{L}/u.test(inside.slice(cut[0].length)) && (!bareNoun || same(inside.slice(cut[0].length))) ? [m[0] + cut[0].length, ...m.slice(1)] : m;      // jamais une marque vide
+  });
+}
+
 // Calcule ce qui se déduit des fiches : phrases à trous et fiches « voisines » (sens proche).
 export const TRASH_MAX = 30;
+export const OK_MAX = 400;
+const OK_KEY = /^(?:tr|def|fam|trap):[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}$/;
+export const okKey = (kind, a, b) => `${kind}:${a}:${b}`;
 export function prepare(deck) {
   deck.name = nameOf(deck.name) || 'Paquet';
   // Niveau absent : on le lit dans le nom (« Logement (A2) ») ; sinon A2 par défaut, et l'import demande de le choisir.
@@ -449,7 +475,11 @@ export function prepare(deck) {
     tr: new Set(Object.values(c.translations || (c.translation ? { '*': c.translation } : {})).map(x => noAcc(norm(String(x || '')))).filter(Boolean)),
   }));
   const alikeDef = (a, b) => { if (a.size < 2 || b.size < 2) return false; let n = 0; for (const w of a) if (b.has(w)) n++; return n / (a.size + b.size - n) >= 0.75; };   // « mot familier qui signifie travail » et « … entreprise » ne diffèrent que d'un mot, mais c'est le mot qui compte : seuil haut
-  deck.twins = [];
+  deck.twins = []; deck.pairs = [];
+  // Traduction sans sa précision entre parenthèses : « une franchise (au Royaume-Uni) » et « une franchise (aux États-Unis) »
+  // ont la même traduction de base. Ces deux fiches doivent porter la même famille (essai du 12 décembre 2026).
+  const baseTr = c => new Set(Object.values(c.translations || {}).map(x => noAcc(norm(String(x || '').replace(/\s*\([^)]*\)/g, '')))).filter(Boolean));
+  const bases = deck.cards.map(baseTr);
   deck.cards.forEach((c, i) => {
     c.translations ??= c.translation ? { '*': c.translation } : {};
     c.examples ??= [];
@@ -463,6 +493,7 @@ export function prepare(deck) {
     if (c.sheet2 !== undefined && !(typeof c.sheet2 === 'string' && SHEET.test(c.sheet2))) delete c.sheet2;
     // « Au (siècle) » : la glose entre parenthèses aide l'enseignant, mais donnerait la réponse dans une question.
     c.bare = c.word.replace(/\s\([^)]*\)/g, '').trim() || c.word;
+    trimMarks(c, deck.lang);
     const holds = takesHolder(kindOf(c));      // « to put up with someone » : le mot d'attente n'est ni cherché ni exigé
     c.key = noAcc(holds ? unheld(norm(c.bare)) : norm(c.bare));
     c.clozes = clozes(c, holds ? { lang: String(deck.lang || '').slice(0, 2) } : false);      // la langue : un verbe à particule anglais peut être séparé dans sa phrase (match.js, apart)
@@ -476,7 +507,13 @@ export function prepare(deck) {
       const variant = mention && c.theme === d.theme && c.register && d.register && c.register !== d.register;
       // Signalées dans le contrôle du paquet, sans effet sur le calendrier : la séance écarte elle-même, question par
       // question, les sens qui s'affichent presque à l'identique (voir sameSense dans session.js).
-      if (i < j && deck.twins.length < 200 && (alikeDef(info[i].core, info[j].core) || [...info[i].tr].some(x => info[j].tr.has(x)))) deck.twins.push([c.word, d.word]);      // liste bornée : au-delà, le paquet est à refaire, pas à détailler
+      if (i < j && deck.twins.length < 200) {      // liste bornée : au-delà, le paquet est à refaire, pas à détailler
+        const sameTr = [...info[i].tr].some(x => info[j].tr.has(x)), sameDef = alikeDef(info[i].core, info[j].core);
+        if (sameDef || sameTr) deck.twins.push([c.word, d.word]);
+        if (sameTr) deck.pairs.push({ kind: 'tr', a: c.id, b: d.id });
+        if (sameDef) deck.pairs.push({ kind: 'def', a: c.id, b: d.id });
+        if (!sameTr && !fam && [...bases[i]].some(x => bases[j].has(x))) deck.pairs.push({ kind: 'fam', a: c.id, b: d.id });
+      }
       if (fam || variant) nb.add(d.id);
     });
     c.neighbours = [...nb];
@@ -517,6 +554,11 @@ export function prepare(deck) {
   deck.days = adviseDays(deck.days) || undefined;      // jours conseillés : un entier de 4 à 60, sinon rien
   deck.seen = deck.seen === true ? true : undefined;   // mots déjà vus en classe : vrai, ou rien
   // Conseil des gros paquets replié par l'enseignant (« J'ai compris ») : l'empreinte du paquet à ce moment-là, ou rien.
+  // « C'est voulu » : les conseils que l'enseignant a écartés, paire par paire (« tr:idA:idB »). Liste bornée ; une entrée
+  // qui ne désigne plus deux fiches du paquet est oubliée.
+  { const ids = new Set(deck.cards.map(c => c.id));
+    const ok = (Array.isArray(deck.ok) ? deck.ok : []).filter(k => typeof k === 'string' && OK_KEY.test(k) && k.split(':').slice(1).every(id => ids.has(id)));
+    deck.ok = ok.length ? [...new Set(ok)].slice(0, OK_MAX) : undefined; }
   deck.loadSeen = typeof deck.loadSeen === 'string' && /^\d{1,5}\/\d{1,2}\/[01]$/.test(deck.loadSeen) ? deck.loadSeen : undefined;
   // Table sans prototype : un identifiant forgé (« __proto__ », « constructor ») n'y trouve jamais rien.
   deck.byId = Object.assign(Object.create(null), Object.fromEntries(deck.cards.map(c => [c.id, c])));
@@ -539,9 +581,19 @@ const HABIT = /\b(?:always|usually|often|sometimes|never|rarely|every|each|once|
 const THE_SUBJECT = /^(?:the|my|our|his|her|their|your)\s+[a-z-]+\s+([a-z]+s)\b/i;
 const stem = v => v.toLowerCase().replace(/ies$/, 'y').replace(/(ch|sh|x|ss|o)es$/, '$1').replace(/s$/, '');
 export const sceneLike = ex => { const p = bare1(ex), m = THE_SUBJECT.exec(p); return !!m && ACTIONS.has(stem(m[1])) && !HABIT.test(p); };
+// Chaque constat porte son rangement (décision du 12 décembre 2026) : « fix », à corriger ; « check », à vérifier (ce que
+// seul l'enseignant peut trancher : doutes de l'IA, faux amis proposés) ; « tip », un conseil. Un constat fait de paires
+// (deux fiches trop proches, un mot piège qui reprend une autre fiche) donne aussi `pairs` : l'enseignant peut écarter une
+// paire (« C'est voulu »), elle reste alors dans `pairs` avec ok: true et sort de `cards` et de `lines`.
+const CHECK = new Set(['auDoubt', 'auFriend', 'auTonic']);
 export function audit(deck) {
   const lim = LIMITS[deck.level] || {}, wc = t => (t || '').trim().split(/\s+/).filter(Boolean).length, out = [];
-  const add = (key, cards, warn = true, lines) => { if (cards.length) out.push({ key, cards, warn, lines }); };
+  const add = (key, cards, warn = true, lines, pairs) => { if (cards.length || pairs?.length) out.push({ key, cards, warn, lines, group: CHECK.has(key) ? 'check' : warn ? 'fix' : 'tip', ...(pairs ? { pairs } : {}) }); };
+  const okSet = new Set(deck.ok || []), by = id => deck.byId?.[id];
+  const paired = (key, kind, list) => {
+    const pairs = list.filter(p => by(p.a) && by(p.b)).map(p => ({ a: p.a, b: p.b, note: p.note, key: okKey(kind, p.a, p.b), ok: okSet.has(okKey(kind, p.a, p.b)) })), open = pairs.filter(p => !p.ok), ids = new Set(open.flatMap(p => [p.a, p.b]));
+    add(key, deck.cards.filter(c => ids.has(c.id)), false, open.map(p => `${by(p.a).bare} / ${by(p.b).bare}${p.note ? ` (${p.note})` : ''}`), pairs);
+  };
   add('auNoImage', deck.cards.filter(c => !c.image && !c.sheet), !!lim.image);
   add('auLongDef', deck.cards.filter(c => c.definition && lim.def && wc(c.definition) > lim.def));
   add('auNoExample', deck.cards.filter(c => !c.examples.length));
@@ -558,7 +610,19 @@ export function audit(deck) {
     add('auBookish', deck.cards.filter(c => c.examples.some(bookish)), true, deck.cards.flatMap(c => c.examples.filter(bookish)));
     add('auScene', deck.cards.filter(c => c.examples.some(sceneLike)), false, deck.cards.flatMap(c => c.examples.filter(sceneLike)));
   }
-  add('auTwins', deck.cards.filter(c => (deck.twins || []).some(p => p.includes(c.word))), true, (deck.twins || []).map(p => p.join(' / ')));
+  // Deux fiches que l'étudiant ne peut pas départager par leur sens. Coupé en deux le 12 décembre 2026 : des définitions trop
+  // proches se réécrivent ; une même traduction est normale pour deux synonymes, et se précise entre parenthèses.
+  { const P = deck.pairs || [];
+    paired('auTwinDef', 'def', P.filter(p => p.kind === 'def'));
+    paired('auTwinTr', 'tr', P.filter(p => p.kind === 'tr'));
+    paired('auNoFamily', 'fam', P.filter(p => p.kind === 'fam')); }
+  // Un mot piège qui reprend le mot d'une autre fiche (« an accidental deductible » quand « a deductible » est dans le paquet) :
+  // l'étudiant voit ce mot juste avant qu'on le lui demande, ou hésite entre deux réponses justes.
+  { const art = MARK_ART[String(deck.lang || '').slice(0, 2)] || /^$/, core = c => noAcc(norm(c.bare.replace(art, '').replace(/^to\s+/i, ''))), esc = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const keys = deck.cards.map(c => ({ id: c.id, core: core(c) })).filter(k => k.core.length >= 4).map(k => ({ id: k.id, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(k.core)}(?:$|[^\\p{L}\\p{N}])`, 'u') }));
+    const hits = [];
+    if (keys.length <= 600) for (const c of deck.cards) for (const trap of c.distractors || []) { const t = noAcc(norm(trap)); for (const k of keys) if (k.id !== c.id && hits.length < 200 && k.re.test(t)) hits.push({ a: c.id, b: k.id, note: trap }); }
+    paired('auTrapEcho', 'trap', hits.filter((h, i) => hits.findIndex(x => x.a === h.a && x.b === h.b) === i)); }
   // Doutes que l'IA (ou l'enseignant) a notés sur une fiche : à lire avant de donner le paquet aux étudiants.
   add('auDoubt', deck.cards.filter(c => c.doubt), true, deck.cards.filter(c => c.doubt).map(c => `${c.word} : ${c.doubt}`));
   // Faux amis et mots à ne pas confondre proposés par une IA ou venus d'un tableur : à confirmer par l'enseignant, fiche par
@@ -595,7 +659,7 @@ export function audit(deck) {
 export const loadSig = deck => `${deck.cards.length}/${deck.days || 0}/${deck.seen === true ? 1 : 0}`;   // ce dont dépend le conseil des gros paquets
 export function serialize(deck) {
   return {
-    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, fields: deck.fields, demo: deck.demo,
+    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, ok: deck.ok, fields: deck.fields, demo: deck.demo,
     cards: deck.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c),   // helpLangs, byId et twins sont recalculés
     trash: deck.trash?.length ? deck.trash.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c) : undefined,
   };
@@ -609,7 +673,8 @@ export function deckToJSON(deck) {
   // noms de colonnes du tableur (fields, que rien ne relit : elle dirait encore « Notes perso » ou « Doute ») ne
   // partent dans le fichier (décision du 26 novembre 2026).
   const { fields, trash, loadSeen, ...out } = serialize(deck);      // les fiches supprimées et le conseil replié restent chez l'enseignant
-  return JSON.stringify({ elefiches: 1, ...out, cards: out.cards.map(({ doubt, extra, ...c }) => c) }, null, 1);
+  // « draw » (ce que le dessin doit montrer) ne sert qu'à écrire la Demande 2 : il reste lui aussi chez l'enseignant.
+  return JSON.stringify({ pachynapse: 1, ...out, cards: out.cards.map(({ doubt, extra, draw, ...c }) => c) }, null, 1);
 }
 // Une IA entoure souvent le paquet d'un bloc de code ou d'une phrase : on ne garde que l'objet JSON.
 export const looksJSON = text => /^\s*(```\w*\s*)?\{/.test(text);
@@ -628,12 +693,18 @@ function jsonBlocks(text) {
 // confirmed : garder la confirmation de l'enseignant (« checked ») écrite dans le fichier. Vrai pour un paquet reçu par un
 // étudiant, pour un paquet du site et pour une sauvegarde ; faux dans l'espace enseignant, où un fichier venu d'une IA ne
 // peut pas se confirmer lui-même.
-export function deckFromJSON(text, name, level, confirmed = false) {
-  let d = null;
+// min : nombre minimal de fiches. Trois pour un paquet ; une pour la suite d'un paquet (« continue »), collée à part.
+// Quand une IA donne la suite d'un paquet, elle répète parfois la dernière fiche du bloc précédent : d'un bloc à l'autre, une
+// fiche de même mot n'est gardée qu'une fois. Dans un même bloc, deux fiches de même mot (« en » et « en ») sont voulues.
+const wordId = c => (c && typeof c.word === 'string' ? noAcc(norm(c.word)) : '');
+export function deckFromJSON(text, name, level, confirmed = false, min = 3) {
+  let d = null; const seen = new Set();
   for (const block of jsonBlocks(String(text))) {
     let x; try { x = JSON.parse(block); } catch { continue; }
     if (!x || !Array.isArray(x.cards)) continue;
-    if (d) d.cards.push(...x.cards); else d = x;
+    const fresh = x.cards.filter(c => !seen.has(wordId(c)));
+    for (const c of x.cards) seen.add(wordId(c));
+    if (d) d.cards.push(...fresh); else d = x;
   }
   if (!d) throw new Error('bad-json');
   if (!d || !Array.isArray(d.cards)) throw new Error('empty');
@@ -644,12 +715,21 @@ export function deckFromJSON(text, name, level, confirmed = false) {
     translations: Object.fromEntries(Object.entries(c.translations && typeof c.translations === 'object' ? c.translations : {}).filter(([k, v]) => safeKey(k) && str(v))),
     examples: (Array.isArray(c.examples) ? c.examples : []).filter(str), theme: str(c.theme) || undefined, register: str(c.register) || undefined,
     family: str(c.family) || undefined, ipa: str(c.ipa) || undefined, image: imgRef(c.image) || undefined, image2: imgRef(c.image2) || undefined, audio: safeAudio(c.audio) || undefined, extra: {},
-    sheet: SHEET.test(str(c.sheet)) ? c.sheet : undefined, sheet2: SHEET.test(str(c.sheet2)) ? c.sheet2 : undefined, pos: str(c.pos) || undefined, literal: c.literal === true || undefined, either: c.either === true || undefined, tonic: c.tonic === true ? (confirmed ? true : 'ask') : c.tonic === 'ask' ? 'ask' : undefined, falseFriend: normFriends(c.falseFriend ?? c.falseFriends ?? c.fauxAmi ?? c.fauxAmis, confirmed), gender: str(c.gender) || str(c.genre) || undefined, doubt: str(c.doubt) || str(c.doute) || undefined,
+    sheet: SHEET.test(str(c.sheet)) ? c.sheet : undefined, sheet2: SHEET.test(str(c.sheet2)) ? c.sheet2 : undefined, pos: str(c.pos) || undefined, literal: c.literal === true || undefined, either: c.either === true || undefined, tonic: c.tonic === true ? (confirmed ? true : 'ask') : c.tonic === 'ask' ? 'ask' : undefined, falseFriend: normFriends(c.falseFriend ?? c.falseFriends ?? c.fauxAmi ?? c.fauxAmis, confirmed), gender: str(c.gender) || str(c.genre) || undefined, doubt: str(c.doubt) || str(c.doute) || undefined, draw: str(c.draw) || str(c.dessin) || undefined,
     marks: Array.isArray(c.marks) ? c.marks.map(m => (Array.isArray(m) && (m.length === 2 || m.length === 4) ? m.map(x => +x) : null)) : undefined, situation: str(c.situation) || undefined, distractors: (Array.isArray(c.distractors) ? c.distractors : []).filter(str),
   })).filter(c => c.definition || Object.keys(c.translations).length);
-  if (cards.length < 3) throw new Error('too-few');
+  if (cards.length < Math.max(1, min)) throw new Error('too-few');
   const nm = nameOf(name || str(d.name) || 'Paquet');
-  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, cards, skipped: d.cards.length - cards.length, fields: d.fields || [] });
+  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [] });
+}
+// La suite d'un paquet, collée après coup : ses fiches s'ajoutent à la fin, dans l'ordre, sans doublon (même mot). Le paquet
+// garde son nom, sa langue, son niveau et tout ce que l'enseignant y a déjà réglé. Renvoie le paquet et le nombre de fiches ajoutées.
+export function appendCards(deck, text) {
+  const more = deckFromJSON(text, deck.name, deck.level, false, 1), have = new Set(deck.cards.map(wordId)), ids = new Set(deck.cards.map(c => c.id));
+  const fresh = more.cards.filter(c => !have.has(wordId(c))).map(({ clozes, neighbours, bare, key, echoes, ...c }) => (ids.has(c.id) ? { ...c, id: undefined } : c));
+  if (!fresh.length) return { deck, added: 0 };
+  const { cards, ...rest } = serialize(deck);
+  return { deck: prepare({ ...rest, cards: [...cards, ...fresh] }), added: fresh.length };
 }
 
 // Paquet de démonstration, écrit pour Pachynapse.

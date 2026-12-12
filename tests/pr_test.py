@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
     for _ in range(ms // 100):
@@ -19,7 +19,7 @@ def until(page, expr, ms=8000):      # attente par relectures : la politique de 
     raise AssertionError('attente dépassée : ' + expr)
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 noun = lambda w, d, e: {"word": w, "definition": d, "pos": "nom", "gender": 'f' if w.startswith('Une') else 'm', "examples": [e, e.replace('.', ' aussi.')]}
-PACK = {"elefiches": 1, "name": "Pronoms (B1)", "lang": "fr", "level": "B1", "cards": [
+PACK = {"pachynapse": 1, "name": "Pronoms (B1)", "lang": "fr", "level": "B1", "cards": [
   {"word": "Penser à quelqu'un", "definition": "Avoir quelqu'un à l'esprit.", "pos": "verbe prépositionnel", "tonic": True, "examples": ["Je [pense à] mon frère tous les jours.", "Tu [penses à] ta sœur ?"]},
   {"word": "Téléphoner à quelqu'un", "definition": "Appeler quelqu'un avec un téléphone.", "pos": "verbe prépositionnel", "tonic": True, "examples": ["Je [téléphone à] ma mère le dimanche.", "Il [téléphone à] son ami."]},
   {"word": "Se souvenir de quelqu'un", "definition": "Garder quelqu'un en mémoire.", "pos": "verbe prépositionnel", "examples": ["Je [me souviens de] ce professeur.", "Tu [te souviens de] Léa ?"]},
@@ -27,7 +27,7 @@ PACK = {"elefiches": 1, "name": "Pronoms (B1)", "lang": "fr", "level": "B1", "ca
   noun('Une clé', 'Petit objet qui ouvre une porte.', "J'ai perdu [une clé] dans le métro."),
   noun('Un colis', 'Paquet envoyé par la poste.', "Le facteur apporte [un colis] ce matin.")]}
 JUDGE = """async ([name, word, typed]) => {
-  const m = await import('./js/session.js'), k = await import('./js/match.js'), S = window.__elefiches.state;
+  const m = await import('./js/session.js'), k = await import('./js/match.js'), S = window.__pachynapse.state;
   const d = S.decks.find(x => x.name === name), c = d.cards.find(x => x.word === word), a = m.buildActivity(d, c, 3, () => 0.3, { force: 'type' });
   return [a.type, k.check(typed, a.accepted || [], 5, { lang: 'fr' }).ok === true, c.tonic === undefined ? null : c.tonic]; }"""
 

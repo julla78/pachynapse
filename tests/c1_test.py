@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 
 CSV = """Word;Definition;Traduction FR;Example 1;Example 2
@@ -52,10 +52,10 @@ with sync_playwright() as p:
     # ---- 2. Fiche de découverte : « Aussi auxiliaire ».
     page.click('[data-action=pace][data-pace=mid]'); page.wait_for_selector('.intro')
     assert page.locator('.intro .chips .chip', has_text='Aussi').count() == 0
-    page.evaluate("(() => { window.__elefiches.step.card.pos = 'verbe (aussi auxiliaire)'; window.__elefiches.rerender(); })()")
+    page.evaluate("(() => { window.__pachynapse.step.card.pos = 'verbe (aussi auxiliaire)'; window.__pachynapse.rerender(); })()")
     assert flat(page.locator('.intro .chips .chip:not(.theme)').first.inner_text()) == 'Aussi auxiliaire'
     page.screenshot(path=f'{out}/c1-2-aussi-auxiliaire.png')
-    page.evaluate("(() => { window.__elefiches.step.card.pos = 'auxiliaire (aussi verbe)'; window.__elefiches.rerender(); })()")
+    page.evaluate("(() => { window.__pachynapse.step.card.pos = 'auxiliaire (aussi verbe)'; window.__pachynapse.rerender(); })()")
     assert flat(page.locator('.intro .chips .chip:not(.theme)').first.inner_text()) == 'Aussi verbe'
 
     # ---- 3. Éditeur de fiche (paquet de français).

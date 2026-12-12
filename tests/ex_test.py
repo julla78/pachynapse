@@ -7,12 +7,12 @@ import sys, re
 from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 
 def to_question(page):
     for _ in range(12):
-        if page.evaluate("!!window.__elefiches.step?.activity"): return
+        if page.evaluate("!!window.__pachynapse.step?.activity"): return
         page.click('[data-action=next]'); page.wait_for_timeout(60)
     raise AssertionError('aucune question')
 
@@ -25,9 +25,9 @@ with sync_playwright() as p:
 
     # ---- 1. Mot nouveau raté : la phrase d'ancrage.
     to_question(page); page.wait_for_selector('.study .option')
-    exs = [flat(x) for x in page.evaluate("window.__elefiches.step.card.examples")]; assert len(exs) >= 2, exs
-    assert page.evaluate("window.__elefiches.step.activity.rank") == list(range(len(exs))), 'boîte 1 : les phrases dans l’ordre de la fiche'
-    ans = page.evaluate("window.__elefiches.step.activity.answer"); texts = page.evaluate("window.__elefiches.step.activity.options")
+    exs = [flat(x) for x in page.evaluate("window.__pachynapse.step.card.examples")]; assert len(exs) >= 2, exs
+    assert page.evaluate("window.__pachynapse.step.activity.rank") == list(range(len(exs))), 'boîte 1 : les phrases dans l’ordre de la fiche'
+    ans = page.evaluate("window.__pachynapse.step.activity.answer"); texts = page.evaluate("window.__pachynapse.step.activity.options")
     page.locator('.option').nth((texts.index(ans) + 1) % len(texts)).click(); page.wait_for_selector('.feedback.miss')
     shown = [flat(x) for x in page.locator('.fiche .example').all_inner_texts()]
     assert shown == [exs[0]], ('mot nouveau : la première phrase, et elle seule', shown, exs)
@@ -35,16 +35,16 @@ with sync_playwright() as p:
     page.screenshot(path=f'{out}/ex-1-ancrage.png')
 
     # ---- 2. Mot déjà ancré : l'ordre de la rencontre, et d'abord une phrase qui n'est pas à l'écran.
-    page.evaluate(f"(() => {{ const s = {S}; s.step.activity.rank = [1, 0]; s.feedback.boxBefore = 3; s.feedback.boxAfter = 2; window.__elefiches.rerender(); }})()")
+    page.evaluate(f"(() => {{ const s = {S}; s.step.activity.rank = [1, 0]; s.feedback.boxBefore = 3; s.feedback.boxAfter = 2; window.__pachynapse.rerender(); }})()")
     shown = [flat(x) for x in page.locator('.fiche .example').all_inner_texts()]
     assert shown == [exs[1]], ('mot ancré : la phrase du tour', shown, exs)
     page.screenshot(path=f'{out}/ex-2-variation.png')
-    page.evaluate(f"(() => {{ const s = {S}; s.step.activity.cloze = {{ text: s.step.card.examples[1].replace(/[’`´]/g, \"'\"), spans: [], answer: '' }}; window.__elefiches.rerender(); }})()")
+    page.evaluate(f"(() => {{ const s = {S}; s.step.activity.cloze = {{ text: s.step.card.examples[1].replace(/[’`´]/g, \"'\"), spans: [], answer: '' }}; window.__pachynapse.rerender(); }})()")
     shown = [flat(x) for x in page.locator('.fiche .example').all_inner_texts()]
     assert shown == [exs[0]], ('la phrase déjà à l’écran passe en dernier', shown, exs)
 
     # ---- 3. Mot retombé en boîte 1 : la phrase d'ancrage revient.
-    page.evaluate(f"(() => {{ const s = {S}; delete s.step.activity.cloze; s.step.activity.rank = [1, 0]; s.feedback.boxBefore = 2; s.feedback.boxAfter = 1; window.__elefiches.rerender(); }})()")
+    page.evaluate(f"(() => {{ const s = {S}; delete s.step.activity.cloze; s.step.activity.rank = [1, 0]; s.feedback.boxBefore = 2; s.feedback.boxAfter = 1; window.__pachynapse.rerender(); }})()")
     shown = [flat(x) for x in page.locator('.fiche .example').all_inner_texts()]
     assert shown == [exs[0]], ('mot retombé : retour à l’ancrage', shown, exs)
 

@@ -15,7 +15,7 @@ import sys, re, os, json, tempfile, shutil, atexit
 from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
     for _ in range(ms // 100):
@@ -24,7 +24,7 @@ def until(page, expr, ms=8000):      # attente par relectures : la politique de 
     raise AssertionError('attente dépassée : ' + expr)
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 noun = lambda w, d, e: {"word": w, "definition": d, "pos": "nom", "examples": [e]}
-PACK = {"elefiches": 1, "name": "Verbes séparés (A2)", "lang": "en", "level": "A2", "cards": [
+PACK = {"pachynapse": 1, "name": "Verbes séparés (A2)", "lang": "en", "level": "A2", "cards": [
   {"word": "To turn something on", "definition": "To make a light or a machine start working.", "pos": "verbe prépositionnel", "examples": ["Can you turn the light on?", "Turn it on, please."]},
   {"word": "To turn something off", "definition": "To make a light or a machine stop working.", "pos": "verbe prépositionnel", "examples": ["She turned the radio off.", "Turn the TV off, please."]},
   {"word": "To switch something on", "definition": "To start a machine with a button.", "pos": "verbe prépositionnel", "examples": ["She switched on the radio.", "He switched on the computer."]},
@@ -32,7 +32,7 @@ PACK = {"elefiches": 1, "name": "Verbes séparés (A2)", "lang": "en", "level": 
   {"word": "Neither … nor", "definition": "Not one and not the other.", "pos": "conjonction", "examples": ["Neither my brother nor my sister can swim.", "She is neither rich nor famous."]},
   {"word": "Both … and", "definition": "The two things together.", "pos": "conjonction", "examples": ["Both my mother and my father work here.", "He is both kind and funny."]},
   noun('A boat', 'A thing that moves on water.', 'I see [a boat] on the river.'), noun('A key', 'A small thing that opens a door.', 'I lost [a key] in the street.'), noun('A shop', 'A place where you buy things.', 'There is [a shop] near my house.')]}
-PACK_FR = {"elefiches": 1, "name": "Deux morceaux (A2)", "lang": "fr", "level": "A2", "cards": [
+PACK_FR = {"pachynapse": 1, "name": "Deux morceaux (A2)", "lang": "fr", "level": "A2", "cards": [
   {"word": "Tantôt… tantôt", "definition": "Parfois une chose, parfois une autre.", "pos": "conjonction", "examples": ["Tantôt il rit, tantôt il pleure.", "Il est tantôt gai, tantôt triste."]},
   {"word": "Ne… pas", "definition": "Les deux mots de la négation.", "pos": "adverbe", "examples": ["Je ne sais pas.", "Il ne vient pas ce soir."]},
   {"word": "Soit… soit", "definition": "Une chose ou l'autre.", "pos": "conjonction", "examples": ["Soit tu viens, soit tu restes.", "On prend soit le bus, soit le métro."]},
@@ -41,10 +41,10 @@ PACK_FR = {"elefiches": 1, "name": "Deux morceaux (A2)", "lang": "fr", "level": 
   {"word": "Une clé", "definition": "Petit objet qui ouvre une porte.", "pos": "nom", "gender": "f", "examples": ["J'ai perdu [une clé] dans le métro."]}]}
 # Impose une forme d'exercice à la fiche voulue (boîte 1 : la première phrase de la fiche), puis redessine l'écran.
 FORCE = """async ([word, force, box]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   const a = m.buildActivity(d, card, box, () => 0.3, { force });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force: a.type };
-  S.local = null; S.feedback = null; S.gate = false; window.scrollTo(0, 0); window.__elefiches.rerender();
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; st.item = { id: card.id, kind: 'quiz', force: a.type };
+  S.local = null; S.feedback = null; S.gate = false; window.scrollTo(0, 0); window.__pachynapse.rerender();
   return { type: a.type, answer: a.answer || '', parts: (a.parts || []).map(p => p.answer), sentence: a.cloze ? a.cloze.text : '', fields: m.SPLIT_FIELDS }; }"""
 # Place de chaque élément utile dans la fenêtre : haut, bas, et s'il est entièrement visible.
 BOXES = """() => {
@@ -76,7 +76,7 @@ with sync_playwright() as p:
         page.set_input_files('[data-file=packet]', path); until(page, f"!!{S}.decks.find(d => d.name === {json.dumps(pack['name'])})")
     def start(page, pack, file):
         page.goto(url); page.wait_for_selector('.deck'); give(page, pack, file)
-        page.locator('.deck', has_text=pack['name']).locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__elefiches.step")
+        page.locator('.deck', has_text=pack['name']).locator('button.primary').first.click(); until(page, f"!!{S}.session && !!window.__pachynapse.step")
 
     def run(V, fields, width, height):
         tag = f'{V}-{width}'; c, page = ctx(width, height, fields); start(page, PACK, 'verbes.json')
@@ -169,7 +169,7 @@ with sync_playwright() as p:
         # Le pronom entre les deux morceaux (seconde phrase de la fiche, boîte 3, deuxième révision).
         ok = False
         for turn in range(4):
-            sen = page.evaluate("""async ([turn]) => { const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, c = d.cards[0];
+            sen = page.evaluate("""async ([turn]) => { const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, c = d.cards[0];
               const a = m.buildActivity(d, c, 3, () => 0.3, { force: 'cloze-type', vary: true, turn }); return [a.cloze.text, (a.parts || []).map(p => p.answer)]; }""", [turn])
             ok = ok or sen == ['Turn it on, please.', ['Turn', 'on']]
         assert ok, 'la phrase au pronom a deux trous elle aussi'
@@ -213,7 +213,7 @@ with sync_playwright() as p:
                 if good is None: page.wait_for_selector('.card.study.second .again'); assert flat(page.inner_text('.card.study .again')) == MSG_LETTER
                 else: until(page, f"!!{S}.feedback"); assert page.evaluate(f"{S}.feedback.ok") is good, typed
         # La fiche garde ses questions à choix et sa phrase à ordonner.
-        kinds = page.evaluate("""async () => { const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, c = d.cards.find(x => x.word === 'Either … or');
+        kinds = page.evaluate("""async () => { const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, c = d.cards.find(x => x.word === 'Either … or');
           return [1, 2, 3, 4, 5].map(box => m.buildActivity(d, c, box, () => 0.3, {}).type); }""")
         assert kinds[:2] == ['qcm', 'qcm-rev'] and kinds[2] == 'cloze-type' and kinds[3] == 'order' and kinds[4] == 'type', kinds
         c.close()

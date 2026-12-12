@@ -22,7 +22,7 @@ sheet = out + '/_planche1.png'; im = Image.new('RGB', (900, 900), (255, 255, 255
 for i, col in enumerate(COLORS): im.paste(Image.new('RGB', (280, 280), col), (i % 3 * 300 + 10, i // 3 * 300 + 10))
 im.save(sheet)
 import json, zipfile, os
-PACKET = json.dumps({"elefiches": 1, "name": "Logement (B1)", "lang": "fr", "level": "B1", "cards": [
+PACKET = json.dumps({"pachynapse": 1, "name": "Logement (B1)", "lang": "fr", "level": "B1", "cards": [
     {"word": "Un " + w, "pos": "nom", "definition": d, "translations": {}, "examples": ["Je paie un [" + w + "] chaque mois ici.", "Le [" + w + "] est sur la table."], "situation": s, "distractors": ["garage", "voisin", "placard"], "theme": "Logement", "register": "courant", "image": im_}
     for w, d, s, im_ in [("loyer", "Argent payé chaque mois pour habiter un logement.", "On est le premier du mois.", "P1-1"), ("bail", "Contrat entre le propriétaire et la personne qui loue.", "Tu signes un papier avec le propriétaire.", "P1-5"),
                          ("garant", "Personne qui promet de payer si tu ne peux pas.", "Le propriétaire veut une sécurité.", "P1-9"), ("préavis", "Délai à respecter avant de quitter un logement.", "Tu veux partir dans trois mois.", "")]]}, ensure_ascii=False)
@@ -47,21 +47,21 @@ def play(page, right=True, shots=None, near=False, article=False):
                 kinds.add('felt'); shot('felt', True); page.click('[data-action=felt][data-v=easy]')
             else: page.click('.feedback [data-action=next]')
             continue
-        kind = page.evaluate("window.__elefiches.step.activity.type"); kinds.add(kind)
+        kind = page.evaluate("window.__pachynapse.step.activity.type"); kinds.add(kind)
         if page.locator('[data-action=reveal]').count():
             kinds.add('gate'); shot('gate'); assert not page.locator('.option').count(), 'les choix restent cachés avant le rappel de tête'
             page.click('[data-action=reveal]')
         if kind == 'recall':      # dernier recours : retrouver le mot de tête, le découvrir, se juger
-            word = page.evaluate("window.__elefiches.step.card.bare")
+            word = page.evaluate("window.__pachynapse.step.card.bare")
             assert not page.locator('.study h2.word').count(), 'rappel de tête : le mot n’est pas montré avant'
             page.click('[data-action=reveal-self]'); assert word in page.inner_text('.study h2.word'); shot('recall', True)
             page.click('[data-action=self][data-v=good]' if right else '[data-action=self][data-v=again]')
             continue
         if kind in ('speak', 'sentence'):         # formes où l'étudiant se juge lui-même en comparant avec un modèle
             shot(kind, True)
-            before = page.evaluate("window.__elefiches.state.session.stats.answered")
+            before = page.evaluate("window.__pachynapse.state.session.stats.answered")
             if kind == 'speak':      # la phrase entière est à l'écran dès le début, avec le mot en gras
-                model = page.evaluate("window.__elefiches.step.activity.model")
+                model = page.evaluate("window.__pachynapse.step.activity.model")
                 assert page.inner_text('.saythis').strip() == model and len(model.split()) >= 2, ('oral : la phrase entière', model)
                 assert page.locator('.saythis b.target').count() == 1, 'oral : le mot étudié est en gras dans la phrase'
             if kind == 'sentence' and page.locator('.study .keys').count() and 'keys-sentence' not in kinds:      # mêmes touches sous la phrase libre
@@ -77,19 +77,19 @@ def play(page, right=True, shots=None, near=False, article=False):
                 assert page.inner_text('.saythis').strip() == model, 'oral : la même phrase avant et après'
             if kind == 'sentence':
                 assert 'Ma phrase.' in page.inner_text('.mine'), 'la phrase de l’étudiant est gardée pour la comparaison'
-                n = page.evaluate("window.__elefiches.step.activity.models.length"); assert page.locator('.models li').count() == n <= 4
+                n = page.evaluate("window.__pachynapse.step.activity.models.length"); assert page.locator('.models li').count() == n <= 4
                 assert page.locator('.models b.target').count() >= 1, 'le mot étudié est en gras dans les phrases modèles'
             # « Recommencer » ramène au début de l'exercice sans rien noter
             page.click('[data-action=self-retry]')
             assert page.locator('[data-action=reveal-self]').count() == 1 and not page.locator('.feedback').count(), 'recommencer : retour au début'
-            assert page.evaluate("window.__elefiches.state.session.stats.answered") == before, 'recommencer ne compte pas comme une réponse'
+            assert page.evaluate("window.__pachynapse.state.session.stats.answered") == before, 'recommencer ne compte pas comme une réponse'
             if kind == 'sentence': assert page.input_value('textarea[name=mine]') == 'Ma phrase.', 'la phrase écrite reste là pour être corrigée'
             page.click('[data-action=reveal-self]')
             page.click('[data-action=self][data-v=good]' if right else '[data-action=self][data-v=again]')
             continue
         if kind == 'listen': assert not page.locator('.study h2.word').count(), 'écoute : le mot ne doit pas être écrit avant la réponse'
         if kind == 'order':
-            sol = page.evaluate("window.__elefiches.step.activity.solution")
+            sol = page.evaluate("window.__pachynapse.step.activity.solution")
             texts = page.locator('.bank .chunk').all_inner_texts()
             assert not any(re.search(r'[.!?…]$', x) for x in texts), ('morceaux sans ponctuation finale', texts)
             if not right: page.click('[data-action=skip]')
@@ -108,16 +108,16 @@ def play(page, right=True, shots=None, near=False, article=False):
         elif kind == 'match':
             shot('match', True); page.wait_for_timeout(250)
             assert not page.evaluate("window.__spoken.length"), ('association : aucun son avant de toucher un mot', page.evaluate("window.__spoken"))
-            for pid in page.evaluate("window.__elefiches.step.activity.left.map(p => p.id)"):
+            for pid in page.evaluate("window.__pachynapse.step.activity.left.map(p => p.id)"):
                 page.evaluate("window.__spoken.length = 0"); page.click(f'.tile[data-side=l][data-id="{pid}"]')
-                said = page.evaluate("window.__spoken.slice()"); word = page.evaluate("id => window.__elefiches.state.session.deck.byId[id].bare", pid)
-                if page.evaluate("window.__elefiches.state.voice"): assert len(said) == 1 and said[0].strip(), ('association : chaque mot touché se fait entendre, et lui seul', word, said)
+                said = page.evaluate("window.__spoken.slice()"); word = page.evaluate("id => window.__pachynapse.state.session.deck.byId[id].bare", pid)
+                if page.evaluate("window.__pachynapse.state.voice"): assert len(said) == 1 and said[0].strip(), ('association : chaque mot touché se fait entendre, et lui seul', word, said)
                 page.evaluate("window.__spoken.length = 0"); page.click(f'.tile[data-side=r][data-id="{pid}"]')
         elif kind == 'bank':
-            n = page.evaluate("window.__elefiches.step.activity.items.length")
+            n = page.evaluate("window.__pachynapse.step.activity.items.length")
             page.wait_for_timeout(250)
             assert page.locator('.banklist .cue').count() == 0, 'phrases à compléter : aucun indice au premier essai, il faut lire la phrase'
-            answers = page.evaluate("window.__elefiches.step.activity.items.map(i => i.answer)")
+            answers = page.evaluate("window.__pachynapse.step.activity.items.map(i => i.answer)")
             if 'bank-retry' not in kinds and len(set(answers)) == len(answers):      # une fois : deux réponses échangées, puis second essai avec indice
                 kinds.add('bank-retry')
                 for ans in [answers[1], answers[0]] + answers[2:]:
@@ -133,21 +133,21 @@ def play(page, right=True, shots=None, near=False, article=False):
                 assert page.locator('.feedback').count() == 1 and page.locator('[data-action=say-line]').count() == n and page.locator('.banklist .cue').count() == n
                 continue
             assert not page.evaluate("window.__spoken.length"), ('phrases à compléter : aucun son automatique', page.evaluate("window.__spoken"))
-            for ans in page.evaluate("window.__elefiches.step.activity.items.map(i => i.answer)"):
+            for ans in page.evaluate("window.__pachynapse.step.activity.items.map(i => i.answer)"):
                 page.locator('.bank .chunk:not(:disabled)', has_text=re.compile('^' + re.escape(ans) + '$')).first.click()
             shot('bank', True); page.click('[data-action=check-bank]'); page.evaluate("window.__spoken.length = 0")
             assert page.locator('[data-action=say-line]').count() == n, 'après validation : un bouton d’écoute par phrase'
-        elif kind in ('cloze-type', 'type') and page.evaluate("!!window.__elefiches.step.activity.parts"):
+        elif kind in ('cloze-type', 'type') and page.evaluate("!!window.__pachynapse.step.activity.parts"):
             # Mot en deux morceaux (« Can you ___ the light ___? ») : deux champs, sans signe entre eux. Un champ laissé vide n'est
             # jamais une erreur : rien n'est jugé, le curseur va dans le champ vide. Puis la réponse, juste ou fausse.
-            kinds.add('split'); two = page.evaluate("window.__elefiches.step.activity.parts.map(p => p.answer)")
+            kinds.add('split'); two = page.evaluate("window.__pachynapse.step.activity.parts.map(p => p.answer)")
             shot('split'); assert page.locator('.typed .pair input').count() == 2 and not page.locator('.typed .pair .dots').count()
             page.fill('input[name=answer]', two[0]); page.click('.typed button.primary')
             assert not page.locator('.feedback').count() and not page.locator('p.again').count(), 'un champ vide : rien n’est jugé'
             assert page.evaluate("document.activeElement && document.activeElement.name") == 'answer2', 'le curseur va dans le champ vide'
             page.fill('input[name=answer2]', two[1] if right else 'zzzz'); page.press('input[name=answer2]', 'Enter')
         elif kind in ('cloze-type', 'situation-type', 'type', 'number', 'listen-type'):
-            ans = page.evaluate("(a => a.cloze || a.type === 'number' ? a.answer : a.accepted[0])(window.__elefiches.step.activity)")
+            ans = page.evaluate("(a => a.cloze || a.type === 'number' ? a.answer : a.accepted[0])(window.__pachynapse.step.activity)")
             shot(kind)
             if kind != 'number' and 'keys' not in kinds and page.locator('.typed .keys').count():
                 # touches d'accents : la lettre s'écrit à l'endroit du curseur, le champ garde le curseur, rien n'est envoyé
@@ -172,8 +172,8 @@ def play(page, right=True, shots=None, near=False, article=False):
                     assert not page.locator('.feedback').count() and not page.locator('p.again').count(), '« Maj » n’envoie pas la réponse'
                 page.fill('input[name=answer]', '')
             bare = ''.join(c for c in unicodedata.normalize('NFD', ans.lower()) if unicodedata.category(c) != 'Mn')
-            lang2 = page.evaluate("window.__elefiches.state.session.deck.lang").split('-')[0]
-            art = kind == 'type' and lang2 in ('fr', 'es') and page.evaluate("!!window.__elefiches.step.activity.art")
+            lang2 = page.evaluate("window.__pachynapse.state.session.deck.lang").split('-')[0]
+            art = kind == 'type' and lang2 in ('fr', 'es') and page.evaluate("!!window.__pachynapse.step.activity.art")
             if kind == 'type' and lang2 in ('fr', 'es'):
                 q = page.inner_text('p.question'); assert (('article' in q or 'artículo' in q) == art), ('la consigne demande l’article quand il est exigé, et seulement alors', q, ans)
             if article and art and 'article-try' not in kinds:
@@ -185,7 +185,7 @@ def play(page, right=True, shots=None, near=False, article=False):
                 msg = page.inner_text('p.again'); assert any(w in msg for w in ('article', 'artículo')), msg
                 assert ans.split(' ')[0] not in msg.lower().split(), ('le message ne donne pas l’article', msg)
                 shot('article_try', True); page.fill('input[name=answer]', ans); page.press('input[name=answer]', 'Enter')
-                fb = page.evaluate("(f => ({ ok: f.ok, assisted: f.assisted, ask: !!f.ask }))(window.__elefiches.state.feedback)")
+                fb = page.evaluate("(f => ({ ok: f.ok, assisted: f.assisted, ask: !!f.ask }))(window.__pachynapse.state.feedback)")
                 assert fb == {'ok': True, 'assisted': True, 'ask': False}, ('article corrigé au second essai : réussite aidée', fb)
                 assert page.locator('.feedback').count() == 1, kind
                 continue_ = True
@@ -193,7 +193,7 @@ def play(page, right=True, shots=None, near=False, article=False):
             if continue_: pass
             elif near and kind == 'type' and 'accent-try' not in kinds and bare == ans.lower() and lang2 != 'en':
                 # aucun mot accentué ne s'est présenté : le test en impose un à cette étape, pour que la règle soit toujours vérifiée à l'écran
-                page.evaluate("(a => { a.accepted = ['préavis']; a.answer = 'préavis'; delete a.both; delete a.lemmas; })(window.__elefiches.step.activity)")
+                page.evaluate("(a => { a.accepted = ['préavis']; a.answer = 'préavis'; delete a.both; delete a.lemmas; })(window.__pachynapse.step.activity)")
                 ans, bare = 'préavis', 'preavis'
             if continue_: pass
             elif near and kind != 'number' and 'accent-try' not in kinds and bare != ans.lower() and lang2 != 'en':
@@ -203,22 +203,22 @@ def play(page, right=True, shots=None, near=False, article=False):
                 msg = page.inner_text('p.again'); assert any(w in msg for w in ('accent', 'lettre', 'tilde', 'letter', 'letra')), msg
                 assert page.input_value('input[name=answer]') == bare, 'la réponse tapée reste dans le champ'
                 shot('accent_try', True); page.fill('input[name=answer]', ans); page.press('input[name=answer]', 'Enter')
-                fb = page.evaluate("(f => ({ ok: f.ok, assisted: f.assisted, ask: !!f.ask }))(window.__elefiches.state.feedback)")
+                fb = page.evaluate("(f => ({ ok: f.ok, assisted: f.assisted, ask: !!f.ask }))(window.__pachynapse.state.feedback)")
                 assert fb == {'ok': True, 'assisted': True, 'ask': False}, ('réussite au second essai : comptée comme aidée', fb)
             elif near and 'near' not in kinds and len(ans) >= 5:        # une lettre en trop : second essai à tous les niveaux, jamais d'acceptation d'une forme fausse
                 kinds.add('near'); page.fill('input[name=answer]', ans + 'x'); page.press('input[name=answer]', 'Enter')
                 assert page.locator('p.again').count() == 1 and not page.locator('.feedback').count(), 'une lettre d’écart : second essai, à tous les niveaux'
                 kinds.add('second-try'); shot('second_try'); page.fill('input[name=answer]', ans); page.press('input[name=answer]', 'Enter')
-                assert page.evaluate("window.__elefiches.state.feedback.ok && window.__elefiches.state.feedback.assisted") is True
+                assert page.evaluate("window.__pachynapse.state.feedback.ok && window.__pachynapse.state.feedback.assisted") is True
             else:
                 page.fill('input[name=answer]', ans if right else 'zzzz'); page.press('input[name=answer]', 'Enter')
         else:
             # la bonne réponse est connue du test via l'état interne exposé par la page
-            ans = page.evaluate("window.__elefiches.step.activity.answer")
+            ans = page.evaluate("window.__pachynapse.step.activity.answer")
             opts = page.locator('.option')
-            texts = page.evaluate("window.__elefiches.step.activity.options")      # les choix peuvent être des images : on lit l'état, pas l'écran
+            texts = page.evaluate("window.__pachynapse.step.activity.options")      # les choix peuvent être des images : on lit l'état, pas l'écran
             assert ans in texts and opts.count() == len(texts), (ans, texts)
-            if page.evaluate("!!window.__elefiches.step.activity.pics"): kinds.add('pics'); assert page.locator('.option.pic img').count() == len(texts)
+            if page.evaluate("!!window.__pachynapse.step.activity.pics"): kinds.add('pics'); assert page.locator('.option.pic img').count() == len(texts)
             idx = texts.index(ans) if right else (texts.index(ans) + 1) % len(texts)
             shot(kind)
             opts.nth(idx).click()
@@ -229,7 +229,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     page = b.new_page(viewport={'width': 420, 'height': 860})
     # Journal de ce que l'appli demande à la voix : sert à vérifier quel son part, et quand.
-    page.add_init_script("window.__spoken = []; /* seulement les sons demandés pendant un exercice à plusieurs mots */ try { const s = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = u => { if (!window.__elefiches?.step?.activity?.multi) return s(u); window.__spoken.push(u.text); return s(u); }; } catch (e) {}")
+    page.add_init_script("window.__spoken = []; /* seulement les sons demandés pendant un exercice à plusieurs mots */ try { const s = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = u => { if (!window.__pachynapse?.step?.activity?.multi) return s(u); window.__spoken.push(u.text); return s(u); }; } catch (e) {}")
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.goto(url); page.wait_for_selector('.deck')
@@ -267,7 +267,7 @@ with sync_playwright() as p:
     page.click('[data-action=quit]')
     page.click('details.settings summary'); page.screenshot(path=f'{out}/settings.png', full_page=True); page.click('[data-action=set][data-key=help][data-value=en]')
     page.locator('.deck').nth(1).locator('[data-action=start]').click(); page.wait_for_selector('.study')
-    assert page.evaluate("window.__elefiches.state.session.deck.help") == 'en', 'traduction anglaise attendue'
+    assert page.evaluate("window.__pachynapse.state.session.deck.help") == 'en', 'traduction anglaise attendue'
     page.click('[data-action=quit]')
     page.click('details.settings summary'); page.click('[data-action=set][data-key=help][data-value=fr]')
     # éditeur : renommer un paquet, modifier une définition, ajouter une image, créer une fiche
@@ -291,7 +291,7 @@ with sync_playwright() as p:
     page.screenshot(path=f'{out}/deck_edit.png', full_page=True)
     page.reload(); page.wait_for_selector('.deck')
     assert 'Español A2' in page.inner_text('body'), 'le nouveau nom doit survivre au rechargement'
-    st = page.evaluate("(() => { const d = window.__elefiches.state.decks[1]; const c = d.cards.find(x => x.word === 'Madrugar'); return [c.definition, (c.image||'').slice(0,11), d.cards.length, d.cards[4].clozes.length]; })()")
+    st = page.evaluate("(() => { const d = window.__pachynapse.state.decks[1]; const c = d.cards.find(x => x.word === 'Madrugar'); return [c.definition, (c.image||'').slice(0,11), d.cards.length, d.cards[4].clozes.length]; })()")
     assert st == ['Levantarse muy pronto.', 'data:image/', 5, 1], st
     # paquet collé + planche : les dessins sont découpés et posés sur les bonnes fiches
     page.click('[data-action=teacher]')
@@ -300,7 +300,7 @@ with sync_playwright() as p:
     page.set_input_files('input[name=files]', sheet)
     page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.imggrid')
     page.screenshot(path=f'{out}/images.png', full_page=True)
-    px = page.evaluate("""async () => { const d = window.__elefiches.state.decks.find(x => x.name === 'Logement (B1)'); const out = [];
+    px = page.evaluate("""async () => { const d = window.__pachynapse.state.decks.find(x => x.name === 'Logement (B1)'); const out = [];
       for (const c of d.cards) { if (!c.image) { out.push(null); continue; } const im = new Image(); im.src = c.image; await im.decode();
         const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
         out.push([...g.getImageData(im.width >> 1, im.height >> 1, 1, 1).data].slice(0, 3)); } return [d.level, out]; }""")
@@ -333,7 +333,7 @@ with sync_playwright() as p:
         z.write(dbp, 'collection.anki21'); z.writestr('media', json.dumps({'0': 'card_001.png', '1': 'card_002.png'})); z.write(png, '0'); z.write(sheet, '1')
     page.set_input_files('input[name=files]', apath); page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.imggrid')   # un fichier complet ouvre la vérification des images
     assert page.locator('.imggrid img').count() == 2
-    ank = page.evaluate("(d => [d.level, d.cards.length, d.cards.filter(c => (c.image || '').startsWith('data:image/')).length, d.cards[0].clozes.length])(window.__elefiches.state.decks.find(d => d.name === 'Week-end à Londres'))")
+    ank = page.evaluate("(d => [d.level, d.cards.length, d.cards.filter(c => (c.image || '').startsWith('data:image/')).length, d.cards[0].clozes.length])(window.__pachynapse.state.decks.find(d => d.name === 'Week-end à Londres'))")
     assert ank == ['A1', 4, 2, 1], ank
     page.click('[data-action=teacher]')
     # fichier CSV : le niveau doit être choisi, il n'est jamais deviné en silence
@@ -383,7 +383,7 @@ with sync_playwright() as p:
     page.fill('input[name=theme]', 'Monde du travail'); page.click('form[data-submit=card] button.primary'); page.wait_for_selector('.banner.good')
     page.click('[data-action=teacher]'); page.wait_for_selector('.decklist')
     page.reload(); page.wait_for_selector('.deck')
-    saved = page.evaluate("window.__elefiches.state.decks.at(-1).cards.filter(c => c.pos).length + '/' + window.__elefiches.state.decks.at(-1).cards.filter(c => c.gender).length"); print('CLASSEMENT ENREGISTRÉ (catégories/genres):', saved); assert saved == '85/21', saved
+    saved = page.evaluate("window.__pachynapse.state.decks.at(-1).cards.filter(c => c.pos).length + '/' + window.__pachynapse.state.decks.at(-1).cards.filter(c => c.gender).length"); print('CLASSEMENT ENREGISTRÉ (catégories/genres):', saved); assert saved == '85/21', saved
     N = page.locator('.deck').count() - 1; assert N == 6, N
     page.locator('.deck').nth(N).locator('[data-action=start]').click()
     k2 = play(page, right=True, shots=shots)
@@ -395,7 +395,7 @@ with sync_playwright() as p:
     kinds = set()
     for day in list(range(1, 30)) + list(range(32, 90, 4)):
         page.evaluate(f"(() => {{ const real = Date.now.bind(Date); const off = {day} * 86400000 * 2; if (!window.__realNow) window.__realNow = real; Date.now = () => window.__realNow() + off; }})()")
-        page.evaluate("window.__elefiches.rerender()")
+        page.evaluate("window.__pachynapse.rerender()")
         btn = page.locator('.deck').nth(N).locator('[data-action=start]')
         if not btn.count(): continue
         btn.click()
@@ -416,26 +416,26 @@ with sync_playwright() as p:
 
     # aperçu des exercices : tout se voit en deux minutes, sans rien enregistrer
     page.click('[data-action=teacher]')
-    before = page.evaluate("JSON.stringify(window.__elefiches.state.progress)")
+    before = page.evaluate("JSON.stringify(window.__pachynapse.state.progress)")
     page.locator('.decklist [data-action=tour]').first.click()
     kt = play(page, right=True, shots=shots, near=True); print('APERÇU A1:', sorted(kt))
     assert {'qcm', 'cloze-choice', 'qcm-rev', 'gate', 'cloze-type', 'order', 'situation-type', 'type', 'match', 'bank', 'second-try', 'keys', 'shift', 'accent-try'} <= kt and 'felt' not in kt, kt
     assert 'tous les exercices' in page.inner_text('.done'); page.screenshot(path=f'{out}/tour_done.png')
-    assert page.evaluate("JSON.stringify(window.__elefiches.state.progress)") == before, 'l’aperçu ne doit rien enregistrer'
+    assert page.evaluate("JSON.stringify(window.__pachynapse.state.progress)") == before, 'l’aperçu ne doit rien enregistrer'
     page.click('.done [data-action=teacher]')
-    i_b1 = page.evaluate("window.__elefiches.state.decks.findIndex(d => d.name === 'Logement (B1)')")
+    i_b1 = page.evaluate("window.__pachynapse.state.decks.findIndex(d => d.name === 'Logement (B1)')")
     page.locator('.decklist [data-action=tour]').nth(i_b1).click()
     kb = play(page, right=True, near=True, article=True, shots=shots); assert 'second-try' in kb and 'article-try' in kb, kb
     page.click('.done [data-action=home]')
     # « Coup de chance » : la bonne réponse n'est pas comptée, le mot revient
     page.locator('.deck').nth(i_b1).locator('[data-action=start]').click()
     for _ in range(3): page.click('[data-action=next]')
-    assert page.evaluate("window.__elefiches.step.activity.options.length") == 4, 'B1 : quatre options'
-    ans = page.evaluate("window.__elefiches.step.activity.answer"); cid = page.evaluate("window.__elefiches.step.card.id")
+    assert page.evaluate("window.__pachynapse.step.activity.options.length") == 4, 'B1 : quatre options'
+    ans = page.evaluate("window.__pachynapse.step.activity.answer"); cid = page.evaluate("window.__pachynapse.step.card.id")
     page.locator('.option', has_text=ans).click(); page.screenshot(path=f'{out}/felt.png', full_page=True)
     assert page.locator('[data-action=felt]').count() == 3
     page.click('[data-action=felt][data-v=lucky]')
-    st = page.evaluate(f"(s => [s.session.progress['{cid}'].box, !!s.session.progress['{cid}'].fsrs, s.session.queue.some(i => i.id === '{cid}' && i.retry)])(window.__elefiches.state)")
+    st = page.evaluate(f"(s => [s.session.progress['{cid}'].box, !!s.session.progress['{cid}'].fsrs, s.session.queue.some(i => i.id === '{cid}' && i.retry)])(window.__pachynapse.state)")
     assert st == [1, True, True], st
     page.click('[data-action=quit]')
 
@@ -462,26 +462,26 @@ with sync_playwright() as p:
     assert page.evaluate("document.documentElement.lang") == 'fr'
     # ---- version 10 : contrôle du paquet, course, match amical, rappel, sauvegarde et restauration ----
     page.wait_for_selector('.deck')
-    did = page.evaluate("window.__elefiches.state.decks.find(d => d.name === 'A2+ test').id")
+    did = page.evaluate("window.__pachynapse.state.decks.find(d => d.name === 'A2+ test').id")
     card = page.locator(f'.deck:has([data-action=herd][data-id="{did}"])')
     # la progression survit au rechargement de la page : c'est la condition de toute la méthode
-    before = page.evaluate(f"JSON.stringify(Object.entries(window.__elefiches.state.progress['{did}']).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.box, v.fsrs.due]).sort())")
+    before = page.evaluate(f"JSON.stringify(Object.entries(window.__pachynapse.state.progress['{did}']).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.box, v.fsrs.due]).sort())")
     page.reload(); page.wait_for_selector('.deck')
-    after = page.evaluate(f"JSON.stringify(Object.entries(window.__elefiches.state.progress['{did}']).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.box, v.fsrs.due]).sort())")
+    after = page.evaluate(f"JSON.stringify(Object.entries(window.__pachynapse.state.progress['{did}']).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.box, v.fsrs.due]).sort())")
     assert before == after and len(before) > 500, 'la progression doit être retrouvée à l’identique après rechargement'
     # course avec la souris : cinq bonnes réponses, une erreur, puis la fin du temps
     card.locator('[data-action=race]').click(); page.wait_for_selector('.track .hare svg'); page.screenshot(path=f'{out}/race.png')
     for k in range(6):
-        a_ = page.evaluate("(a => [a.options, a.answer])(window.__elefiches.state.race.activity)")
+        a_ = page.evaluate("(a => [a.options, a.answer])(window.__pachynapse.state.race.activity)")
         i = a_[0].index(a_[1]); page.locator('[data-action=race-pick]').nth(i if k != 2 else (i + 1) % len(a_[0])).click()
         if k == 2: page.wait_for_timeout(1000)
-    assert page.evaluate("[window.__elefiches.state.race.score, window.__elefiches.state.race.miss]") == [5, 1]
-    page.evaluate("window.__elefiches.state.race.startAt -= 61000"); page.wait_for_selector('.done'); page.screenshot(path=f'{out}/race_done.png')
-    assert page.evaluate(f"window.__elefiches.state.progress['{did}']._race.best") == 5
+    assert page.evaluate("[window.__pachynapse.state.race.score, window.__pachynapse.state.race.miss]") == [5, 1]
+    page.evaluate("window.__pachynapse.state.race.startAt -= 61000"); page.wait_for_selector('.done'); page.screenshot(path=f'{out}/race_done.png')
+    assert page.evaluate(f"window.__pachynapse.state.progress['{did}']._race.best") == 5
     page.click('[data-action=home]'); assert 'record 5' in card.locator('[data-action=race]').inner_text()
     # match amical contre les crocodiles : ouvert quand toutes les défenses sont gagnées
     assert card.locator('.chlock .croc').count() == 1 and not card.locator('[data-action=friendly]').count()
-    page.evaluate(f"(S => {{ const P = S.progress['{did}']; P._stages = {{}}; for (let i = 1; i <= 9; i++) P._stages[i] = Date.now(); window.__elefiches.rerender(); }})(window.__elefiches.state)")
+    page.evaluate(f"(S => {{ const P = S.progress['{did}']; P._stages = {{}}; for (let i = 1; i <= 9; i++) P._stages[i] = Date.now(); window.__pachynapse.rerender(); }})(window.__pachynapse.state)")
     card.locator('[data-action=friendly]').click(); kf = play(page, right=True); page.screenshot(path=f'{out}/friendly_done.png', full_page=True)
     assert page.locator('.done .duo .croc').count() == 1 and 'Éléphants' in page.inner_text('.done'), page.inner_text('.done')
     page.click('.done [data-action=home]')
@@ -506,9 +506,9 @@ with sync_playwright() as p:
     fresh.set_input_files('input[data-file=backup]', bpath); fresh.wait_for_selector('.bkask')       # la restauration demande une confirmation
     assert fresh.locator('.bkask li').count() >= 2 and 'nouveau paquet' in fresh.inner_text('.bkask'); fresh.screenshot(path=f'{out}/backup_ask.png', full_page=True)
     fresh.click('[data-action=backup-yes]'); fresh.wait_for_selector('.banner.good')
-    got = fresh.evaluate(f"(S => [S.decks.length, JSON.stringify(Object.entries(S.progress['{did}']).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.box, v.fsrs.due]).sort()), S.progress['{did}']._race.best])(window.__elefiches.state)")
+    got = fresh.evaluate(f"(S => [S.decks.length, JSON.stringify(Object.entries(S.progress['{did}']).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.box, v.fsrs.due]).sort()), S.progress['{did}']._race.best])(window.__pachynapse.state)")
     assert got[1] == after and got[2] == 5 and got[0] >= 2, 'la restauration doit rendre les paquets et toute la progression'
-    fresh.reload(); fresh.wait_for_selector('.deck'); assert fresh.evaluate(f"Object.keys(window.__elefiches.state.progress['{did}']).length") > 50, 'la progression restaurée est enregistrée'
+    fresh.reload(); fresh.wait_for_selector('.deck'); assert fresh.evaluate(f"Object.keys(window.__pachynapse.state.progress['{did}']).length") > 50, 'la progression restaurée est enregistrée'
     fresh.set_input_files('input[data-file=backup]', zpath); fresh.wait_for_selector('.banner.warn')
     import json as _json
     bad = _json.load(open(bpath, encoding='utf-8')); P = bad['progress'][did]
@@ -518,13 +518,13 @@ with sync_playwright() as p:
     fresh.set_input_files('input[data-file=backup]', badpath); fresh.wait_for_selector('.bkask'); fresh.click('[data-action=backup-yes]'); fresh.wait_for_selector('.banner.good')
     fresh.reload(); fresh.wait_for_selector('.deck'); fresh.wait_for_timeout(1500)
     assert 'localhost' in fresh.url and not fresh.locator('#pwn1, #pwn2, meta[http-equiv=refresh]').count(), 'une sauvegarde forgée ne doit rien injecter'
-    assert fresh.evaluate(f"(P => [P._race.best, P['{k0}'].box <= 5, P['{k0}'].fsrs.due < Date.now() + 6 * 365 * 86400000])(window.__elefiches.state.progress['{did}'])") == [5, True, True]
+    assert fresh.evaluate(f"(P => [P._race.best, P['{k0}'].box <= 5, P['{k0}'].fsrs.due < Date.now() + 6 * 365 * 86400000])(window.__pachynapse.state.progress['{did}'])") == [5, True, True]
     # confidentialité : la page dit ce qui est enregistré, et « tout effacer » vide vraiment l'appareil
     fresh.click('[data-action=privacy]'); fresh.wait_for_selector('.privacy dl'); assert 'GitHub' in fresh.inner_text('.privacy') and 'cookie' in fresh.inner_text('.privacy').lower()
     fresh.click('[data-action=wipe]'); fresh.click('[data-action=wipe-yes]'); fresh.wait_for_timeout(300)
     assert fresh.locator('.privacy').count(), 'un double-clic ne doit pas tout effacer'
     fresh.wait_for_timeout(900); fresh.click('[data-action=wipe-yes]'); fresh.wait_for_selector('.deck')
-    assert fresh.evaluate("(S => [S.decks.length, S.decks[0].demo === true, Object.keys(S.progress[S.decks[0].id] || {}).length])(window.__elefiches.state)") == [1, True, 0], 'après effacement : seulement la démonstration, sans progression'
+    assert fresh.evaluate("(S => [S.decks.length, S.decks[0].demo === true, Object.keys(S.progress[S.decks[0].id] || {}).length])(window.__pachynapse.state)") == [1, True, 0], 'après effacement : seulement la démonstration, sans progression'
     fresh.reload(); fresh.wait_for_selector('.deck'); assert fresh.locator('.deck').count() == 1
     fresh.close()
     # espace enseignant : contrôle automatique du paquet et prompt de correction
@@ -546,9 +546,9 @@ with sync_playwright() as p:
         # le lien reste dans l'adresse : une icône posée sur l'écran d'accueil rouvre ainsi le paquet, sans doublon ni perte
         assert '?paquet=_test' in p2.url
         p2.locator('[data-action=start]').first.click(); p2.wait_for_selector('.intro'); p2.click('[data-action=next]'); p2.click('[data-action=quit]')
-        seen = p2.evaluate("(S => Object.keys(S.progress[S.decks[0].id]).length)(window.__elefiches.state)"); assert seen >= 1
+        seen = p2.evaluate("(S => Object.keys(S.progress[S.decks[0].id]).length)(window.__pachynapse.state)"); assert seen >= 1
         p2.reload(); p2.wait_for_selector('.deck')
-        assert p2.locator('.deck').count() == 1 and p2.evaluate("(S => Object.keys(S.progress[S.decks[0].id]).length)(window.__elefiches.state)") == seen, 'rouvrir le lien garde la progression'
+        assert p2.locator('.deck').count() == 1 and p2.evaluate("(S => Object.keys(S.progress[S.decks[0].id]).length)(window.__pachynapse.state)") == seen, 'rouvrir le lien garde la progression'
         p2.screenshot(path=f'{out}/student_link.png', full_page=True)
         p2.set_input_files('input[data-file=packet]', zpath); p2.locator('.deck').nth(1).wait_for()
         assert p2.locator('.deck').nth(1).locator('.prairie').count() == 1

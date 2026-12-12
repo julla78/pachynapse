@@ -7,12 +7,12 @@ import sys, re
 from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[  ]', ' ', (x or '').replace('’', "'"))).strip()
 FORCE = """async ([word, want]) => {
-  const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
   let a = null; for (let turn = 0; turn < 8 && !(a && a.ask === want); turn++) a = m.buildActivity(d, card, 3, Math.random, { force: 'type', vary: true, turn });
-  const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__elefiches.rerender(); return a.ask; }"""
+  const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__pachynapse.rerender(); return a.ask; }"""
 
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR'); page = c.new_page()
@@ -55,10 +55,10 @@ with sync_playwright() as p:
 
     # ---- 2. Rattrapage en images.
     RATT = """async ([word, wrong, drop]) => {
-      const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word), o = d.cards.find(c => c.word === wrong);
+      const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word), o = d.cards.find(c => c.word === wrong);
       let a = null; for (let i = 0; i < 40 && !(a && a.pics); i++) a = m.buildActivity(d, card, 1, Math.random, { force: 'qcm', contrast: { text: m.meaning(o, d.help), id: o.id } });
       if (drop) a.pics[m.meaning(o, d.help)] = '';
-      const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__elefiches.rerender(); return a.options.length; }"""
+      const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; window.__pachynapse.rerender(); return a.options.length; }"""
     for wrong in ('Réserver', 'Payer', 'Boire'):
         assert page.evaluate(RATT, ['Commander', wrong, False]) == 2
         page.wait_for_selector('.options .option.pic img'); page.wait_for_timeout(200)

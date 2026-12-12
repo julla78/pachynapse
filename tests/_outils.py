@@ -21,7 +21,7 @@ for _name in ('new_page', 'new_context'):
 _click = Page.click
 def _next(self, selector, **kw):
     if 'data-action=next' in selector:
-        try: self.evaluate("(() => { const f = window.__elefiches?.state?.feedback; if (f && f.holdUntil) f.holdUntil = 0; document.querySelector('.hold[aria-disabled]')?.removeAttribute('aria-disabled'); })()")
+        try: self.evaluate("(() => { const f = window.__pachynapse?.state?.feedback; if (f && f.holdUntil) f.holdUntil = 0; document.querySelector('.hold[aria-disabled]')?.removeAttribute('aria-disabled'); })()")
         except Exception: pass
     return _click(self, selector, **kw)
 Page.click = _next

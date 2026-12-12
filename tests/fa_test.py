@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
-S = 'window.__elefiches.state'
+S = 'window.__pachynapse.state'
 TMP = tempfile.mkdtemp(); atexit.register(shutil.rmtree, TMP, True)
 flat = lambda x: re.sub(r'\s+', ' ', re.sub(r'[\u00a0\u202f]', ' ', (x or '').replace('’', "'"))).strip()
 def until(page, expr, ms=8000):      # attente par relectures : la politique de sécurité du site interdit l'évaluation de texte dans la page
@@ -23,7 +23,7 @@ def until(page, expr, ms=8000):      # attente par relectures : la politique de 
     raise AssertionError('attente dépassée : ' + expr)
 
 HIST = {"lang": "en", "word": "history", "partial": True, "same": "L'Histoire", "other": "Une histoire (pour enfants, par exemple)", "alt": "story"}
-FLE = {"elefiches": 1, "name": "Mots qui ressemblent (A2)", "lang": "fr", "level": "A2", "cards": [
+FLE = {"pachynapse": 1, "name": "Mots qui ressemblent (A2)", "lang": "fr", "level": "A2", "cards": [
   {"word": "Actuellement", "definition": "En ce moment.", "pos": "adverbe", "examples": ["Il travaille [actuellement] à Paris.", "[Actuellement], je cherche un stage."], "falseFriend": {"lang": "en", "word": "actually", "right": "en fait", "checked": True}},
   {"word": "En fait", "definition": "En réalité.", "pos": "adverbe", "examples": ["[En fait], je préfère le thé.", "Il est gentil, [en fait]."]},
   {"word": "Attendre", "definition": "Rester jusqu'à l'arrivée de quelqu'un.", "pos": "verbe", "examples": ["Je vais [attendre] le bus.", "Tu peux m'[attendre] ici ?"], "falseFriend": [{"lang": "anglais", "word": "attend", "right": "assister à"}, {"lang": "es", "word": "atender", "right": "s'occuper de"}]},
@@ -35,11 +35,11 @@ quickly;rapidement;He runs quickly.;Come quickly.;adverbe;;;
 slowly;lentement;She walks slowly.;Speak slowly, please.;adverbe;;;
 often;souvent;I often cook.;We often meet.;adverbe;;;
 """
-INTRO = """word => { const S = window.__elefiches.state, st = window.__elefiches.step; st.card = S.session.deck.cards.find(c => c.word === word); st.activity = null; st.intro = true; S.local = null; S.feedback = null; window.__elefiches.rerender(); }"""
-FORCE = """async ([word, type]) => { const m = await import('./js/session.js'), S = window.__elefiches.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
-  const a = m.buildActivity(d, card, 1, Math.random, { force: type }); const st = window.__elefiches.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; S.gate = true; window.__elefiches.rerender(); return a.type; }"""
+INTRO = """word => { const S = window.__pachynapse.state, st = window.__pachynapse.step; st.card = S.session.deck.cards.find(c => c.word === word); st.activity = null; st.intro = true; S.local = null; S.feedback = null; window.__pachynapse.rerender(); }"""
+FORCE = """async ([word, type]) => { const m = await import('./js/session.js'), S = window.__pachynapse.state, d = S.session.deck, card = d.cards.find(c => c.word === word);
+  const a = m.buildActivity(d, card, 1, Math.random, { force: type }); const st = window.__pachynapse.step; st.card = card; st.activity = a; st.intro = false; S.local = null; S.feedback = null; S.gate = true; window.__pachynapse.rerender(); return a.type; }"""
 # File de la séance : liste de mots qui attendent encore une question.
-QUEUE = """words => { const S = window.__elefiches.state, d = S.session.deck; S.session.queue = words.map(w => ({ id: d.cards.find(c => c.word === w).id, kind: 'quiz', first: true })); return S.session.queue.length; }"""
+QUEUE = """words => { const S = window.__pachynapse.state, d = S.session.deck; S.session.queue = words.map(w => ({ id: d.cards.find(c => c.word === w).id, kind: 'quiz', first: true })); return S.session.queue.length; }"""
 def deck(page, name): return f"{S}.decks.find(d => d.name === '{name}')"
 def unfold(page): page.wait_for_selector('.intro details.ffnote'); page.click('.intro details.ffnote > summary'); page.wait_for_selector('.intro details.ffnote[open] p')      # à la découverte, les lignes s'ouvrent au toucher
 def card(page, name, word): return page.evaluate(f"{S}.decks.find(d => d.name === '{name}').cards.find(c => c.word === '{word}').falseFriend || null")
@@ -159,7 +159,7 @@ with sync_playwright() as p:
     assert page.eval_on_selector_all('#app .placelist button', 'els => els.map(e => e.getAttribute("aria-pressed"))') == ['true', 'true', 'true']
     page.screenshot(path=f'{out}/fa-3b-autre.png')
     page.locator('[data-action=lang-pick]', has_text='Español').click(); page.wait_for_timeout(100)
-    page.click('[data-action=lang-go]'); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    page.click('[data-action=lang-go]'); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     assert page.evaluate(f"[{S}.langs, {S}.langsAsked, {S}.langsOther]") == [['en'], ['en', 'es'], True], '« Autre » gardé, sans langue ajoutée'
 
     # « En fait » attend encore une question : la ligne, qui le contient, n'est pas montrée.
@@ -234,7 +234,7 @@ with sync_playwright() as p:
     row = page.locator('details.settings[data-k=set]'); row.scroll_into_view_if_needed(); row.screenshot(path=f'{out}/fa-6-reglages.png')
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     # Le paquet ne redemande rien ; les deux langues donnent deux lignes.
-    page.click(f'[data-action=start][data-id="{did}"]'); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    page.click(f'[data-action=start][data-id="{did}"]'); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     assert page.evaluate(QUEUE, ['Un café']) == 1
     page.evaluate(INTRO, 'Attendre'); unfold(page)
     assert [flat(x) for x in page.locator('.intro .ffnote p').all_inner_texts()] == ['En anglais, « attend » se traduit par « assister à ».', "En espagnol, « atender » se traduit par « s'occuper de »."] and page.locator('.intro .ffnote svg').count() == 1
@@ -246,7 +246,7 @@ with sync_playwright() as p:
     assert card(page, 'Adverbs (A2)', 'actually') == [{'lang': 'fr', 'word': 'actuellement', 'right': 'currently'}]
     # Tant que l'enseignant n'a pas confirmé la note, l'étudiant ne voit ni la question des langues, ni la note (décision du 2 décembre).
     page.goto('about:blank'); page.goto(url); page.wait_for_selector('.deck'); page.evaluate(f"{S}.help = 'fr'")
-    did = page.evaluate(f"{deck(page, 'Adverbs (A2)')}.id"); page.click(f'[data-action=start][data-id="{did}"]'); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    did = page.evaluate(f"{deck(page, 'Adverbs (A2)')}.id"); page.click(f'[data-action=start][data-id="{did}"]'); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     assert page.locator('[data-action=lang-go]').count() == 0, 'note non confirmée : la langue n\'est pas demandée'
     page.evaluate(INTRO, 'actually'); page.wait_for_selector('.intro'); assert page.locator('.ffnote').count() == 0, 'note non confirmée : pas montrée'
     confirm(page, 'Adverbs (A2)')
@@ -260,7 +260,7 @@ with sync_playwright() as p:
     assert page.evaluate(PRESSED) == [['Français', 'true'], ['Autre', 'false']]
     page.click('[data-action=lang-none]'); page.wait_for_timeout(100)
     assert page.evaluate(PRESSED) == [['Français', 'true'], ['Autre', 'true']]
-    page.click('[data-action=lang-go]'); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    page.click('[data-action=lang-go]'); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     assert page.evaluate(f"[{S}.langs, {S}.langsAsked]") == [['en', 'es', 'fr'], ['en', 'es', 'fr']]
     assert page.evaluate(QUEUE, ['often']) == 1
     for _ in range(6):
@@ -272,7 +272,7 @@ with sync_playwright() as p:
     assert flat(page.inner_text('.intro .ffnote p')) == 'En français, « actuellement » se traduit par « currently ».'
 
     # ---- 4. Paquet à jours conseillés : la question vient avant le positionnement ; une langue écrite par l'enseignant garde son nom.
-    PLAN = {"elefiches": 1, "name": "Avec un plan (A2)", "lang": "fr", "level": "A2", "days": 6, "cards": [
+    PLAN = {"pachynapse": 1, "name": "Avec un plan (A2)", "lang": "fr", "level": "A2", "days": 6, "cards": [
       {"word": "Une caméra", "definition": "Appareil qui filme.", "pos": "nom", "gender": "f", "examples": ["Elle filme avec une [caméra].", "La [caméra] est neuve."], "falseFriend": [{"lang": "Italien", "word": "camera", "right": "une chambre"}]},
       {"word": "Un stylo", "definition": "Objet pour écrire.", "pos": "nom", "gender": "m", "examples": ["J'écris avec un [stylo].", "Ce [stylo] est bleu."]},
       {"word": "Un cahier", "definition": "Feuilles reliées pour écrire.", "pos": "nom", "gender": "m", "examples": ["J'ouvre mon [cahier].", "Ce [cahier] est plein."]}]}
@@ -290,7 +290,7 @@ with sync_playwright() as p:
 
     # ---- 5. Relecture de cybersécurité (2 décembre) : la question ne tourne jamais en rond, même avec trop de langues.
     L25 = ['langue ' + x for x in 'abcdefghijklmnopqrstuvwxy']
-    MANY = {"elefiches": 1, "name": "Trop de langues (A2)", "lang": "fr", "level": "A2", "cards": [
+    MANY = {"pachynapse": 1, "name": "Trop de langues (A2)", "lang": "fr", "level": "A2", "cards": [
       {"word": "mot" + 'abcdefghijklmnopqrstuvwxy'[i], "definition": "Sens numéro " + 'abcdefghijklmnopqrstuvwxy'[i] + ".", "pos": "nom", "gender": "m", "examples": ["Voici [mot" + 'abcdefghijklmnopqrstuvwxy'[i] + "]."], "falseFriend": [{"lang": l, "word": "x", "right": "y"}]} for i, l in enumerate(L25)]}
     path = os.path.join(TMP, 'many.json'); open(path, 'w', encoding='utf-8').write(json.dumps(MANY, ensure_ascii=False))
     load(page, path, 'Trop de langues (A2)', 'fr', 'A2'); confirm(page, 'Trop de langues (A2)')
@@ -299,12 +299,12 @@ with sync_playwright() as p:
     did = page.evaluate(f"{deck(page, 'Trop de langues (A2)')}.id"); page.click(f'[data-action=start][data-id="{did}"]'); page.wait_for_selector('[data-action=lang-go]')
     assert page.locator('[data-action=lang-pick]').count() == 10 and page.locator('[data-action=lang-pick]').all_inner_texts()[:2] == ['English', 'Español'], 'huit langues du paquet au plus, après l\'anglais et l\'espagnol, toujours proposés (3 décembre)'
     assert page.evaluate("document.activeElement && document.activeElement.tagName") == 'H1', 'le titre reçoit le focus'
-    page.click('[data-action=lang-go]'); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    page.click('[data-action=lang-go]'); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     assert page.locator('[data-action=lang-go]').count() == 0, 'la séance s\'ouvre : la question n\'est pas reposée'
     asked = page.evaluate(f"{S}.langsAsked"); assert len(asked) == 30 and asked[-10:] == ['en', 'es'] + L25[:8], asked
     assert len(page.evaluate(f"{deck(page, 'Trop de langues (A2)')}.cards.filter(c => c.falseFriend)")) == 25, 'rien n\'est retiré du paquet'
     page.wait_for_timeout(500); page.goto('about:blank'); page.goto(url); page.wait_for_selector('.deck')
-    page.click(f'[data-action=start][data-id="{did}"]'); until(page, f"!!{S}.session && !!window.__elefiches.step")
+    page.click(f'[data-action=start][data-id="{did}"]'); until(page, f"!!{S}.session && !!window.__pachynapse.step")
     assert page.locator('[data-action=lang-go]').count() == 0, 'ni au rechargement'
 
     # ---- 6. Un fichier reçu par l'enseignant ne se confirme pas lui-même ; une note déjà confirmée ici le reste, sauf si le mot de la fiche a changé.
