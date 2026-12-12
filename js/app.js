@@ -30,7 +30,7 @@ const siteBase = () => location.origin + location.pathname.replace(/[^/]*\.html$
 const plainSp = s => String(s).replace(/\u00a0/g, ' ');      // espaces insécables de l'interface ramenées à des espaces simples
 const colon = () => (uiLang() === 'fr' ? '\u00a0:' : ':');      // « Exemple : » en français, « Example: » en anglais et en espagnol
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { locked: GATED, lang: 'auto', minutes: 5, maxNew: 3, help: 'fr', sound: true, voice: true, remind: { time: '18:00', days: 'daily' }, savedAt: 0, decks: [], progress: {}, view: 'home', notice: null, toast: null, confirmReset: null, confirmDel: null, editId: null, cardId: null, draft: {}, local: null, gate: false, builder: { lang: 'fr', level: '', topic: '', count: 20, words: '', grid: '3x3', examples: 4, langs: '' }, sheets: [], loose: [], perm: 0, sandbox: false, sbDays: 0, confirmSb: false, measure: emptyMeasure(), planId: null, stepAt: 0, langs: [], langsAsked: [], langsOther: false, langsFor: null, hello: null, helloDue: null };
+const S = { locked: GATED, lang: 'auto', minutes: 5, maxNew: 3, help: 'fr', sound: true, voice: true, remind: { time: '18:00', days: 'daily' }, savedAt: 0, decks: [], progress: {}, view: 'home', notice: null, toast: null, confirmReset: null, confirmDel: null, editId: null, cardId: null, draft: {}, local: null, gate: false, builder: { lang: 'fr', level: '', topic: '', count: 20, words: '', grid: '3x3', examples: 4, langs: '' }, sheets: [], loose: [], perm: 0, sandbox: false, sbDays: 0, confirmSb: false, measure: emptyMeasure(), planId: null, stepAt: 0, langs: [], langsAsked: [], langsOther: false, langsFor: null, hello: null, helloDue: null, done: [], noDemo: false, menuId: null, dropId: null, resetFrom: null, finUndo: null, finOpen: false };
 // Langue des consignes et du feedback. En mode automatique : français jusqu'au niveau B1,
 // langue apprise à partir de B2 (règle fixée par la responsable du projet). L'étudiant peut toujours choisir lui-même.
 function uiLang() {
@@ -312,14 +312,15 @@ async function load() {
   const sb = TEACHER ? await store.get('essai') : null;      // l'interface étudiant ignore toujours le mode essai
   S.sandbox = !!(sb && typeof sb === 'object' && sb.on === true); S.sbDays = S.sandbox && typeof sb.days === 'number' && Number.isFinite(sb.days) ? Math.max(0, Math.min(36500, sb.days)) : 0;
   S.measure = cleanMeasure(await store.get(mkey()));      // vitesse et réussite mesurées sur cet appareil (plan personnel)
-  Object.assign(S, { lang: set.lang || 'auto', minutes: set.minutes || 5, maxNew: set.maxNew || 3, help: set.help || 'fr', sound: set.sound ?? true, voice: set.voice ?? true, remind: { time: '18:00', days: 'daily', ...(set.remind || {}) }, savedAt: set.savedAt || 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true });
+  Object.assign(S, { lang: set.lang || 'auto', minutes: set.minutes || 5, maxNew: set.maxNew || 3, help: set.help || 'fr', sound: set.sound ?? true, voice: set.voice ?? true, remind: { time: '18:00', days: 'daily', ...(set.remind || {}) }, savedAt: set.savedAt || 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
   // Accueil de Pachy : une animation à la première ouverture du jour, jamais dans l'espace enseignant, jamais si l'appareil
   // demande moins d'animations. Le sac des animations reste sur l'appareil, hors de la sauvegarde ; il ne dépend d'aucun résultat.
   if (!TEACHER && !reduced()) { const g = await store.get('pachy'), was = g && typeof g === 'object' && !Array.isArray(g) ? g : {}; if (was.day !== localDay()) S.helloDue = was; }
   const saved = (await store.get('decks')) || [];
   // Un paquet abîmé dans le stockage ne doit pas empêcher les autres de s'ouvrir : il est laissé de côté.
   S.decks = (Array.isArray(saved) ? saved : []).flatMap(d => { try { return d && typeof d === 'object' ? [prepare(d)] : []; } catch (e) { console.error(e); return []; } });
-  if (!S.decks.length) { S.decks = [demoDeck()]; await saveDecks(); }
+  // Appareil sans paquet : la démonstration arrive, sauf si l'étudiant a lui-même vidé sa liste (elle ne revient pas à chaque ouverture).
+  if (!S.decks.length && !S.noDemo) { S.decks = [demoDeck()]; await saveDecks(); }
   // Démonstration d'une ancienne version (aucune image, autre nombre de fiches) : remplacée par l'actuelle. Les mots
   // communs gardent leur progression ; un paquet de démonstration que l'enseignant a illustré, renommé ou modifié n'est pas touché.
   else {
@@ -347,6 +348,7 @@ async function load() {
     if (add.length) { for (const [c, o] of add) o.image2 = c.image2; if (pristineDemo(old)) await saveDecks(); else for (const [, o] of add) delete o.image2; } }
   { const fresh = demoDeck(), old = S.decks.find(d => d.demo === true && d.id === fresh.id && !d.days && pristineDemo(d)); if (old) { old.days = fresh.days; await saveDecks(); } }
   for (const d of S.decks) S.progress[d.id] = cleanProgress(await store.get(pkey(d.id)));     // état reconstruit champ par champ : rien de forgé n'atteint l'écran
+  S.done = S.done.filter(id => S.decks.some(d => d.id === id));      // un paquet retiré puis rouvert par son lien revient comme un paquet neuf, jamais « fini »
   // Lien de partage : « …/?paquet=logement-a2 » ouvre le fichier paquets/logement-a2.json rangé à côté de l'application
   // L'étudiant n'a rien d'autre à faire que d'ouvrir le lien. Seul le dossier paquets/ du site est lu, en JSON strict.
   const ref = new URLSearchParams(location.search).get('paquet');
@@ -360,7 +362,7 @@ async function load() {
       S.progress[deck.id] ??= cleanProgress(await store.get(pkey(deck.id)));      // la progression d'abord : un redessin entre les deux ne doit jamais trouver un paquet sans elle
       await hardenImages(deck); keepDoubts(deck);
       S.decks = [...S.decks.filter(d => d.id !== deck.id && !(pristineDemo(d) && !S.sandbox && !Object.keys(S.progress[d.id] || {}).filter(k => !k.startsWith('_')).length)), deck];
-      await saveDecks(); S.notice = { text: t('opened', deck.name) };
+      await saveDecks(); S.notice = { text: t(isDone(deck.id) ? 'finLink' : 'opened', deck.name) }; S.finOpen = isDone(deck.id);      // un lien ne relance pas un paquet fini : il dit où le reprendre
     } catch { S.notice = { bad: true, text: t('errLink') }; }
   }
   if (TEACHER && location.hash !== '#accueil') S.view = 'teacher';
@@ -382,7 +384,7 @@ function keepDoubts(deck) {
   for (const c of deck.cards) if (c.tonic === 'ask' && old.lang === deck.lang && Object.hasOwn(old.byId, c.id) && old.byId[c.id].word === c.word && old.byId[c.id].tonic === true) c.tonic = true;
 }
 const saveDecks = () => store.set('decks', S.decks.map(serialize));
-const saveSettings = () => store.set('settings', { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, sound: S.sound, voice: S.voice, remind: S.remind, savedAt: S.savedAt, langs: S.langs, langsAsked: S.langsAsked, langsOther: S.langsOther });
+const saveSettings = () => store.set('settings', { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, sound: S.sound, voice: S.voice, remind: S.remind, savedAt: S.savedAt, langs: S.langs, langsAsked: S.langsAsked, langsOther: S.langsOther, done: S.done, noDemo: S.noDemo });
 // « Autres langues que je parle » : une liste courte de codes ou de noms de langue, relue champ par champ.
 function langList(v) { return [...new Set((Array.isArray(v) ? v.slice(-400) : []).map(friendLang).filter(Boolean))].slice(-60); }      // les soixante dernières : une langue nouvelle n'est jamais refusée
 // Mode essai (espace enseignant seulement) : la progression d'essai est rangée sous une autre clé que la vraie.
@@ -505,6 +507,7 @@ function matchLine(d, P) {
   return `<button class="secondary challenge" data-action="friendly" data-id="${d.id}">${croc(22)}<span>${t('fmBtn')}${P._match?.best ? ` <span class="meta">${t('raceBest', +P._match.best || 0)}</span>` : ''}</span></button>`;
 }
 function startFriendly(id) {
+  if (isDone(id)) return;
   const deck = S.decks.find(d => d.id === id), P = S.progress[id]; deck.help = helpFor(deck);
   const pool = deck.cards.filter(c => !isNew(P[c.id])).map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
   S.session = new Challenge(deck, P, pool); S.session.friendly = true;
@@ -527,8 +530,15 @@ function pendingStage(d, P) {
 // un pas posé sur une carte ne vaut que pour elle. L'ancien réglage commun (« Appétit du jour ») sert de valeur de départ.
 const planned = d => !!d?.days;
 // Jours du rappel : ceux que l'étudiant a cochés ; tant qu'il n'a rien choisi, les jours conseillés (tous avec un plan, un sur deux sinon).
-const myDays = () => remDays(S.remind.days, S.decks.some(planned));
+const myDays = () => remDays(S.remind.days, live().some(planned));
 // Une liste est commencée dès qu'une fiche a été vue ou qu'un plan existe : c'est alors seulement qu'il y a quelque chose à effacer.
+// ---------- Paquets finis (page de l'étudiant) ----------
+// « Fini » est une liste d'identifiants rangée dans les réglages, pas une marque dans la progression : le nettoyage de la
+// progression (cleanProgress) ne garde que les marques qu'il connaît, et « Recommencer à zéro » vide tout. Rien n'est effacé :
+// le paquet et sa progression restent tels quels. L'espace enseignant ignore cette liste (il montre toujours tous les paquets).
+const doneList = v => [...new Set((Array.isArray(v) ? v.slice(-400) : []).map(safeKey).filter(Boolean))].slice(-200);
+const isDone = id => !TEACHER && S.done.includes(id);
+const live = () => (TEACHER ? S.decks : S.decks.filter(d => !S.done.includes(d.id)));      // les paquets en cours : seuls à compter dans les séances, les rappels et les révisions
 const started = id => { const P = S.progress[id] || {}; return !!P._plan || Object.keys(P).some(k => !k.startsWith('_')); };
 const resetLink = (d, label) => (S.confirmReset === d.id
   ? `<button class="link danger" data-action="reset-yes" data-id="${d.id}">${t('resetSure')}</button>`
@@ -575,11 +585,12 @@ const ratesFor = d => { const R = rates(S.measure); return R.timed ? R : { ...R,
 // Révisions que les autres paquets demanderont pendant ce plan, en minutes par jour : elles se font depuis leur carte.
 function otherReviews(d, now = Date.now()) {
   const R = rates(S.measure), until = now + d.days * DAY; let n = 0;
-  for (const o of S.decks) if (o.id !== d.id) for (const c of o.cards) { const st = S.progress[o.id]?.[c.id]; if (!isNew(st) && (!st.fsrs || st.fsrs.due <= until)) n++; }
+  for (const o of live()) if (o.id !== d.id) for (const c of o.cards) { const st = S.progress[o.id]?.[c.id]; if (!isNew(st) && (!st.fsrs || st.fsrs.due <= until)) n++; }
   const m = n * (2 - R.ok) / d.days * R.sec / 60;
   return m >= 1 ? Math.round(m) : 0;
 }
 function openPlan(id, own = false) {
+  if (isDone(id)) return;
   const deck = S.decks.find(d => d.id === id && planned(d)); if (!deck || !S.progress[id]) return;
   S.planId = id; S.view = 'plan'; S.notice = null; S.ownDays = own ? Math.min(deck.days, 3) : 0; S.session = null;
   S.planOpts = { id, list: planOptions(deck, S.progress[id]) };      // les trois pas sont calculés une fois par ouverture de l'écran, pas à chaque geste
@@ -608,6 +619,7 @@ function choosePace(id, pace, days = 0, quiet = false) {
 // L'étudiant coche les mots qu'il pense déjà savoir écrire ; chacun reçoit aussitôt une question écrite (Placement).
 // Rien n'est obligatoire : il peut passer, et le plan se calcule alors sur tous les mots.
 function openPlace(id, asked = false) {
+  if (isDone(id)) return;
   const d = S.decks.find(x => x.id === id), P = S.progress[id]; if (!d || !planned(d) || !P) return;
   if (!asked && askLangs(d, { go: 'place' })) return;      // « Autres langues que je parle » : avant le positionnement, une seule fois
   if (P._plan || !d.cards.some(c => isNew(P[c.id]))) return openPlan(id);
@@ -631,6 +643,7 @@ function startPlacement() {
 // « Tout revoir aujourd'hui » : la reprise générale à la demande, une fois par jour, quand le programme du jour est fait.
 // Le nombre de mots nouveaux du jour ne change pas : seules les révisions du programme augmentent.
 function recapNow(id) {
+  if (isDone(id)) return;
   const d = S.decks.find(x => x.id === id), plan = S.progress[id]?._plan; if (!d || !planned(d) || !plan) return;
   const T = ensureDay(d); if (!T.complete || T.recap || !T.stale) return;
   plan.ask = T.d; plan.rev = Math.min(2000, (plan.rev || 0) + T.stale); saveProgress(id); startSession(id);
@@ -747,6 +760,46 @@ function planStatus(d, P) {
   return m.d >= d.days ? (m.unseen ? warn('plLateUnseen', m.unseen) : ok('plAllSeen')) : m.behind ? warn('plBehind', m.behind) : ok('plOnTime');
 }
 
+// Bouton « Plus » d'un paquet de l'accueil (page de l'étudiant) : un petit menu, puis la confirmation dans la carte elle-même.
+// Le menu est une simple liste de boutons : la touche de tabulation suffit, Échap le ferme et rend le focus au bouton.
+const DOTS = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></svg>';
+const MI = { fin: ic('<circle cx="12" cy="12" r="8.500"/><path d="M8.300 12.300l2.600 2.600 4.800-5.400"/>'), back: ic('<path d="M5 12.500a7 7 0 1 0 2.200-5.600"/><path d="M6.400 2.800v4.600h4.600"/>'), drop: ic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>') };
+const dropAsk = d => `<div class="ask" role="group" tabindex="-1" aria-label="${esc(t('dropAsk') + ' ' + t('dropWarn'))}"><p><b>${t('dropAsk')}</b> ${t('dropWarn')}</p>
+  <div class="askrow"><button type="button" class="primary yes" data-action="drop-yes" data-id="${esc(d.id)}">${MI.drop} ${t('dropYes')}</button><button type="button" class="secondary" data-action="ask-no" data-id="${esc(d.id)}">${t('cancel')}</button></div></div>`;
+function moreMenu(d) {
+  const open = S.menuId === d.id, id = esc(d.id);
+  const item = (action, icon, label, cls = '') => `<li><button type="button" class="moreitem${cls}" data-action="${action}" data-id="${id}">${icon}<span>${t(label)}</span></button></li>`;
+  // « Recommencer à zéro » garde sa confirmation (la même que dans la vue du troupeau), avec en plus « Annuler ».
+  const ask = S.dropId === d.id ? dropAsk(d) : S.resetFrom === d.id && S.confirmReset === d.id ? `<div class="ask soft" role="group" tabindex="-1" aria-label="${esc(t('reset'))}"><div class="askrow">${resetLink(d, '')}<button type="button" class="secondary" data-action="ask-no" data-id="${id}">${t('cancel')}</button></div></div>` : '';
+  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
+}
+// Le message qui suit « J'ai fini ce paquet », avec « Annuler » ; puis la liste des paquets finis, repliée, en bas de l'accueil.
+const finMsg = () => { const d = TEACHER ? null : S.decks.find(x => x.id === S.finUndo && S.done.includes(x.id));
+  return d ? `<p class="banner good finmsg" role="status"><span><b>${t('finBravo')}</b> ${esc(t('finDone', d.name))}</span><button type="button" class="link" data-action="fin-undo" data-id="${esc(d.id)}">${MI.back}${t('cancel')}</button></p>` : ''; };
+function finished() {
+  const fin = TEACHER ? [] : S.decks.filter(d => S.done.includes(d.id)), open = S.finOpen; S.finOpen = false; if (!fin.length) return '';
+  return `<details class="card settings finis" data-k="fin"${open ? ' open' : ''}><summary>${t('finTitle', fin.length)}</summary><p class="sethint">${t('finHint')}</p>
+    <ul class="finlist">${fin.map(d => `<li><h3 lang="${esc(d.lang)}">${esc(d.name)}</h3><p class="meta">${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${esc(d.level)} · ${tn('finWords', d.cards.length)}</p>
+      ${S.dropId === d.id ? dropAsk(d) : `<div class="finrow"><button type="button" class="secondary small" data-action="resume" data-id="${esc(d.id)}" aria-label="${esc(t('finResumeOf', d.name))}">${ICON.play} ${t('finResume')}</button><button type="button" class="link" data-action="drop" data-id="${esc(d.id)}" aria-label="${esc(t('dropOf', d.name))}">${MI.drop}${t('del')}</button></div>`}</li>`).join('')}</ul></details>`;
+}
+// Supprimer un paquet (page de l'étudiant) : le paquet, sa progression et ses essais quittent l'appareil. L'état change d'abord,
+// d'un seul coup ; l'enregistrement suit. Une liste vidée par l'étudiant le reste : la démonstration ne revient pas d'elle-même.
+async function dropDeck(id) {
+  const d = S.decks.find(x => x.id === id); if (!d || TEACHER) return;
+  S.decks = S.decks.filter(x => x.id !== id); delete S.progress[id]; S.done = S.done.filter(x => x !== id);
+  if (d.demo === true || !S.decks.length) S.noDemo = true;
+  for (const k of ['planId', 'placeId', 'herdId']) if (S[k] === id) S[k] = null;
+  if (S.imgId === id) { S.imgId = null; S.loose = []; S.sheets = []; }
+  if (S.langsFor?.id === id) S.langsFor = null;
+  Object.assign(S, { dropId: null, confirmReset: null, finUndo: null, notice: { text: t('dropDone') } }); render(); focusStatus();
+  await saveDecks(); await store.del('progress:' + id); await store.del('essai:' + id); await saveSettings();
+}
+const moreBtn = id => [...app.querySelectorAll('.morebtn')].find(b => b.dataset.id === id);
+const focusAsk = () => { const a = app.querySelector('.ask'); a?.focus({ preventScroll: true }); a?.scrollIntoView?.({ block: 'nearest' }); };
+const focusStatus = () => { const p = app.querySelector('.banner[role=status]'); if (p) { p.tabIndex = -1; p.focus({ preventScroll: true }); p.scrollIntoView?.({ block: 'nearest' }); } };
+// Fermer le menu sans redessiner la page : un champ en cours de saisie ou un volet ouvert ne bougent pas.
+function shutMenu() { S.menuId = null; for (const m of app.querySelectorAll('.moremenu')) m.remove(); for (const b of app.querySelectorAll('.morebtn')) b.setAttribute('aria-expanded', 'false'); }
+
 function deckCard(d) {
   if (!S.progress[d.id]) return '';      // paquet dont la progression n'est pas encore chargée : il s'affichera au prochain dessin
   const P = S.progress[d.id], s = summary(d, P), plan = planned(d), T = plan ? ensureDay(d) : null, canStart = plan ? !T?.complete : s.due + pickNew(d, P, newFor(d.id)).length > 0;
@@ -757,8 +810,9 @@ function deckCard(d) {
   const lang = esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang);
   const foot = `${plan && P._plan ? planStatus(d, P) : ''}${challengeLine(d, P, 'lock')}`;
   // Une seule barre par carte : avec un plan, la trompe mesure le programme du jour ; sans plan, elle mesure l'étape.
-  return `<article class="deck card" style="--th:${hue(d.cards[0].theme || d.name)}">
+  return `<article class="deck card${TEACHER ? '' : ' hasmore'}" style="--th:${hue(d.cards[0].theme || d.name)}">
     <div class="deckhead"><h2 lang="${d.lang}">${esc(d.name)}</h2><p class="meta"><i class="dot" aria-hidden="true"></i>${lang} · ${d.level}${d.demo ? ' · ' + t('demo') : ''}</p></div>
+    ${TEACHER ? '' : moreMenu(d)}
     ${prairie(d, s, [], !canStart, true)}
     ${plan ? planBlock(d, P, T, nextDays) : `${newRow(d)}<div class="stagebar"><span>${t('stageN', s.stage.index)}</span>${trunkBar(pct, 'idle', t('stageAria', s.stage.index, s.stage.count, s.stage.seen, s.stage.size))}</div>
     ${canStart ? `<button class="primary" data-action="start" data-id="${d.id}">${S.sandbox ? t('sbGo') : t('start', S.minutes)}</button>` : `<p class="rest">${t('nothing', nextDays)}</p>`}`}
@@ -870,21 +924,21 @@ function home() {
       ${begun ? '' : `<p class="tagline">${t('tagline')}</p>`}
       <button class="rulesbtn" data-action="rules" aria-label="${esc(t('rules'))}" title="${esc(t('rules'))}">${TROMPE}</button>${SAVANNA}</header>
     ${S.sandbox ? sandboxBar(true) : ''}${banners()}
-    <section class="decks">${S.decks.map(deckCard).join('')}</section>
+    ${finMsg()}<section class="decks">${live().map(deckCard).join('')}</section>${!TEACHER && !live().length ? `<p class="nodeck">${t('finNone')}</p>` : ''}
     <section class="tools" aria-label="${t('toolsLabel')}">
     <details class="card settings" data-k="set"><summary>${ICON.gear} ${t('settings')}</summary>
       ${setrow('appLang', seg('lang', S.lang, [['auto', t('auto')], ...Object.entries(LANG_NAMES)]))}
       <p class="sethint">${t('autoHint')}</p>
       ${setrow('help', seg('help', S.help, [['none', t('helpNone')], ...Object.entries(LANG_NAMES)]))}
       ${S.langsAsked.length ? `<div class="setrow"><span id="lgset">${t('lgTitle')}</span><div class="placelist" role="group" aria-labelledby="lgset">${S.langsAsked.map(l => `<button type="button" class="pick" data-action="lang-set" data-value="${esc(l)}" aria-pressed="${S.langs.includes(l)}"${ownLang(l)}>${esc(ownName(l))}</button>`).join('')}<button type="button" class="pick" data-action="lang-other" aria-pressed="${S.langsOther}">${t('lgOther')}</button></div></div>` : ''}
-      ${S.decks.some(d => !planned(d)) ? setrow('duration', seg('minutes', S.minutes, [3, 5, 10, 15].map(m => [m, t('min', m)]))) : ''}
+      ${live().some(d => !planned(d)) ? setrow('duration', seg('minutes', S.minutes, [3, 5, 10, 15].map(m => [m, t('min', m)]))) : ''}
       ${setrow('sound', seg('sound', S.sound ? '1' : '0', [['1', t('on')], ['0', t('off')]]))}
       ${setrow('voiceAuto', seg('voice', S.voice ? '1' : '0', [['1', t('onF')], ['0', t('offF')]]))}
       <p class="sethint">${t('voiceHint')}</p>
-      ${S.decks.filter(d => !planned(d) && started(d.id)).map(d => `<p class="resetrow">${resetLink(d, esc(t('resetOf', d.name)))}</p>`).join('')}
+      ${live().filter(d => !planned(d) && started(d.id)).map(d => `<p class="resetrow">${resetLink(d, esc(t('resetOf', d.name)))}</p>`).join('')}
     </details>
     ${backupView()}
-    ${S.decks.some(planned) ? '' : `<details class="card settings remind" data-k="rem"><summary>${ICON.bell} ${t('remTitle')}</summary>
+    ${live().some(planned) ? '' : `<details class="card settings remind" data-k="rem"><summary>${ICON.bell} ${t('remTitle')}</summary>
       <p class="sethint">${t('remIntro')}</p>
       <div class="setrow"><label for="remtime">${t('remTime')}</label><input id="remtime" type="time" data-remind="time" value="${esc(S.remind.time)}"></div>
       <div class="setrow"><span id="remdays">${t('remDays')}</span>${dayPills('aria-labelledby="remdays"')}</div>
@@ -894,6 +948,7 @@ function home() {
     </details>`}
     <label class="toolrow filelabel dropzone">${ICON.open} <span class="droptext">${t('openPacket')}<small class="drophint">${t('dropHint')}</small></span><input type="file" class="vh" data-file="packet" accept=".json,.zip,.apkg,application/json,application/zip"></label>
     </section>
+    ${finished()}
     <p class="footlinks">${TEACHER ? `<button class="link" data-action="teacher">${t('teacher')}</button>` : ''}<button class="link" data-action="privacy">${t('pvLink')}</button></p>`;
 }
 
@@ -1068,7 +1123,8 @@ async function importPacket({ files = [], text = '', name = '', lang = 'fr', lev
     S.decks = [...S.decks.filter(d => d.id !== deck.id), deck];
     await saveDecks();
     // L'étudiant lit une seule phrase (décision du 3 décembre) ; l'enseignant lit le compte, et ce qui a été écarté par le contrôle.
-    S.notice = home && !TEACHER ? { text: t('importedHome') } : { text: t('imported', deck.name, deck.cards.length, deck.skipped) + fromFile + (lost ? ' ' + t('importedLost', lost) : ''), sort: sortNotice(deck) };
+    if (isDone(deck.id)) S.finOpen = true;      // paquet déjà fini, rouvert depuis un fichier : il reste fini, et l'accueil dit où le reprendre
+    S.notice = home && !TEACHER ? { text: isDone(deck.id) ? t('finLink', deck.name) : t('importedHome') } : { text: t('imported', deck.name, deck.cards.length, deck.skipped) + fromFile + (lost ? ' ' + t('importedLost', lost) : ''), sort: sortNotice(deck) };
     const toCheck = S.sheets.length || S.loose.length || deck.cards.some(c => c.image || c.sheet);   // toute image se vérifie d'un coup d'œil
     S.imgId = deck.id; if (!moved()) S.view = toCheck && !home ? 'images' : 'home';      // un autre écran ouvert pendant un long import (séance, jeu, plan) n'est pas remplacé
   } catch (e) {
@@ -1473,7 +1529,7 @@ const iosSafari = () => /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator
 function saveBackup() {
   if (S.sandbox) return;      // une sauvegarde contient la vraie progression, jamais des essais
   const d = new Date(), name = `pachynapse-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
-  download(name, makeBackup({ decks: S.decks.map(serialize), progress: S.progress, settings: { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help } }), false);
+  download(name, makeBackup({ decks: S.decks.map(serialize), progress: S.progress, settings: { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, done: S.done } }), false);      // « fini » voyage avec les réglages : le fichier garde sa forme
   S.savedAt = Date.now(); saveSettings(); S.notice = { text: t('bkSaved', name) }; render();
 }
 // Restauration en deux temps : on lit le fichier, on montre ce qu'il changerait, et l'étudiant confirme.
@@ -1481,12 +1537,12 @@ async function restoreBackup(file) {
   if (S.sandbox) return;
   const b = file.size < 60e6 ? readBackup(await file.text()) : null;
   if (!b) { S.notice = { bad: true, text: t('bkBad') }; return render(); }
-  const decks = [];
+  const decks = [], fin = doneList(b.settings?.done);
   for (const raw of b.decks) {
     let d; try { d = deckFromJSON(JSON.stringify(raw), undefined, undefined, true); } catch { continue; }
     d.id = safeKey(raw?.id) || d.id; await hardenImages(d);
     const cur = S.progress[d.id] || cleanProgress(await store.get(pkey(d.id)));
-    decks.push({ deck: d, saved: b.progress[d.id], replaced: countReplaced(cur, b.progress[d.id]), added: countAdded(cur, b.progress[d.id]), late: countLate(cur, b.progress[d.id]), fresh: !S.decks.some(x => x.id === d.id) });
+    decks.push({ deck: d, saved: b.progress[d.id], replaced: countReplaced(cur, b.progress[d.id]), added: countAdded(cur, b.progress[d.id]), late: countLate(cur, b.progress[d.id]), fresh: !S.decks.some(x => x.id === d.id), done: fin.includes(d.id) });
   }
   if (!decks.length) { S.notice = { bad: true, text: t('bkBad') }; return render(); }
   const when = new Date(b.date); S.pendingBackup = { decks, date: Number.isNaN(+when) ? '' : when.toLocaleDateString(uiLang()) }; S.notice = null; render();
@@ -1496,14 +1552,15 @@ async function applyBackup() {
   let cards = 0;
   sbBusy = true;      // une restauration va jusqu'au bout avant tout changement de mode : elle ne concerne que la vraie progression
   try {
-    for (const { deck: d, saved } of pb.decks) {
-      if (!S.decks.some(x => x.id === d.id)) S.decks.push(d);
+    for (const { deck: d, saved, done } of pb.decks) {
+      // Un paquet fini dans la sauvegarde arrive fini ; un paquet déjà présent garde l'état de cet appareil.
+      if (!S.decks.some(x => x.id === d.id)) { S.decks.push(d); if (done && !S.done.includes(d.id)) S.done = [...S.done, d.id]; }
       S.progress[d.id] = mergeProgress(S.progress[d.id] || cleanProgress(await store.get('progress:' + d.id)), saved);
       cards += Object.keys(S.progress[d.id]).filter(k => !k.startsWith('_')).length;
       await store.set('progress:' + d.id, S.progress[d.id]);
     }
     S.decks = S.decks.filter(d => !(pristineDemo(d) && !Object.keys(S.progress[d.id] || {}).filter(k => !k.startsWith('_')).length && S.decks.length > 1));
-    await saveDecks();
+    await saveDecks(); await saveSettings();
   } finally { sbBusy = false; } S.notice = { text: t('bkRestored', cards) }; render();
 }
 function backupView() {
@@ -1535,6 +1592,7 @@ function raceQuestion(r) {
   r.over = true;
 }
 function startRace(id) {
+  if (isDone(id)) return;
   const deck = S.decks.find(d => d.id === id), P = S.progress[id]; deck.help = helpFor(deck);
   const best = P._race?.best || 0;
   S.race = { deck, score: 0, miss: 0, missed: [], goal: Math.max(10, Math.min(30, best + 1)), best, startAt: Date.now(), over: false };
@@ -1597,6 +1655,7 @@ function raceView() {
 // ---------- Session ----------
 
 function startSession(id, force = false, mode = '', asked = false) {
+  if (isDone(id)) return;      // un paquet fini ne propose plus de séance, par aucun chemin (bouton resté à l'écran, question des langues, plan)
   const deck = S.decks.find(d => d.id === id);
   deck.help = helpFor(deck);
   if (!asked && askLangs(deck, { go: 'start', force, mode })) return;      // jamais deux fois dans le même geste (asked) : la question ne peut pas tourner en rond
@@ -1625,6 +1684,7 @@ function startSession(id, force = false, mode = '', asked = false) {
 }
 
 function startChallenge(id, stage) {
+  if (isDone(id)) return;
   const deck = S.decks.find(d => d.id === id), P = S.progress[id];
   deck.help = helpFor(deck);
   const [a, b] = stageOf(deck, P).bounds[stage - 1];
@@ -2359,6 +2419,11 @@ app.addEventListener('click', e => {
   const b = e.target.closest('[data-action]'); if (!b || S.locked || sbBusy) return;      // porte fermée : aucun geste de l'appli n'est possible
   const { action, id, model } = b.dataset;
   if (action !== 'pace' && action !== 'pace-undo') S.paceUndo = null;      // « Annuler » ne vaut que juste après un changement de pas fait sur la carte
+  // Menu « Plus » et ses confirmations : tout autre geste les referme, et « Annuler » ne vaut que juste après « J'ai fini ce paquet ».
+  const menu = S.menuId; if (menu && action !== 'more') shutMenu();
+  if (action !== 'fin-undo') S.finUndo = null;
+  if (action !== 'drop' && action !== 'drop-yes') S.dropId = null;
+  if (action !== 'reset-ask' && action !== 'reset-yes') S.resetFrom = null;
   if (action === 'start') startSession(id);
   else if (action === 'sb-on') { if (S.sandbox) { S.view = 'home'; S.notice = null; window.scrollTo?.(0, 0); render(); } else setSandbox(true); }
   else if (action === 'sb-off') setSandbox(false);
@@ -2431,7 +2496,7 @@ app.addEventListener('click', e => {
   else if (action === 'wipe') { S.confirmWipe = true; S.armedAt = Date.now(); render(); }
   else if (action === 'wipe-no') { S.confirmWipe = false; render(); }
   else if (action === 'wipe-yes') { if (!S.confirmWipe || S.view !== 'privacy' || !armed()) return; store.wipe().then(() => location.reload()); }       // tout est effacé sur cet appareil, puis l'application repart de zéro
-  else if (action === 'herd') { if (!S.decks.some(x => x.id === id) || !S.progress[id]) return; S.herdId = id; S.view = 'herd'; S.confirmReset = null; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'herd') { if (!S.decks.some(x => x.id === id) || !S.progress[id] || isDone(id)) return; S.herdId = id; S.view = 'herd'; S.confirmReset = null; window.scrollTo?.(0, 0); render(); }
   else if (action === 'share') { const st = S.session.stats; navigator.clipboard?.writeText(plainSp(t('shareText', S.session.deck.name, S.session.tamed.length, st.ok, st.answered))).then(() => toast(t('copied')), () => toast(t('downloadFail'))); }
   else if (action === 'edit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; if (b.closest('form')) S.notice = null; window.scrollTo?.(0, 0); render(); }
   // Conseil des gros paquets : « Modifier » ouvre le paquet sur le champ des jours conseillés.
@@ -2470,6 +2535,13 @@ app.addEventListener('click', e => {
     download(name + '.json', deckToJSON(d), false);
     S.notice = { text: t('exported', name + '.json', siteBase() + '?paquet=' + name) }; render();
   }
+  else if (action === 'more') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id)) return; S.menuId = menu === id ? null : id; render(); (S.menuId ? app.querySelector('.moremenu button') : moreBtn(id))?.focus({ preventScroll: true }); app.querySelector('.moremenu')?.scrollIntoView?.({ block: 'nearest' }); }
+  else if (action === 'fin') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id) || S.done.includes(id)) return; S.done = [...S.done, id]; S.finUndo = id; S.notice = null; S.confirmReset = null; saveSettings(); render(); app.querySelector('.finmsg')?.scrollIntoView?.({ block: 'nearest' }); app.querySelector('.finmsg button')?.focus({ preventScroll: true }); }
+  else if (action === 'fin-undo' || action === 'resume') { if (TEACHER || !S.done.includes(id)) return; S.done = S.done.filter(x => x !== id); S.notice = null; saveSettings(); render(); const m = moreBtn(id); m?.closest('.deck')?.scrollIntoView?.({ block: 'nearest' }); m?.focus({ preventScroll: true }); }
+  else if (action === 'reset-ask') { if (TEACHER || !S.decks.some(x => x.id === id) || isDone(id)) return; S.confirmReset = id; S.resetFrom = id; S.armedAt = Date.now(); render(); focusAsk(); }
+  else if (action === 'drop') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id)) return; S.dropId = id; S.confirmReset = null; S.armedAt = Date.now(); render(); focusAsk(); }
+  else if (action === 'drop-yes') { if (TEACHER || S.dropId !== id || !armed()) return; dropDeck(id); }
+  else if (action === 'ask-no') { if (TEACHER) return; S.confirmReset = null; render(); (moreBtn(id) || [...app.querySelectorAll('[data-action="drop"]')].find(x => x.dataset.id === id))?.focus({ preventScroll: true }); }
   else if (action === 'del') { S.confirmDel = id; S.armedAt = Date.now(); render(); }
   else if (action === 'del-yes') { if (S.confirmDel !== id || !armed()) return; S.decks = S.decks.filter(d => d.id !== id); S.confirmDel = null; if (S.imgId === id) { S.imgId = null; S.loose = []; S.sheets = []; } saveDecks(); render(); }
   else if (action === 'rescue-del') { if (!S.rescue) return; S.decks = S.decks.filter(d => d.id !== id); S.rescue = false; S.view = 'home'; saveDecks(); render(); }
@@ -2662,6 +2734,20 @@ document.addEventListener('keydown', e => {
   if (S.view !== 'session' || S.feedback || !S.step?.activity?.options) return;
   const i = ['1', '2', '3', '4'].indexOf(e.key);
   if (i >= 0) app.querySelector(`.option[data-i="${i}"]`)?.click();
+});
+
+// Menu « Plus » : un toucher ailleurs le ferme ; Échap le ferme et rend le focus au bouton ; les flèches passent d'un choix à l'autre.
+// Échap annule aussi une confirmation ouverte depuis ce menu.
+document.addEventListener('pointerdown', e => { if (S.menuId && !e.target.closest?.('.morewrap')) shutMenu(); });      // « pointerdown » : sur iPhone, un « click » hors d'un bouton ne remonte pas jusqu'au document
+app.addEventListener('focusout', e => { if (S.menuId && e.relatedTarget && !e.relatedTarget.closest?.('.morewrap')) shutMenu(); });
+document.addEventListener('keydown', e => {
+  if (TEACHER || S.locked || sbBusy || (S.view || 'home') !== 'home') return;
+  if (e.key === 'Escape' && S.menuId) { const id = S.menuId; shutMenu(); moreBtn(id)?.focus({ preventScroll: true }); }
+  else if (e.key === 'Escape' && (S.dropId || (S.resetFrom && S.confirmReset === S.resetFrom))) { const id = S.dropId || S.resetFrom; S.dropId = S.resetFrom = S.confirmReset = null; render(); (moreBtn(id) || [...app.querySelectorAll('[data-action="drop"]')].find(x => x.dataset.id === id))?.focus({ preventScroll: true }); }
+  else if (S.menuId && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+    const items = [...app.querySelectorAll('.moremenu button')], i = items.indexOf(document.activeElement), n = items.length; if (!n) return;
+    e.preventDefault(); items[e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : e.key === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n].focus({ preventScroll: true });
+  }
 });
 
 // Mot en deux morceaux, deux champs : « Entrée » (la touche « suivant » d'un téléphone) dans le premier champ passe au second,

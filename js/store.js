@@ -40,6 +40,21 @@ export async function set(key, value) {
   });
 }
 
+// Efface une seule clé (la progression d'un paquet que l'étudiant supprime) : rien n'en reste sur l'appareil.
+export async function del(key) {
+  mem.delete(key);
+  const db = await open();
+  if (!db) return false;
+  return new Promise(res => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = tx.onabort = () => res(false);
+    } catch { res(false); }
+  });
+}
+
 export const isPersistent = () => persistent;
 
 // Demande au navigateur de garder ces données même s'il manque de place. Renvoie true si c'est accordé.

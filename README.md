@@ -43,6 +43,7 @@ node tests/engine.test.mjs
 python3 tests/browser_test.py "http://localhost:8000/enseignant.html#accueil" chemin/vers/un.csv dossier-de-captures
 python3 tests/essai_test.py "http://localhost:8000/enseignant.html#accueil" dossier-de-captures
 python3 tests/plan_test.py "http://localhost:8000/enseignant.html#accueil" dossier-de-captures chemin/vers/un.csv
+python3 tests/fini_test.py "http://localhost:8000/index.html" dossier-de-captures
 ```
 
 ## Droits
