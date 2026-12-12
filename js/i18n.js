@@ -234,6 +234,11 @@ export const STR = {
     auLangsMax: '{0} fiche(s) avec une note dans une langue en trop\u00a0: huit langues au plus par paquet.', auLangsMaxDo: 'Ces notes ne seront pas montrées. Retire-les, ou fais un second paquet.',
     auFriend: '{0} fiche(s) avec un faux ami ou des mots à ne pas confondre, à confirmer.', auFriendDo: 'Ouvre chaque fiche, vérifie l’encart dans un dictionnaire, puis enregistre\u00a0: sans cela, les étudiants ne voient pas la note.',
     cFriend: '« Faux ami » (le mot qui ressemble), « Faux ami : langue », « Faux ami : mot juste ». Deux mots qui ont parfois le même sens : « Faux ami partiel » (oui), « Faux ami : sens commun », « Faux ami : autre sens », « Faux ami : autre mot ». Une autre langue : « Faux ami 2 ».',
+    // Lot « Simplification », page de l'étudiant : bouton « Plus », paquets finis, suppression d'un paquet.
+    moreFor: 'Plus d’actions pour {0}', finDo: 'J’ai fini ce paquet', dropDo: 'Supprimer ce paquet', finBravo: 'Bravo !', finDone: '« {0} » est rangé dans « Paquets finis ».',
+    finTitle: 'Paquets finis ({0})', finHint: 'Un paquet fini ne te propose plus de séances. Tu peux le reprendre quand tu veux : rien n’est effacé.', finResume: 'Reprendre', finResumeOf: 'Reprendre « {0} »', finWords_1: '{0} mot', finWords_n: '{0} mots',
+    dropOf: 'Supprimer « {0} »', dropAsk: 'Supprimer ce paquet ?', dropWarn: 'Le paquet et ta progression seront effacés de cet appareil.', dropYes: 'Supprimer définitivement', dropDone: 'Paquet supprimé.',
+    finNone: 'Aucun paquet en cours. Ouvre un paquet reçu.', finLink: 'Paquet déjà fini : « {0} ». Touche « Reprendre » dans « Paquets finis ».',
   },
   en: {
     heldNew: 'Lots of reviews today: new words will wait until tomorrow.',
@@ -428,6 +433,11 @@ export const STR = {
     auLangsMax: '{0} card(s) with a note in one language too many: eight languages at most per deck.', auLangsMaxDo: 'These notes will not be shown. Remove them, or make a second deck.',
     auFriend: '{0} card(s) with a false friend or easily confused words, to confirm.', auFriendDo: 'Open each card, check the note in a dictionary, then save: otherwise students do not see the note.',
     cFriend: '“False friend” (the similar-looking word), “False friend: language”, “False friend: right word”. Two words that sometimes mean the same: “False friend partial” (yes), “False friend: shared sense”, “False friend: other sense”, “False friend: other word”. Another language: “False friend 2”.',
+    // “Simplification” batch, student page: “More” button, finished decks, deleting a deck.
+    moreFor: 'More actions for {0}', finDo: 'I have finished this deck', dropDo: 'Delete this deck', finBravo: 'Well done!', finDone: '“{0}” is now in “Finished decks”.',
+    finTitle: 'Finished decks ({0})', finHint: 'A finished deck gives you no more sessions. You can study it again any time: nothing is erased.', finResume: 'Study again', finResumeOf: 'Study again: “{0}”', finWords_1: '{0} word', finWords_n: '{0} words',
+    dropOf: 'Delete “{0}”', dropAsk: 'Delete this deck?', dropWarn: 'The deck and your progress will be erased from this device.', dropYes: 'Delete for good', dropDone: 'Deck deleted.',
+    finNone: 'No deck in progress. Open a deck you received.', finLink: 'Deck already finished: “{0}”. Tap “Study again” in “Finished decks”.',
   },
   es: {
     heldNew: 'Hoy hay muchos repasos: las palabras nuevas esperan a mañana.',
@@ -642,6 +652,11 @@ export const STR = {
     auLangsMax: '{0} ficha(s) con una nota en una lengua de más: ocho lenguas como máximo por paquete.', auLangsMaxDo: 'Estas notas no se mostrarán. Quítalas, o haz un segundo paquete.',
     auFriend: '{0} ficha(s) con un falso amigo o palabras que no hay que confundir, por confirmar.', auFriendDo: 'Abre cada ficha, comprueba el recuadro en un diccionario y guarda: si no, los estudiantes no ven la nota.',
     cFriend: '«Falso amigo» (la palabra parecida), «Falso amigo: lengua», «Falso amigo: palabra correcta». Dos palabras que tienen a veces el mismo sentido: «Falso amigo parcial» (sí), «Falso amigo: sentido común», «Falso amigo: otro sentido», «Falso amigo: otra palabra». Otra lengua: «Falso amigo 2».',
+    // Lote «Simplificación», página del estudiante: botón «Más», paquetes terminados, eliminar un paquete.
+    moreFor: 'Más acciones para {0}', finDo: 'He terminado este paquete', dropDo: 'Eliminar este paquete', finBravo: '¡Muy bien!', finDone: '«{0}» está ahora en «Paquetes terminados».',
+    finTitle: 'Paquetes terminados ({0})', finHint: 'Un paquete terminado ya no te propone sesiones. Puedes retomarlo cuando quieras: no se borra nada.', finResume: 'Retomar', finResumeOf: 'Retomar «{0}»', finWords_1: '{0} palabra', finWords_n: '{0} palabras',
+    dropOf: 'Eliminar «{0}»', dropAsk: '¿Eliminar este paquete?', dropWarn: 'El paquete y tu progreso se borrarán de este dispositivo.', dropYes: 'Eliminar definitivamente', dropDone: 'Paquete eliminado.',
+    finNone: 'Ningún paquete en curso. Abre un paquete recibido.', finLink: 'Paquete ya terminado: «{0}». Toca «Retomar» en «Paquetes terminados».',
   },
 };
 // Typographie française : espaces insécables devant « : ; ! ? », dans les guillemets, entre un nombre et son unité (voir typo.js).

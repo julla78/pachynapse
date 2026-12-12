@@ -776,3 +776,43 @@ button.prairie::after { position: absolute; right: 12px; top: 50%; transform: tr
 .typed .pair input.fix { background: var(--soft); border-color: var(--soft-ink); border-width: 3px; }
 .typed .pair label.fixlab input { font-weight: 400; }
 .typed .pair label.fixlab { font-weight: 700; color: var(--soft-ink); }      /* jamais la couleur seule : bord épaissi et libellé en gras, encore lisibles quand le curseur a quitté le champ (critère 1.4.1) */
+
+/* ---------- Lot « Simplification », page de l'étudiant : bouton « Plus », paquets finis, suppression d'un paquet ---------- */
+:root { --warn-soft: #fdecea; --warn-ink: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --warn-soft: #3b2224; --warn-ink: #17161d; } }
+/* Le bouton « Plus » tient dans le coin de la carte, son bord sur le bord intérieur de l'encart (règle B) ; le titre lui laisse la place. */
+.deck.hasmore { position: relative; }
+.deck.hasmore .deckhead { padding-inline-end: 52px; }
+.deck.hasmore h2 { overflow-wrap: anywhere; }
+.morewrap { position: absolute; top: 16px; inset-inline-end: var(--inset); }
+.morebtn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--brand-text); }
+.morebtn:hover, .morebtn[aria-expanded="true"] { background: var(--brand-soft); }
+.moremenu { position: absolute; top: 50px; inset-inline-end: 0; z-index: 20; margin: 0; padding: 6px; list-style: none; width: max-content; max-width: min(300px, calc(100vw - 76px));
+  background: var(--card); border: 1px solid var(--brand-line); border-radius: 16px; box-shadow: 0 10px 30px rgba(30, 25, 60, .2); }
+@media (prefers-color-scheme: dark) { .moremenu { box-shadow: 0 10px 30px rgba(0, 0, 0, .55); } }
+.moreitem { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; border-radius: 10px; background: none; color: var(--ink); font-weight: 700; text-align: start; }
+.moreitem:hover, .moreitem:focus-visible { background: var(--brand-soft); }
+.moreitem.danger { color: var(--warn); }
+.moreitem .ic { flex: none; }
+/* Confirmation dans la page, à l'endroit du geste : la question, puis les deux réponses. */
+.ask { background: var(--warn-soft); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ask.soft { background: var(--soft); }
+.ask p b { color: var(--warn); }
+.askrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.ask .yes { display: inline-flex; align-items: center; gap: 8px; background: var(--warn); color: var(--warn-ink); }
+.ask .link { align-self: center; padding-inline: 0; }
+/* Message « Bravo ! » avec « Annuler ». */
+.banner.finmsg { max-width: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; font-size: 1rem; }
+.finmsg > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.finmsg b { color: var(--good-text); }
+.finmsg .link, .finrow .link { display: inline-flex; align-items: center; gap: 6px; flex: none; align-self: center; margin: 0; padding: 0 4px; color: var(--brand-text); font-weight: 700; }
+/* Liste « Paquets finis », repliée en bas de l'accueil. */
+details.finis { margin-top: 16px; }
+.finlist { list-style: none; margin: 0; padding: 0 var(--inset); }
+.finlist li { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.finlist h3 { font-size: 1.1rem; overflow-wrap: anywhere; }
+.finlist .meta { margin: 0; }
+.finrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 4px; }
+.finrow .secondary.small { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.finlist .ask { margin-top: 6px; }
+.nodeck { color: var(--muted); }
