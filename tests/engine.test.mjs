@@ -3161,5 +3161,16 @@ t('planches : les cases suivent les marges réelles de l’image, sinon parts é
   const t0 = Date.now(); gridCells(new Uint8ClampedArray(4 * 4096 * 4096), 4096, 4096, 10, 9); assert.ok(Date.now() - t0 < 1500, 'très grande image : ' + (Date.now() - t0) + ' ms');
 });
 
+t('contrôle du paquet : le compteur des doutes vus est un entier borné, gardé chez l’enseignant, jamais exporté ni lu dans un fichier', async () => {
+  const { DECK_LIMITS } = await import('../js/deck.js');
+  const raw = JSON.parse(deckToJSON(demoDeck())), mk = v => prepare({ ...serialize(deckFromJSON(JSON.stringify(raw))), doubtsSeen: v });
+  assert.equal(mk(3).doubtsSeen, 3); assert.equal(serialize(mk(3)).doubtsSeen, 3, 'il survit à l’enregistrement dans le navigateur');
+  assert.equal(prepare(JSON.parse(JSON.stringify(serialize(mk(7))))).doubtsSeen, 7, 'et au rechargement');
+  for (const bad of [0, -1, 1.5, '3', NaN, Infinity, DECK_LIMITS.cards + 1, 1e9, null, {}, [2], true]) assert.equal(mk(bad).doubtsSeen, undefined, 'refusé : ' + String(bad));
+  assert.equal(mk(DECK_LIMITS.cards).doubtsSeen, DECK_LIMITS.cards);
+  const out = JSON.parse(deckToJSON(mk(5))); assert.ok(!('doubtsSeen' in out) && !deckToJSON(mk(5)).includes('doubtsSeen'), 'pas dans le fichier des étudiants');
+  assert.equal(deckFromJSON(JSON.stringify({ ...raw, doubtsSeen: 9 })).doubtsSeen, undefined, 'un fichier reçu ne peut pas le poser');
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

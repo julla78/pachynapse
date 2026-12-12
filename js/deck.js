@@ -560,6 +560,9 @@ export function prepare(deck) {
     const ok = (Array.isArray(deck.ok) ? deck.ok : []).filter(k => typeof k === 'string' && OK_KEY.test(k) && k.split(':').slice(1).every(id => ids.has(id)));
     deck.ok = ok.length ? [...new Set(ok)].slice(0, OK_MAX) : undefined; }
   deck.loadSeen = typeof deck.loadSeen === 'string' && /^\d{1,5}\/\d{1,2}\/[01]$/.test(deck.loadSeen) ? deck.loadSeen : undefined;
+  // Doutes déjà vérifiés par l'enseignant (« Vu ») : un simple compteur pour « x sur y vérifiés », entier borné par le nombre
+  // maximal de fiches. Il reste chez l'enseignant : ni lu dans un fichier reçu, ni écrit dans le fichier donné aux étudiants.
+  deck.doubtsSeen = Number.isInteger(deck.doubtsSeen) && deck.doubtsSeen > 0 && deck.doubtsSeen <= DECK_LIMITS.cards ? deck.doubtsSeen : undefined;
   // Table sans prototype : un identifiant forgé (« __proto__ », « constructor ») n'y trouve jamais rien.
   deck.byId = Object.assign(Object.create(null), Object.fromEntries(deck.cards.map(c => [c.id, c])));
   return deck;
@@ -666,7 +669,7 @@ export function auditCounts(deck, items = audit(deck)) {
 export const loadSig = deck => `${deck.cards.length}/${deck.days || 0}/${deck.seen === true ? 1 : 0}`;   // ce dont dépend le conseil des gros paquets
 export function serialize(deck) {
   return {
-    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, ok: deck.ok, fields: deck.fields, demo: deck.demo,
+    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, doubtsSeen: deck.doubtsSeen, ok: deck.ok, fields: deck.fields, demo: deck.demo,
     cards: deck.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c),   // helpLangs, byId et twins sont recalculés
     trash: deck.trash?.length ? deck.trash.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c) : undefined,
   };
@@ -679,7 +682,7 @@ export function deckToJSON(deck) {
   // elles ne s'affichent nulle part, et leur contenu peut être personnel. Ni ces colonnes (extra) ni la liste des
   // noms de colonnes du tableur (fields, que rien ne relit : elle dirait encore « Notes perso » ou « Doute ») ne
   // partent dans le fichier (décision du 26 novembre 2026).
-  const { fields, trash, loadSeen, ...out } = serialize(deck);      // les fiches supprimées et le conseil replié restent chez l'enseignant
+  const { fields, trash, loadSeen, doubtsSeen, ...out } = serialize(deck);      // les fiches supprimées, le conseil replié et le compteur des doutes vus restent chez l'enseignant
   // « draw » (ce que le dessin doit montrer) ne sert qu'à écrire la Demande 2 : il reste lui aussi chez l'enseignant.
   return JSON.stringify({ pachynapse: 1, ...out, cards: out.cards.map(({ doubt, extra, draw, ...c }) => c) }, null, 1);
 }

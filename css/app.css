@@ -896,3 +896,66 @@ details.tfold.import > form { margin-top: 4px; }
   .tucard { padding: 18px 16px; }
   .tucard h1 { font-size: 1.4rem; }
 }
+/* ---------- Mission D : page « Contrôle du paquet » (12 décembre 2026) ---------- */
+/* Trois pastilles, une couleur par rangement : à corriger (contour brique), à vérifier (violet), conseils (miel). */
+.ctsum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ctline { margin: 0 0 16px; }
+.ctchip { display: inline-block; border-radius: 999px; padding: 4px 12px; font-size: 1rem; font-weight: 700; }
+.ctchip.fix { color: var(--accent-ink); box-shadow: inset 0 0 0 2px var(--accent-ink); }
+.ctchip.check { background: var(--brand-soft); color: var(--brand-text); }
+.ctchip.tip { background: var(--soft); color: var(--soft-ink); }
+.ctsum .secondary.small, .ctsec .secondary.small, .ctsearch .secondary.small { min-height: 44px; }
+/* « Fiche enregistrée. » reste en vue : on revient au milieu de la page, pas en haut. */
+.ctmsg { position: sticky; top: 8px; z-index: 3; box-shadow: var(--shadow); margin-top: 8px; }
+.ctsearch { margin: 0 0 16px; }
+.ctsearch label { display: block; font-weight: 700; margin-bottom: 6px; }
+.ctsearch input { width: 100%; min-height: 48px; font: inherit; padding: 10px 14px; border: 2px solid var(--field); border-radius: 14px; background: var(--card); color: var(--ink); }
+.ctsearch .meta { margin: 6px 0 0; color: var(--muted); }
+#ct-res:not(:empty) { margin-top: 10px; }
+.ctsec > h2 { margin: 0; font-size: 1rem; }
+.ctsec > h2 + .meta { margin: 8px 0 0; color: var(--muted); }
+.ctsec h3 { font-size: 1.15rem; margin: 18px 0 6px; }
+.ctblock + .ctblock { border-top: 1px solid var(--line); margin-top: 18px; }
+.ctrows { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.ctrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; background: var(--card); }
+.ctrow > :first-child { flex: 1 1 6em; min-width: 0; overflow-wrap: anywhere; }
+.ctrow.solved, .ctpair.solved, .cttable tr.seen, .cttable tr.solved { background: var(--good-soft); }
+.ctdone { color: var(--good-text); font-weight: 700; }
+.ctpair { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.cttwo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; }
+.cttwo > div { min-width: 0; overflow-wrap: anywhere; }
+.cttwo .meta { display: block; color: var(--muted); }
+.ctpair .row { margin: 10px 0 0; }
+.ctsec .row > .secondary { flex: 0 1 auto; }
+.ctsec .link, .ctsearch .link { min-height: 44px; color: var(--brand-text); font-size: 1rem; align-self: center; }
+/* L'exemple : fond miel de la charte, pour qu'il se distingue du constat et de l'action. */
+.ctex { background: var(--soft); border-radius: 12px; padding: 10px 14px; margin: 10px 0 0; }
+.ctex b { color: var(--soft-ink); }
+.ctnone { color: var(--muted); margin: 10px 0 0; }
+.ctcount { color: var(--brand-text); margin: 10px 0 4px; }
+.ctbar { display: block; width: 100%; height: 10px; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); accent-color: var(--brand); appearance: none; -webkit-appearance: none; }
+.ctbar::-webkit-progress-bar { background: var(--line); }
+.ctbar::-webkit-progress-value { background: var(--brand); border-radius: 999px; }
+.ctbar::-moz-progress-bar { background: var(--brand); border-radius: 999px; }
+.cttable { font-size: 1rem; margin-top: 14px; }
+.cttable thead th { background: var(--brand-soft); color: var(--brand-text); }
+.cttable th[scope=row] { overflow-wrap: anywhere; min-width: 8em; white-space: normal; font-family: inherit; font-size: 1rem; }      /* le mot de la fiche : police de l'appli, et il se coupe s'il est très long */
+.cttable td { overflow-wrap: anywhere; }
+.cttable .ctacts { white-space: nowrap; }
+.cttable .ctacts > * { margin-right: 10px; vertical-align: middle; }
+.ctall { background: var(--brand-soft); border-radius: 14px; padding: 12px 14px; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.ctall .row { margin: 0; }
+.ctignored > summary { color: var(--muted); }
+.ctsec [tabindex="-1"]:focus-visible, h1[tabindex="-1"]:focus-visible { outline-offset: 4px; }
+/* Téléphone : le tableau des doutes devient une liste de cartes (aucun défilement horizontal), les paires se lisent l'une sous l'autre. */
+@media (max-width: 640px) {
+  .cttwo { grid-template-columns: 1fr; }
+  .cttable thead { display: none; }      /* en cartes, chaque ligne se lit seule : le mot, ce que dit l'IA, puis les deux gestes */
+  .cttable, .cttable tbody, .cttable tr, .cttable th, .cttable td { display: block; }
+  .cttable tbody tr { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
+  .cttable th, .cttable td { border: 0; padding: 2px 0; }
+  .cttable .ctacts { white-space: normal; }
+  .ctpair .row > .secondary { flex: 1 1 auto; }
+}
+/* Un mot très long venu d'un paquet (ou un texte sans espace) se coupe : rien ne dépasse de l'écran. */
+.ctsec, .ctsearch, .ctsum, h1 + .lead { overflow-wrap: anywhere; min-width: 0; }
