@@ -8,7 +8,10 @@ Application web pour mémoriser le vocabulaire d'une langue : répétition espac
 - L'espace enseignant peut demander un code d'accès, donné sur demande : seule son empreinte est rangée dans `js/acces.js`. C'est une porte fermée, pas un coffre-fort (site public, sans serveur) ; rien de confidentiel ne se trouve derrière.
 - Les exercices suivent la solidité du souvenir : choisir le sens (parmi des images aux niveaux A1 et A2), reconnaître le mot à l'oreille, compléter une phrase, écrire le mot, le dire à voix haute et répéter une phrase avec la voix, reconstruire une phrase, composer sa propre phrase.
 - Chaque mot est lu à voix haute dans la langue apprise, par la voix de synthèse de l'appareil ou par un fichier son joint à la fiche.
-- Un paquet de fiches est un seul fichier, fabriqué par une IA à partir d'un prompt fourni par l'espace enseignant : archive `.zip` (fiches et images), paquet Anki `.apkg`, `.json` ou `.csv`. L'application contrôle ce qu'une machine peut vérifier (images, longueur des définitions, exemples).
+- L'espace enseignant guide la création d'un paquet pas à pas, en quatre étapes : décrire le paquet, faire écrire les fiches par son IA (l'application fournit la demande à copier), coller la réponse et la relire, puis exporter le fichier et l'envoyer soi-même à ses étudiants. Les images sont facultatives : dessinées par l'IA de l'enseignant sur des planches que l'application découpe, ou fournies par l'enseignant.
+- Le contrôle du paquet range ce qu'une machine peut vérifier en trois groupes : à corriger, à vérifier (les doutes signalés par l'IA), conseils.
+- L'application ouvre aussi un paquet reçu : `.json`, archive `.zip` (fiches et images), paquet Anki `.apkg` ou tableur `.csv`.
+- L'étudiant peut marquer un paquet comme fini, le reprendre ou le supprimer de son appareil.
 - Un paquet rangé dans le dossier `paquets/` s'ouvre par un lien : `…/?paquet=nom-du-fichier`.
 - Plan personnel : quand l'enseignant conseille un nombre de jours pour une liste, chaque étudiant choisit son pas parmi trois (minutes par jour contre nombre de jours) et reçoit un programme chaque jour. Les durées annoncées sont estimées sur l'appareil, d'après la vitesse et les réussites de l'étudiant.
 - Rappels par l'agenda du téléphone (fichier `.ics`), course de rapidité sur les mots connus, défi d'étape, match amical de fin de paquet.
@@ -44,6 +47,9 @@ python3 tests/browser_test.py "http://localhost:8000/enseignant.html#accueil" ch
 python3 tests/essai_test.py "http://localhost:8000/enseignant.html#accueil" dossier-de-captures
 python3 tests/plan_test.py "http://localhost:8000/enseignant.html#accueil" dossier-de-captures chemin/vers/un.csv
 python3 tests/fini_test.py "http://localhost:8000/index.html" dossier-de-captures
+python3 tests/tuto_test.py "http://localhost:8000/enseignant.html" dossier-de-captures
+python3 tests/controle_test.py "http://localhost:8000/enseignant.html" dossier-de-captures
+python3 tests/images_test.py "http://localhost:8000/enseignant.html" dossier-de-captures
 ```
 
 ## Droits
