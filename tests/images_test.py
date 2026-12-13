@@ -76,7 +76,7 @@ with sync_playwright() as p:
 
     # ---- 1. Les mots à dessiner.
     assert page.evaluate("document.activeElement?.tagName === 'H1'") and flat(page.inner_text('.tuplace')) == 'Ici'
-    assert 'Ton IA propose de dessiner ces 7 mots' in flat(page.inner_text('.tucard'))
+    assert 'Ton IA propose de dessiner ces 7 mots' in flat(page.inner_text('.tucard')) and flat(page.inner_text('.tuwhere')) == 'Ici Étape 3 sur 4 · images · facultatif'
     assert [flat(x) for x in page.locator('.imword').all_inner_texts()] == DRAWN and page.locator('[data-imw]:checked').count() == 7, 'la liste proposée est montrée d’office, cochée'
     assert flat(page.inner_text('[data-imcount]')) == '7 mots à dessiner sur 12'
     shots(page, 'images-1-mots')
@@ -93,6 +93,7 @@ with sync_playwright() as p:
     assert cells == [[w, (f'P{PICK.index(w) // 9 + 1}-{PICK.index(w) % 9 + 1}' if w in PICK else '')] for w in WORDS], cells
 
     # ---- 2. La Demande 2.
+    assert flat(page.inner_text('.tuwhere')) == 'Ici Étape 3 sur 4 · images · geste 1 sur 4'
     assert 'Pachynapse y a écrit les 10 mots à dessiner.' in flat(page.inner_text('.tucard')) and flat(page.inner_text('[data-action=im-words]')) == 'Voir ou changer ces 10 mots'
     page.click('[data-action=tu-copy][data-k=d2]'); until(page, "document.querySelector('[data-copied=d2]').textContent !== ''")
     assert flat(page.inner_text('[data-copied=d2]')) == 'Demande 2 copiée' and flat(page.inner_text('.tusee')) == 'Tu vois : « Demande 2 copiée », à côté du bouton.'
@@ -142,6 +143,7 @@ with sync_playwright() as p:
     page.click('.tuacts [data-action=tu-done]'); go(page, 'Vérifie chaque dessin')
 
     # ---- 4. Chaque dessin à côté de son mot.
+    assert flat(page.inner_text('.tuwhere')) == 'Ici Étape 3 sur 4 · images · geste 4 sur 4'
     assert page.locator('.imcard').count() == 10 and [flat(x) for x in page.locator('.imcard b').all_inner_texts()] == PICK
     assert flat(page.inner_text('[data-imdone]')) == '0 dessins vérifiés sur 10' and flat(page.inner_text('[data-imleft]')) == 'Il reste 10 dessins à vérifier.'
     assert page.evaluate("Math.min(...[...document.querySelectorAll('.imcard img')].map(i => Math.min(i.getBoundingClientRect().width, i.getBoundingClientRect().height)))") >= 120
@@ -156,6 +158,7 @@ with sync_playwright() as p:
     page.click('.tuacts [data-action=tu-done]'); go(page, 'Il manque')
 
     # ---- 5. Les images manquantes, puis une nouvelle Demande 2 pour elles seules.
+    assert flat(page.inner_text('.tuwhere')) == 'Ici Étape 3 sur 4 · images · fin'
     assert title(page) == 'Il manque 1 image' and flat(page.inner_text('.tucount')) == '9 images sur 10' and [flat(x) for x in page.locator('.imchips .chip').all_inner_texts()] == ['a battery']
     assert page.locator('[data-action=im-miss]').count() == 3 and 'Aujourd\'hui, ou un autre jour.' in flat(page.inner_text('.tupicks')) and 'Choisis pour continuer.' in flat(page.inner_text('.tuacts'))
     shots(page, 'images-6-manquantes')
@@ -168,10 +171,13 @@ with sync_playwright() as p:
         if w != 'a battery': colour_ok(page, w, COLORS[i])      # les images déjà posées n'ont pas bougé
     page.click('[data-action=tu-done]'); go(page, 'Fais dessiner'); assert page.locator('.tunum li').count() == 2, 'une seule planche : pas de « suivante »'
     page.click('[data-action=tu-done]'); go(page, 'Dépose'); assert page.locator('.imslot').count() == 1
+    blank = png(Image.new('RGB', (900, 900), 'white'), os.path.join(tmp, 'vide.png')); page.set_input_files('.imslot:nth-child(1) input', blank); page.wait_for_selector('.imslot.got')      # l'IA a rendu une planche vide
+    assert flat(page.inner_text('[data-imnote]')) == 'Planche 1 reçue. 0 dessins posés sur leurs fiches.' and page.evaluate(f"!{DECK}.cards.find(c => c.word === 'a battery').image"), 'une case vide ne pose pas de dessin blanc'
     page.click('.tuacts [data-action=tu-done]'); go(page, 'Vérifie'); assert 'Aucun dessin' in flat(page.inner_text('.tucard'))
     page.click('.tuacts [data-action=tu-done]'); go(page, 'Il manque'); page.click('[data-action=im-miss][data-v=own]'); go(page, 'Ajoute tes propres images')
 
     # ---- 6. Mes propres images : par le nom du fichier, puis par un clic sur le mot.
+    assert flat(page.inner_text('.tuwhere')) == 'Ici Étape 3 sur 4 · images · mes propres images'
     assert page.locator('.tunum li').count() == 2 and 'images libres de droits' in flat(page.inner_text('.tucard')) and flat(page.inner_text('.tucount')) == '9 fiches ont une image sur 12'
     shots(page, 'images-7-mes-images')
     named = png(Image.new('RGB', (300, 200), (10, 120, 200)), os.path.join(tmp, 'battery.png')); other = png(Image.new('RGB', (200, 300), (200, 30, 160)), os.path.join(tmp, 'photo <b>1.png'))

@@ -317,6 +317,7 @@ export const STR = {
     tuH_nofile: 'Je ne trouve pas le fichier', tuH_nofile_a: 'Ouvre le dossier « Téléchargements » de ton ordinateur. Le nom du fichier finit par « .json ».',
     tuH_other: 'Autre chose', tuH_other_a: 'Écris à {0}, avec une capture de ton écran.',
     // Pas à pas : les écrans d'images (mots à dessiner, Demande 2, planches, vérification, images manquantes, mes propres images).
+    imTag: 'images', imTagOpt: 'facultatif', imTagEnd: 'fin', imTagOwn: 'mes propres images',
     imT1: 'Change les mots à dessiner', imLead_1: 'Ton IA propose de dessiner ce mot : un objet ou un geste que l’on voit. Décoche-le si tu ne le veux pas. Coche ceux qu’elle a oubliés.',
     imLead_n: 'Ton IA propose de dessiner ces {0} mots : des objets et des gestes que l’on voit. Décoche ceux que tu ne veux pas. Coche ceux qu’elle a oubliés.',
     imLeadNone: 'Ton IA n’a proposé aucun mot à dessiner. Coche les mots que l’on peut voir : des objets, des gestes.',
@@ -635,6 +636,7 @@ export const STR = {
     tuH_nofile: 'I cannot find the file', tuH_nofile_a: 'Open the “Downloads” folder of your computer. The name of the file ends with “.json”.',
     tuH_other: 'Something else', tuH_other_a: 'Write to {0}, with a screenshot.',
     // Step by step: the picture screens.
+    imTag: 'pictures', imTagOpt: 'optional', imTagEnd: 'end', imTagOwn: 'my own pictures',
     imT1: 'Change the words to draw', imLead_1: 'Your AI suggests drawing this word: an object or an action that you can see. Untick it if you do not want it. Tick the words it forgot.',
     imLead_n: 'Your AI suggests drawing these {0} words: objects and actions that you can see. Untick the ones you do not want. Tick the ones it forgot.',
     imLeadNone: 'Your AI did not suggest any word to draw. Tick the words you can see: objects, actions.',
@@ -973,6 +975,7 @@ export const STR = {
     tuH_nofile: 'No encuentro el archivo', tuH_nofile_a: 'Abre la carpeta «Descargas» de tu ordenador. El nombre del archivo termina en «.json».',
     tuH_other: 'Otra cosa', tuH_other_a: 'Escribe a {0}, con una captura de tu pantalla.',
     // Paso a paso: las pantallas de imágenes.
+    imTag: 'imágenes', imTagOpt: 'opcional', imTagEnd: 'fin', imTagOwn: 'mis propias imágenes',
     imT1: 'Cambia las palabras para dibujar', imLead_1: 'Tu IA propone dibujar esta palabra: un objeto o un gesto que se ve. Desmárcala si no la quieres. Marca las que ha olvidado.',
     imLead_n: 'Tu IA propone dibujar estas {0} palabras: objetos y gestos que se ven. Desmarca las que no quieres. Marca las que ha olvidado.',
     imLeadNone: 'Tu IA no ha propuesto ninguna palabra para dibujar. Marca las palabras que se pueden ver: objetos, gestos.',

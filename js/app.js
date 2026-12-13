@@ -1043,14 +1043,14 @@ const TUTO = [
   { id: 'review', step: 3, place: 'here', title: 'tuT5', body: tuReviewView, ok: 'tuReviewed', see: T => esc(tn('tuSee5', tuDeck(T).cards.length, tuDeck(T).name)), help: [] },
   { id: 'images', step: 3, place: 'here', title: 'tuT6', body: tuImagesView, acts: T => (T.pick === 'ai' || T.pick === 'own' ? `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button>` : `<p class="sethint">${t('tuPickHint')}</p>`), help: [] },
   // Les images (facultatif). Avec les dessins de son IA : cinq gestes ; puis, s'il en manque, l'écran des images manquantes.
-  { id: 'imwords', step: 3, place: 'here', title: 'imT1', when: T => T.pick === 'ai', body: imWordsView, acts: () => `<button type="button" class="primary" data-action="im-save">${t('imSaveList')}</button>`, help: [] },
-  { id: 'imask', step: 3, place: 'here', title: 'imT2', when: T => T.pick === 'ai', body: imAskView, see: () => esc(t('imSee2')), help: ['imcopy'] },
-  { id: 'imdraw', step: 3, place: 'ai', title: 'imT3', when: T => T.pick === 'ai', body: imDrawView, see: T => esc(tn('imSeeDraw', imSheets(T), gridOf(tuDeck(T).grid).n)), after: () => `<p class="sethint">${t('imRefuse')}</p>`, help: ['imrefuse', 'imtext', 'limit', 'ask'] },
-  { id: 'imdrop', step: 3, place: 'here', title: 'imT4', when: T => T.pick === 'ai', body: imDropView, see: imDropSee, after: T => (T.got.length < imSheets(T) ? `<p class="sethint">${t('imDropMore')}</p>` : ''), help: ['imfile', 'imtext'] },
-  { id: 'imcheck', step: 3, place: 'here', title: 'imT5', when: T => T.pick === 'ai', body: imCheckView, after: T => (imCheckList(T).length ? `<p class="sethint">${t('imCheckTip')}</p>` : ''),
+  { id: 'imwords', im: 'imTagOpt', step: 3, place: 'here', title: 'imT1', when: T => T.pick === 'ai', body: imWordsView, acts: () => `<button type="button" class="primary" data-action="im-save">${t('imSaveList')}</button>`, help: [] },
+  { id: 'imask', im: 'imTag', step: 3, place: 'here', title: 'imT2', when: T => T.pick === 'ai', body: imAskView, see: () => esc(t('imSee2')), help: ['imcopy'] },
+  { id: 'imdraw', im: 'imTag', step: 3, place: 'ai', title: 'imT3', when: T => T.pick === 'ai', body: imDrawView, see: T => esc(tn('imSeeDraw', imSheets(T), gridOf(tuDeck(T).grid).n)), after: () => `<p class="sethint">${t('imRefuse')}</p>`, help: ['imrefuse', 'imtext', 'limit', 'ask'] },
+  { id: 'imdrop', im: 'imTag', step: 3, place: 'here', title: 'imT4', when: T => T.pick === 'ai', body: imDropView, see: imDropSee, after: T => (T.got.length < imSheets(T) ? `<p class="sethint">${t('imDropMore')}</p>` : ''), help: ['imfile', 'imtext'] },
+  { id: 'imcheck', im: 'imTag', step: 3, place: 'here', title: 'imT5', when: T => T.pick === 'ai', body: imCheckView, after: T => (imCheckList(T).length ? `<p class="sethint">${t('imCheckTip')}</p>` : ''),
     acts: T => `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button><p class="sethint imleft" data-imleft>${esc(imLeftText(T))}</p>`, help: ['imwrong'] },
-  { id: 'imown', step: 3, place: 'here', title: 'imT7', when: T => T.pick === 'own', body: imOwnView, help: ['imfile'] },
-  { id: 'immiss', step: 3, place: 'here', title: T => tn('imMissTitle', imMissing(T).length), when: T => (T.pick === 'ai' || T.pick === 'own') && imMissing(T).length > 0, body: imMissView, acts: () => `<p class="sethint">${t('tuPickHint')}</p>`, help: [] },
+  { id: 'imown', im: 'imTagOwn', step: 3, place: 'here', title: 'imT7', when: T => T.pick === 'own', body: imOwnView, help: ['imfile'] },
+  { id: 'immiss', im: 'imTagEnd', step: 3, place: 'here', title: T => tn('imMissTitle', imMissing(T).length), when: T => (T.pick === 'ai' || T.pick === 'own') && imMissing(T).length > 0, body: imMissView, acts: () => `<p class="sethint">${t('tuPickHint')}</p>`, help: [] },
   { id: 'export', step: 4, place: 'here', title: 'tuT7', body: tuExportView, ok: 'tuFinish', help: ['nofile'] },
 ];
 const tuList = T => TUTO.filter(s => !s.when || s.when(T));
@@ -1096,10 +1096,11 @@ function tuDone() {
 }
 
 function tutoView() {
-  const T = S.tuto, U = S.tu, L = tuList(T), s = tuScreen(T), i = L.indexOf(s), same = L.filter(x => x.step === s.step);
+  const T = S.tuto, U = S.tu, L = tuList(T), s = tuScreen(T), i = L.indexOf(s), same = L.filter(x => x.step === s.step && !x.im);      // les écrans d'images, facultatifs, ont leur propre compte
+  const imG = ['imask', 'imdraw', 'imdrop', 'imcheck'], tag = !s.im ? '' : ' · ' + t('imTag') + ' · ' + (imG.includes(s.id) ? t('tuGesture', imG.indexOf(s.id) + 1, imG.length) : t(s.im));
   const frieze = `<ol class="tufrise" aria-label="${esc(t('tuSteps'))}">${TU_STEPS.map((k, j) => { const st = j + 1 < s.step ? 'done' : j + 1 === s.step ? 'now' : '';
     return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}><span class="num" aria-hidden="true">${st === 'done' ? '✓' : j + 1}</span><span>${t(k)}</span>${st === 'done' ? `<span class="vh"> ${t('tuStepDone')}</span>` : ''}</li>`; }).join('')}</ol>`;
-  const where = `<p class="tuwhere"><span class="tuplace ${s.place}">${t(s.place === 'ai' ? 'tuInAi' : 'tuHere')}</span><span class="meta">${t('tuStepN', s.step)}${same.length > 1 ? ' · ' + t('tuGesture', same.indexOf(s) + 1, same.length) : ''}</span></p>`;
+  const where = `<p class="tuwhere"><span class="tuplace ${s.place}">${t(s.place === 'ai' ? 'tuInAi' : 'tuHere')}</span><span class="meta">${t('tuStepN', s.step)}${s.im ? tag : same.length > 1 ? ' · ' + t('tuGesture', same.indexOf(s) + 1, same.length) : ''}</span></p>`;
   const see = U.help ? '' : s.see?.(T) || '';
   const card = U.help ? tuHelpView(s) : `<h1 tabindex="-1">${typeof s.title === 'function' ? esc(s.title(T)) : t(s.title)}</h1>${s.body(T, U)}
     ${see ? `<p class="tusee"><b>${t('tuSee')}</b> ${see}</p>` : ''}${s.after ? s.after(T, U) : ''}
@@ -1593,6 +1594,13 @@ async function cutSheets(deck, sheets) {
 // marge, une autre décale sa grille), puis chaque case demandée est coupée à ses bornes. Les pixels sont lus sur une copie de
 // 2048 points de côté au plus (une planche d'IA en fait rarement plus) ; les bornes sont ensuite reportées sur l'image entière,
 // arrondies vers l'intérieur de la case. Rend { n, thumb } ; « null » pour une planche illisible ou hors bornes.
+// Une case vide : réduite à 24 points de côté (chaque point est la moyenne d'un morceau de la case), elle est partout blanche ou partout transparente.
+function blankCell(cv) {
+  const s = document.createElement('canvas'); s.width = s.height = 24; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, 24, 24);
+  const px = g.getImageData(0, 0, 24, 24).data;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] >= 16 && (px[i] < 246 || px[i + 1] < 246 || px[i + 2] < 246)) return false;
+  return true;
+}
 async function cutBoard(blob, G, mine, room, thumb = false) {
   const u = URL.createObjectURL(blob); let bmp = null;
   try { const im = await loadImage(u), w = im.naturalWidth, h = im.naturalHeight; if (w > 0 && h > 0 && w * h <= 60e6 && (room.left -= w * h) >= 0) bmp = await createImageBitmap(im); } catch { /* planche illisible */ } finally { URL.revokeObjectURL(u); }
@@ -1608,6 +1616,7 @@ async function cutBoard(blob, G, mine, room, thumb = false) {
       cv.width = Math.round(cw * k); cv.height = Math.round(ch * k);
       if (cv.width < 1 || cv.height < 1) continue;      // planche trop petite pour sa grille : pas d'image vide
       cv.getContext('2d').drawImage(bmp, x, y, cw, ch, 0, 0, cv.width, cv.height);
+      if (blankCell(cv)) continue;      // case laissée vide par l'IA : pas de dessin blanc sur la fiche, elle comptera parmi les images qui manquent
       const cut = safeUrl(canvasToDataURL(cv)); if (cut) { c[to] = cut; n++; }
     }
     if (thumb) { const k = Math.min(1, 160 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(look, 0, 0, cv.width, cv.height); th = imThumb(canvasToDataURL(cv)); }
