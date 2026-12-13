@@ -179,7 +179,8 @@ with sync_playwright() as p:
     # ---- 6. Images : trois choix.
     assert page.locator('[data-action=tu-pick]').count() == 3 and page.locator('.tuacts [data-action=tu-done]').count() == 0 and 'Choisis pour continuer.' in flat(page.inner_text('.tuacts'))
     shots(page, 'tuto-3b-images')
-    page.click('[data-action=tu-pick][data-v=own]'); page.wait_for_selector('.imggrid'); page.click('[data-action=tuto-open]'); assert title(page) == 'Veux-tu ajouter des images ?'
+    page.click('[data-action=tu-pick][data-v=own]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('propres images')")      # le choix mène à l'écran d'images du pas à pas, plus à la page « Images »
+    assert page.evaluate(f"{S}.view") == 'tuto'; page.click('[data-action=tu-back]'); assert title(page) == 'Veux-tu ajouter des images ?'
     assert page.get_attribute('[data-action=tu-pick][data-v=own]', 'aria-pressed') == 'true' and page.locator('.tuacts [data-action=tu-done]').count() == 1
     page.click('[data-action=tu-back]'); assert title(page) == 'Relis ton paquet'; page.click('[data-action=tu-done]')
     page.click('[data-action=tu-pick][data-v=none]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Exporte')")
