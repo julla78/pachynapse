@@ -7,6 +7,7 @@
 #   4. Espace enseignant : le contrôle du paquet conseille d'écrire une phrase sans autre mot du paquet quand une fiche n'en a aucune.
 import sys, re, os, tempfile, atexit, shutil
 from playwright.sync_api import sync_playwright
+from _controle import controle, blocs, constats
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
@@ -81,12 +82,11 @@ with sync_playwright() as p:
     page2.click('form[data-submit=import] button.primary'); until(page2, f"{S}.decks.some(d => d.name === 'Service')")
     echo = page2.evaluate(f"{S}.decks.find(d => d.name === 'Service').cards.map(c => c.echoes.ex.map(x => x.length))")
     assert echo == [[1, 1], [0, 0], [0, 0]], echo
-    page2.goto(teacher); page2.wait_for_selector('.deck'); page2.click('[data-action=teacher]'); page2.wait_for_selector('.decklist .audit')
-    page2.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page2.wait_for_timeout(200)
-    audits = [flat(x) for x in page2.locator('details.audit .aulist li').all_inner_texts()]
+    page2.goto(teacher); page2.wait_for_selector('.deck'); page2.click('[data-action=teacher]'); controle(page2, 'Service')      # le contrôle est une page à part : celle du paquet « Service »
+    audits = constats(page2)
     mine = [x for x in audits if 'chaque phrase contient un autre mot du paquet' in x]
     assert len(mine) >= 1 and 'Un serveur (Une addition, Une commande)' in mine[0] and "Ajoute une phrase sans ce mot : sinon la phrase donne la réponse d'une autre question." in mine[0], audits
-    box = page2.locator('details.audit .aulist li', has_text='chaque phrase contient').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/fu-4-conseil-controle-du-paquet.png')
+    box = blocs(page2).filter(has_text='chaque phrase contient').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/fu-4-conseil-controle-du-paquet.png')
 
     assert not errs, errs
     b.close()

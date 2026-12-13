@@ -7,6 +7,7 @@
 #   3. Une démonstration déjà installée, restée intacte, reçoit la seconde image ; une démonstration modifiée n'est pas touchée.
 import sys, re, os, zlib, struct, tempfile
 from playwright.sync_api import sync_playwright
+from _controle import controle, blocs, constats
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
@@ -91,17 +92,20 @@ with sync_playwright() as p:
     box.locator('[data-action=clear]').click(); assert not box.locator('[data-preview=image2]').is_visible() and not gone.is_visible()
     page.click('form[data-submit=card] button.primary'); page.wait_for_selector('.cardlist')
     assert page.evaluate(f"[!!{CARD}.image, {CARD}.image2 === undefined]") == [True, True]
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist .audit')
-    page.eval_on_selector_all('.decklist details', 'els => els.forEach(e => { e.open = true; })')      # les conseils sont repliés
-    tip = page.locator('.audit li', has_text='à deux formes'); assert tip.count() == 1
-    assert flat(tip.locator('.autext').inner_text()) == '1 nom(s) à deux formes avec une seule image.', tip.locator('.autext').inner_text()
-    assert flat(tip.locator('.audo').inner_text()) == 'Que faire : Si le mot désigne une personne, ouvre la fiche et ajoute l\'image de la seconde forme. Sinon, ne change rien.', tip.locator('.audo').inner_text()
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]')
+    n = controle(page, page.evaluate(f"{S}.decks[0].name"))      # le contrôle est une page à part : celle du paquet
+    tip = blocs(page, 'tip').filter(has_text='à deux formes'); assert tip.count() == 1 and n['tip'] >= 1 and blocs(page).filter(has_text='à deux formes').count() == 1, 'un conseil, rangé dans « Conseils »'
+    assert flat(tip.locator('h3').inner_text()) == '1 nom(s) à deux formes avec une seule image.', tip.locator('h3').inner_text()
+    assert flat(tip.locator('h3 + p').inner_text()) == 'Si le mot désigne une personne, ouvre la fiche et ajoute l\'image de la seconde forme. Sinon, ne change rien.', tip.locator('h3 + p').inner_text()
+    assert [flat(x) for x in tip.locator('.ctrow b').all_inner_texts()] == [WORD], 'la fiche du conseil, et elle seule'
     tip.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/if-2-conseil-une-seule-image.png')
     # Le mot du conseil ouvre la fiche ; une image choisie devient la seconde image.
-    tip.locator('[data-action=fix-card]').first.click(); page.wait_for_selector('form[data-submit=card]')
+    tip.locator('.ctrow [data-action=ct-open]').first.click(); page.wait_for_selector('form[data-submit=card]')
+    assert page.input_value('form[data-submit=card] input[name=word]') == WORD
     tmp = os.path.join(tempfile.mkdtemp(), 'serveuse.png'); png(tmp)
     page.set_input_files('input[data-file=image2]', tmp); until(page, "!document.querySelector('[data-preview=image2]').hidden")
-    page.click('form[data-submit=card] button.primary'); page.wait_for_selector('.cardlist')
+    page.click('form[data-submit=card] button.primary'); page.wait_for_selector('.ctmsg')      # fiche ouverte depuis le contrôle : on y revient, le conseil est réglé
+    assert 'Réglé à l\'instant' in flat(blocs(page, 'tip').filter(has_text='à deux formes').locator('.ctrow.solved').inner_text())
     got = page.evaluate(f"{CARD}.image2"); assert got and got.startswith('data:image/') and got != img2
     assert page.evaluate(f"JSON.parse(JSON.stringify({S}.decks[0].cards.map(c => !!c.image2))).filter(Boolean).length") == 1
 

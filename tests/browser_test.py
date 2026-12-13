@@ -333,6 +333,8 @@ with sync_playwright() as p:
     apath = out + '/_A1SQ2_Week-end.apkg'
     with zipfile.ZipFile(apath, 'w', zipfile.ZIP_DEFLATED) as z:
         z.write(dbp, 'collection.anki21'); z.writestr('media', json.dumps({'0': 'card_001.png', '1': 'card_002.png'})); z.write(png, '0'); z.write(sheet, '1')
+    page.wait_for_selector('form[data-submit=import]', state='attached'); assert not page.is_visible('form[data-submit=import]'), 'de retour sur l’accueil enseignant, l’import est replié'
+    page.click('details.tfold.import > summary'); page.wait_for_selector('form[data-submit=import] button.primary')      # déplié comme le fait l'enseignant
     page.set_input_files('input[name=files]', apath); page.click('form[data-submit=import] button.primary'); page.wait_for_selector('.imggrid')   # un fichier complet ouvre la vérification des images
     assert page.locator('.imggrid img').count() == 2
     ank = page.evaluate("(d => [d.level, d.cards.length, d.cards.filter(c => (c.image || '').startsWith('data:image/')).length, d.cards[0].clozes.length])(window.__pachynapse.state.decks.find(d => d.name === 'Week-end à Londres'))")
