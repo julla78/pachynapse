@@ -107,7 +107,7 @@ with sync_playwright() as p:
     page.click('.tucase:first-of-type > summary'); page.click('[data-action=tu-copy][data-k=ask]'); until(page, "document.querySelector('[data-copied=ask]').textContent !== ''")
     assert clip() == 'Fais comme tu penses, sans me poser de question.'
     page.click('.tucase:nth-of-type(2) > summary'); page.click('[data-action=tu-copy][data-k=cont]'); until(page, "document.querySelector('[data-copied=cont]').textContent !== ''"); assert clip() == 'continue'
-    page.click('.tucase:last-of-type > summary'); assert page.get_attribute('.tucase:last-of-type a', 'href') == 'mailto:pachynapse@gmail.com'
+    page.click('.tucase:last-of-type > summary'); assert page.locator('.tucase a[href^="mailto:"]').count() == 0 and 'Pachynapse a gardé où tu en étais' in flat(page.inner_text('.tucase:last-of-type'))      # plus d'adresse de contact : un geste à faire
     shots(page, 'tuto-depannage')
     page.click('[data-action=tu-help-off]'); assert title(page) == 'Colle la Demande 1 dans ton IA'
     page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Colle ici')")
@@ -214,7 +214,9 @@ with sync_playwright() as p:
         st.click('#' + f); st.wait_for_timeout(120); assert st.evaluate(f"{S}.view || 'home'") == 'home' and st.locator('.ctsec, .tucard').count() == 0, (f, 'un bouton forgé ouvre une page de l’enseignant')
     st.close()
     whole = page.evaluate("import('./js/i18n.js').then(m => Object.values(m.STR).flatMap(L => Object.entries(L).filter(([k]) => /^tu[A-Z]/.test(k)).map(([, v]) => String(v))).join(' '))")
-    assert not re.search(r'chatgpt|gemini|claude|copilot|mistral|[—–]', whole, re.I), 'aucun nom d’IA, aucun tiret long dans les textes du pas à pas'
+    # Deux IA seulement sont citées, en exemple, dans une seule phrase (décision du 13 décembre 2026 : elles ont passé l'essai).
+    assert not re.search(r'claude|copilot|mistral|[—–]', whole, re.I), 'aucun autre nom d’IA, aucun tiret long dans les textes du pas à pas'
+    assert len(re.findall(r'chatgpt', whole, re.I)) == len(re.findall(r'gemini', whole, re.I)) <= 3, 'ChatGPT et Gemini : cités ensemble, une fois par langue au plus'
     page.click('.tuacts [data-action=tu-done]'); page.wait_for_selector('[data-action=tuto-start]')      # « C'est fini »
     assert page.evaluate(KV, 'tuto') is None and page.locator('.tdeck', has_text='At the bike shop').count() == 1 and 'est prêt' in flat(page.inner_text('.banner.good'))
 

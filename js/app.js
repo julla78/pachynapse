@@ -1429,9 +1429,9 @@ function tuExportView(T) {
 const tuHk = c => (c.startsWith('im') ? 'imH_' + c.slice(2) : 'tuH_' + c);      // les cas des écrans d'images ont leurs textes à part
 const TU_HELP = { imcopy: '', imrefuse: '', imtext: '', imfile: '', imwrong: '', ask: 'ask', stop: 'cont', panel: '', file: '', noicon: '', notcards: 'd1', limit: '', nocount: '', nocopy: '', nofile: '', other: '' };
 function tuHelpView(s) {
-  const open = S.tu.help, mail = 'pachynapse@gmail.com';
+  const open = S.tu.help;
   const one = c => `<details class="more tucase"${open === c ? ' open' : ''}><summary>${t(tuHk(c))}</summary>
-    <p>${c === 'other' ? fill('tuH_other_a', `<a class="link" href="mailto:${mail}">${mail}</a>`) : t(tuHk(c) + '_a', modKey())}</p>
+    <p>${t(tuHk(c) + '_a', modKey())}</p>
     ${TU_HELP[c] === 'd1' ? tuCopyBox('d1') : TU_HELP[c] ? `<p class="tusay" lang="fr">${esc(tuText(TU_HELP[c]))}</p>${tuCopyBox(TU_HELP[c])}` : ''}</details>`;
   return `<p class="tuname">${t('tuNotThat')}</p><h1 tabindex="-1">${t('tuHelpTitle')}</h1>
     ${[...(s.help || []), 'other'].map(one).join('')}
