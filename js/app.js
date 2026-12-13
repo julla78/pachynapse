@@ -6,7 +6,8 @@ import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, ro
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
-import { buildPrompts, GRIDS, gridOf } from './prompts.js';
+import { buildPrompts, buildSheets, sheetCount, GRIDS, gridOf } from './prompts.js';
+import { gridCells } from './sheets.js';
 import { openSqlite } from './sqlite.js';
 import { buildICS, WEEK, remDays, toggleDay } from './remind.js';
 import { makeBackup, readBackup, mergeProgress, cleanProgress, countReplaced, countAdded, countLate } from './backup.js';
@@ -1021,8 +1022,8 @@ const MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || na
 const modKey = () => (MAC ? 'Cmd' : 'Ctrl');
 const TU_MAX = 5e6, TU_WORDS = 500;      // une réponse collée ou déposée : cinq millions de caractères au plus ; une liste : 500 mots
 const TU_STEPS = ['tuStep1', 'tuStep2', 'tuStep3', 'tuStep4'];
-const tuFresh = () => ({ copy: {}, err: '', help: false, paste: null, shown: '', confirmNew: false });      // ce qui ne s'enregistre pas : messages de l'écran en cours
-const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '' });
+const tuFresh = () => ({ copy: {}, err: '', help: false, paste: null, shown: '', confirmNew: false, all: false, note: null, out: new Map() });      // ce qui ne s'enregistre pas : messages de l'écran en cours
+const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '', want: null, got: [], seen: [] });
 const tuWords = T => String(T.words || '').split(/\n+/).map(w => w.trim()).filter(Boolean);
 const tuExpect = T => (T.has ? tuWords(T).length : T.count);
 const tuDeck = (T = S.tuto) => (T?.deckId && S.decks.find(d => d.id === T.deckId)) || null;
@@ -1041,6 +1042,15 @@ const TUTO = [
   { id: 'paste', step: 3, place: 'here', title: 'tuT4', body: tuPasteView, acts: tuPasteActs, help: ['stop', 'panel', 'file', 'noicon', 'notcards', 'limit'] },
   { id: 'review', step: 3, place: 'here', title: 'tuT5', body: tuReviewView, ok: 'tuReviewed', see: T => esc(tn('tuSee5', tuDeck(T).cards.length, tuDeck(T).name)), help: [] },
   { id: 'images', step: 3, place: 'here', title: 'tuT6', body: tuImagesView, acts: T => (T.pick === 'ai' || T.pick === 'own' ? `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button>` : `<p class="sethint">${t('tuPickHint')}</p>`), help: [] },
+  // Les images (facultatif). Avec les dessins de son IA : cinq gestes ; puis, s'il en manque, l'écran des images manquantes.
+  { id: 'imwords', im: 'imTagOpt', step: 3, place: 'here', title: 'imT1', when: T => T.pick === 'ai', body: imWordsView, acts: () => `<button type="button" class="primary" data-action="im-save">${t('imSaveList')}</button>`, help: [] },
+  { id: 'imask', im: 'imTag', step: 3, place: 'here', title: 'imT2', when: T => T.pick === 'ai', body: imAskView, see: () => esc(t('imSee2')), help: ['imcopy'] },
+  { id: 'imdraw', im: 'imTag', step: 3, place: 'ai', title: 'imT3', when: T => T.pick === 'ai', body: imDrawView, see: T => esc(tn('imSeeDraw', imSheets(T), gridOf(tuDeck(T).grid).n)), after: () => `<p class="sethint">${t('imRefuse')}</p>`, help: ['imrefuse', 'imtext', 'limit', 'ask'] },
+  { id: 'imdrop', im: 'imTag', step: 3, place: 'here', title: 'imT4', when: T => T.pick === 'ai', body: imDropView, see: imDropSee, after: T => (T.got.length < imSheets(T) ? `<p class="sethint">${t('imDropMore')}</p>` : ''), help: ['imfile', 'imtext'] },
+  { id: 'imcheck', im: 'imTag', step: 3, place: 'here', title: 'imT5', when: T => T.pick === 'ai', body: imCheckView, after: T => (imCheckList(T).length ? `<p class="sethint">${t('imCheckTip')}</p>` : ''),
+    acts: T => `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button><p class="sethint imleft" data-imleft>${esc(imLeftText(T))}</p>`, help: ['imwrong'] },
+  { id: 'imown', im: 'imTagOwn', step: 3, place: 'here', title: 'imT7', when: T => T.pick === 'own', body: imOwnView, help: ['imfile'] },
+  { id: 'immiss', im: 'imTagEnd', step: 3, place: 'here', title: T => tn('imMissTitle', imMissing(T).length), when: T => (T.pick === 'ai' || T.pick === 'own') && imMissing(T).length > 0, body: imMissView, acts: () => `<p class="sethint">${t('tuPickHint')}</p>`, help: [] },
   { id: 'export', step: 4, place: 'here', title: 'tuT7', body: tuExportView, ok: 'tuFinish', help: ['nofile'] },
 ];
 const tuList = T => TUTO.filter(s => !s.when || s.when(T));
@@ -1048,7 +1058,9 @@ const tuScreen = T => tuList(T).find(s => s.id === T.at) || TUTO[0];
 // Aucun écran n'est montré avant que ce qui le précède soit fait : sans réglages, on décrit ; sans paquet reçu, on colle.
 function tuSettle(T) {
   const i = TUTO.findIndex(s => s.id === T.at), max = tuDescribeErr(T) ? 0 : tuDeck(T) ? TUTO.length : TUTO.findIndex(s => s.id === 'paste');
-  if (i < 0 || i > max || !tuList(T).some(s => s.id === T.at)) T.at = TUTO[Math.max(0, Math.min(i, max))].id;
+  if (i < 0 || i > max) T.at = TUTO[Math.max(0, Math.min(i, max))].id;
+  // Un écran qui ne s'applique plus (plus d'image manquante, autre choix d'images) : le suivant qui s'applique.
+  if (!tuList(T).some(s => s.id === T.at)) T.at = (TUTO.slice(TUTO.findIndex(s => s.id === T.at)).find(s => !s.when || s.when(T)) || TUTO[0]).id;
   return T;
 }
 // État relu depuis le stockage : chaque champ est contrôlé (forme et bornes) avant de servir.
@@ -1056,15 +1068,19 @@ function cleanTuto(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''), int = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
   const T = { at: TUTO.some(s => s.id === v.at) ? v.at : 'describe', lang: typeof v.lang === 'string' && Object.hasOwn(LANG_NAMES, v.lang) ? v.lang : 'fr', level: LEVELS.includes(v.level) ? v.level : '', topic: str(v.topic, 80), has: v.has !== false,
-    words: str(v.words, 40000), count: int(v.count, 3, 500, 20), examples: int(v.examples, 2, 5, 4), langs: str(v.langs, 80), grid: GRIDS.includes(v.grid) ? v.grid : '3x3', deckId: safeKey(v.deckId), pick: ['none', 'ai', 'own'].includes(v.pick) ? v.pick : '' };
+    words: str(v.words, 40000), count: int(v.count, 3, 500, 20), examples: int(v.examples, 2, 5, 4), langs: str(v.langs, 80), grid: GRIDS.includes(v.grid) ? v.grid : '3x3', deckId: safeKey(v.deckId), pick: ['none', 'ai', 'own'].includes(v.pick) ? v.pick : '',
+    // Images : mots cochés (identifiants de fiches), planches reçues (numéro et vignette redessinée par l'appli), dessins jugés bons.
+    want: Array.isArray(v.want) ? v.want.filter(x => safeKey(x)).slice(0, DECK_LIMITS.cards) : null,
+    got: Array.isArray(v.got) ? v.got.filter(g => g && Number.isInteger(g.n) && g.n >= 1 && g.n <= 999).slice(0, 250).map(g => ({ n: g.n, th: imThumb(g.th) })) : [],
+    seen: Array.isArray(v.seen) ? v.seen.filter(x => safeKey(x)).slice(0, 2 * DECK_LIMITS.cards) : [] };
   if (T.deckId && !S.decks.some(d => d.id === T.deckId)) T.deckId = '';      // le paquet a été supprimé depuis
   return tuSettle(T);
 }
 let tuTimer = 0;
 const tuSave = () => { clearTimeout(tuTimer); return store.set('tuto', S.tuto ? { ...S.tuto } : null); };
-function tuShow(id) {      // changement d'écran : le haut de la page, et le titre reçoit le focus
+function tuShow(id, err = '') {      // changement d'écran : le haut de la page, et le titre reçoit le focus
   const T = S.tuto; if (!TEACHER || !T) return;
-  if (id) T.at = id; tuSettle(T); S.tu = { ...tuFresh(), copy: S.tu.copy }; S.view = 'tuto'; S.notice = null; S.focusTitle = true; tuSave(); window.scrollTo?.(0, 0); render();
+  if (id) T.at = id; tuSettle(T); S.tu = { ...tuFresh(), copy: S.tu.copy, err }; S.view = 'tuto'; S.notice = null; S.focusTitle = true; tuSave(); window.scrollTo?.(0, 0); render();
 }
 const tuStep = by => { const T = S.tuto, L = tuList(T), i = L.findIndex(s => s.id === T.at) + by; if (i >= 0 && i < L.length) tuShow(L[i].id); };
 function tuEnd() {      // « C'est fini » : le pas à pas est oublié, le paquet reste dans « Mes paquets »
@@ -1080,13 +1096,14 @@ function tuDone() {
 }
 
 function tutoView() {
-  const T = S.tuto, U = S.tu, L = tuList(T), s = tuScreen(T), i = L.indexOf(s), same = L.filter(x => x.step === s.step);
+  const T = S.tuto, U = S.tu, L = tuList(T), s = tuScreen(T), i = L.indexOf(s), same = L.filter(x => x.step === s.step && !x.im);      // les écrans d'images, facultatifs, ont leur propre compte
+  const imG = ['imask', 'imdraw', 'imdrop', 'imcheck'], tag = !s.im ? '' : ' · ' + t('imTag') + ' · ' + (imG.includes(s.id) ? t('tuGesture', imG.indexOf(s.id) + 1, imG.length) : t(s.im));
   const frieze = `<ol class="tufrise" aria-label="${esc(t('tuSteps'))}">${TU_STEPS.map((k, j) => { const st = j + 1 < s.step ? 'done' : j + 1 === s.step ? 'now' : '';
     return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}><span class="num" aria-hidden="true">${st === 'done' ? '✓' : j + 1}</span><span>${t(k)}</span>${st === 'done' ? `<span class="vh"> ${t('tuStepDone')}</span>` : ''}</li>`; }).join('')}</ol>`;
-  const where = `<p class="tuwhere"><span class="tuplace ${s.place}">${t(s.place === 'ai' ? 'tuInAi' : 'tuHere')}</span><span class="meta">${t('tuStepN', s.step)}${same.length > 1 ? ' · ' + t('tuGesture', same.indexOf(s) + 1, same.length) : ''}</span></p>`;
+  const where = `<p class="tuwhere"><span class="tuplace ${s.place}">${t(s.place === 'ai' ? 'tuInAi' : 'tuHere')}</span><span class="meta">${t('tuStepN', s.step)}${s.im ? tag : same.length > 1 ? ' · ' + t('tuGesture', same.indexOf(s) + 1, same.length) : ''}</span></p>`;
   const see = U.help ? '' : s.see?.(T) || '';
-  const card = U.help ? tuHelpView(s) : `<h1 tabindex="-1">${t(s.title)}</h1>${s.body(T, U)}
-    ${see ? `<p class="tusee"><b>${t('tuSee')}</b> ${see}</p>` : ''}
+  const card = U.help ? tuHelpView(s) : `<h1 tabindex="-1">${typeof s.title === 'function' ? esc(s.title(T)) : t(s.title)}</h1>${s.body(T, U)}
+    ${see ? `<p class="tusee"><b>${t('tuSee')}</b> ${see}</p>` : ''}${s.after ? s.after(T, U) : ''}
     <p class="again" role="alert" data-tuerr${U.err ? '' : ' hidden'}>${U.err ? esc(t(U.err)) : ''}</p>
     <div class="tuacts">${s.acts ? s.acts(T, U) : `<button type="button" class="primary tuwide" data-action="tu-done">${t(s.ok || 'tuDone')}</button>`}</div>
     <p class="tulinks"><button type="button" class="link" data-action="tu-help">${t('tuNotThat')}</button>${i > 0 ? `<button type="button" class="link" data-action="tu-back">${t('tuBack')}</button>` : ''}</p>`;
@@ -1129,10 +1146,10 @@ function tuInput(k, el) {
 }
 
 // Bouton « Copier » à trois états : avant ; « copiée », écrit à côté du bouton ; échec, avec le texte à sélectionner à la main.
-const TU_COPY = { d1: ['tuCopy1', 'tuCopied1', 'tuManual1'], msg: ['tuCopyMsg', 'tuCopiedMsg'], ask: ['tuCopyShort', 'tuCopiedShort'], cont: ['tuCopyShort', 'tuCopiedShort'] };
+const TU_COPY = { d1: ['tuCopy1', 'tuCopied1', 'tuManual1'], d2: ['imCopy2', 'imCopied2', 'imManual2'], msg: ['tuCopyMsg', 'tuCopiedMsg'], ask: ['tuCopyShort', 'tuCopiedShort'], cont: ['tuCopyShort', 'tuCopiedShort'] };
 const tuPrompt = T => buildPrompts({ lang: T.lang, level: T.level, topic: T.topic, count: T.count, words: T.has ? T.words : '', grid: T.grid, examples: T.examples, langs: T.langs }).cards;
 const tuMessage = T => plainSp(t('tuMsg', tuLabel(T), siteBase(), t('openPacket'), t('importedHome')));      // les mots exacts que l'étudiant verra sur sa page
-function tuText(k) { const T = S.tuto; return (!T ? '' : k === 'd1' ? tuPrompt(T) : k === 'msg' ? tuMessage(T) : k === 'ask' ? t('tuAskLine') : k === 'cont' ? t('tuContWord') : '').slice(0, 200000); }
+function tuText(k) { const T = S.tuto; return (!T ? '' : k === 'd1' ? tuPrompt(T) : k === 'd2' ? imPrompt(T) : k === 'msg' ? tuMessage(T) : k === 'ask' ? t('tuAskLine') : k === 'cont' ? t('tuContWord') : '').slice(0, 200000); }
 function tuCopyBox(k, cls = 'secondary') {
   const st = S.tu.copy[k], [btn, ok, manual] = TU_COPY[k], short = k === 'ask' || k === 'cont';
   return `<div class="tucopy"><button type="button" class="${cls}" data-action="tu-copy" data-k="${k}">${t(btn)}</button><span class="tucopied" role="status" data-copied="${k}">${st === 'ok' ? t(ok) : ''}</span></div>
@@ -1223,6 +1240,177 @@ function tuImagesView(T) {
   const pick = (v, a, b) => `<button type="button" class="tuopt" data-action="tu-pick" data-v="${v}" aria-pressed="${T.pick === v}"><span><b>${t(a)}</b><span>${t(b)}</span></span></button>`;
   return `<p>${t('tuImgLead')}</p><div class="tupicks">${pick('none', 'tuImgNone', 'tuImgNoneSub')}${pick('ai', 'tuImgAi', 'tuImgAiSub')}${pick('own', 'tuImgOwn', 'tuImgOwnSub')}</div>`;
 }
+// ---------- Pas à pas : les images ----------
+// Les mots à dessiner sont ceux que l'enseignant coche. Pachynapse donne lui-même une case à chacun, dans l'ordre du paquet
+// (« P1-1 », « P1-2 »…) : la Demande 2, les places des planches et le découpage lisent tous ces mêmes cases.
+// Enregistré : les mots cochés, les planches reçues, les dessins jugés bons. Un dessin retiré peut être remis tant que l'on
+// reste sur l'écran (il n'est gardé qu'en mémoire).
+const IM_TYPES = /^image\/(png|jpeg|webp)$/, IM_MAX = 12 * 1024 * 1024;      // une planche : une image en points, douze mégaoctets au plus
+const imThumb = u => (typeof u === 'string' && u.length <= 60000 && /^data:image\/(webp|jpeg|png);base64,/.test(u) ? safeUrl(u) || '' : '');
+const imKey = j => j.c.id + (j.two ? '*2' : '');
+const imWordOf = (d, c, two) => (two ? secondOf(c.word, c.pos, d.lang) : c.sheet2 ? pairOf(c.word, c.pos, d.lang)[0] : '') || c.bare || c.word;
+// Les cases, dans l'ordre : une par dessin demandé (« sheet », et « sheet2 » pour la seconde forme d'un nom de personne).
+function imJobs(d) {
+  return d.cards.flatMap(c => [[c, 'sheet', 'image', false], [c, 'sheet2', 'image2', true]])
+    .map(([c, from, to, two]) => { const m = /^P(\d{1,3})-(\d{1,3})$/i.exec(c[from] || ''); return m ? { c, to, two, at: +m[1] * 1000 + +m[2] } : null; })
+    .filter(Boolean).sort((a, b) => a.at - b.at);
+}
+const imSheets = T => { const d = tuDeck(T); return d ? sheetCount(imJobs(d).length, d.grid) : 0; };
+const imProposed = d => d.cards.filter(c => c.sheet || c.sheet2 || c.draw);      // ce que l'IA a marqué « à dessiner »
+const imPicked = (T, d) => { const want = new Set(T.want || imProposed(d).map(c => c.id)); return d.cards.filter(c => want.has(c.id)); };
+const imMissing = T => { const d = tuDeck(T); return d && T.want ? imPicked(T, d).filter(c => !c.image) : []; };
+const imPrompt = T => { const d = tuDeck(T); return d ? buildSheets({ lang: d.lang, grid: d.grid, items: imJobs(d).map(j => ({ word: imWordOf(d, j.c, j.two), draw: j.c.draw || '' })) }) : ''; };
+// Une case par fiche cochée qui n'a pas encore d'image, dans l'ordre du paquet ; les autres fiches perdent la leur.
+function imAssign(d, T) {
+  if (!d.grid) d.grid = T.grid;
+  const G = gridOf(d.grid), want = new Set(T.want || []); let k = 0;
+  const cell = () => { const s = `P${Math.floor(k / G.n) + 1}-${k % G.n + 1}`; k++; return s; };
+  for (const c of d.cards) {
+    const on = want.has(c.id), two = on && !!c.sheet2 && !c.image2 && !!secondOf(c.word, c.pos, d.lang);
+    if (on && !c.image) c.sheet = cell(); else delete c.sheet;
+    if (two) c.sheet2 = cell(); else delete c.sheet2;
+  }
+  T.got = []; T.seen = [];
+  return k;
+}
+const imNote = U => (U.note ? `<p class="banner ${U.note.bad ? 'warn' : 'good'}" role="${U.note.bad ? 'alert' : 'status'}" data-imnote>${esc(U.note.text)}</p>` : '');
+
+function imWordsView(T, U) {
+  const d = tuDeck(T), prop = imProposed(d), on = new Set(imPicked(T, d)), all = U.all || !prop.length, list = all ? d.cards : d.cards.filter(c => on.has(c) || prop.includes(c));
+  return `<p>${prop.length ? esc(tn('imLead', prop.length)) : t('imLeadNone')}</p>
+    <ul class="imwords">${list.map(c => `<li><label class="imword"><input type="checkbox" data-imw="${esc(c.id)}"${on.has(c) ? ' checked' : ''}><span lang="${esc(d.lang)}">${esc(c.bare)}</span></label></li>`).join('')}</ul>
+    <div class="imline"><p class="tucount" data-imcount role="status">${esc(tn('imCount', on.size, d.cards.length))}</p>
+      ${prop.length && (U.all || list.length < d.cards.length) ? `<button type="button" class="link imlink" data-action="im-all">${U.all ? t('imLess') : esc(tn('imAll', d.cards.length))}</button>` : ''}</div>`;
+}
+// Une case cochée ou décochée : le compteur suit, sans redessiner la page (le clavier reste sur la case).
+function imToggle(el) {
+  const T = S.tuto, d = tuDeck(T), id = el.dataset.imw; if (!TEACHER || !d || S.view !== 'tuto' || T.at !== 'imwords' || S.tu.help || !d.cards.some(c => c.id === id)) return;
+  const want = new Set(imPicked(T, d).map(c => c.id)); if (el.checked) want.add(id); else want.delete(id);
+  T.want = d.cards.filter(c => want.has(c.id)).map(c => c.id);
+  const p = app.querySelector('[data-imcount]'); if (p) p.textContent = tn('imCount', T.want.length, d.cards.length);
+  const e = app.querySelector('[data-tuerr]'); if (e && !e.hidden) { e.hidden = true; e.textContent = ''; S.tu.err = ''; }
+  clearTimeout(tuTimer); tuTimer = setTimeout(tuSave, 250);
+}
+function imAskView(T) {
+  const n = imJobs(tuDeck(T)).length;
+  return `<p>${esc(tn('imAskLead', n))}</p>${tuCopyBox('d2')}
+    <details class="more"><summary>${t('imShow2')}</summary><pre class="prompt" data-prompt="sheets" tabindex="0">${esc(imPrompt(T))}</pre></details>
+    <p><button type="button" class="link imlink" data-action="im-words">${esc(tn('imChange', n))}</button></p>`;
+}
+function imDrawView(T) {
+  const N = imSheets(T);
+  return `<ol class="tunum"><li>${t('imDraw1', modKey())}</li><li>${t('imDraw2')}</li>${N > 1 ? `<li>${N === 2 ? t('imDraw3two') : t('imDraw3', N)}</li>` : ''}</ol>`;
+}
+function imDropSee(T) { const d = tuDeck(T), put = imJobs(d).filter(j => j.c[j.to]).length; return esc(tn('imSeeDrop', T.got.length, imSheets(T), tn('imPlaced', put))); }
+function imDropView(T, U) {
+  const d = tuDeck(T), jobs = imJobs(d), G = gridOf(d.grid), N = imSheets(T);
+  const slot = n => {
+    const mine = jobs.slice((n - 1) * G.n, n * G.n), got = T.got.find(g => g.n === n), words = mine.slice(0, 2).map(j => imWordOf(d, j.c, j.two)).join(', ') + (mine.length > 2 ? '…' : '');
+    return `<li class="imslot${got ? ' got' : ''}" data-imslot="${n}"><b>${t('imSheetN', n)}</b><span class="meta" lang="${esc(d.lang)}">${esc(words)}</span>
+      ${got ? `${got.th ? `<img src="${esc(got.th)}" alt="">` : ''}<span class="imgood">${t('imGot')}</span>` : ''}
+      <label class="${got ? 'link' : 'secondary small'} filelabel">${t(got ? 'imReplace' : 'imDropHere')}<span class="vh"> ${t('imSheetN', n)}</span><input type="file" class="vh" accept="image/png,image/jpeg,image/webp" data-file="imsheet" data-n="${n}"></label></li>`;
+  };
+  return `<p>${t('imDropLead')}</p>${imNote(U)}<ol class="imslots">${Array.from({ length: N }, (_, i) => slot(i + 1)).join('')}</ol>`;
+}
+// Une planche déposée à sa place : contrôlée (type, poids), redessinée et coupée par l'appli ; le fichier lui-même n'est jamais gardé.
+let imBusy = false;
+async function imSheet(n, file) {
+  const T = S.tuto, d = tuDeck(T), U = S.tu; if (!TEACHER || !d || imBusy || S.view !== 'tuto' || T.at !== 'imdrop' || U.help || !file) return;
+  const jobs = imJobs(d), G = gridOf(d.grid), N = sheetCount(jobs.length, d.grid); if (!Number.isInteger(n) || n < 1 || n > N) return;
+  const say = (text, bad) => { if (S.tuto !== T || S.view !== 'tuto' || T.at !== 'imdrop') return; S.tu.note = { text, bad }; render(); app.querySelector(`[data-imslot="${n}"] input`)?.focus({ preventScroll: true }); };
+  if (!IM_TYPES.test(file.type || '')) return say(t('imBadType'), true);
+  if (file.size > IM_MAX) return say(t('imTooBig'), true);
+  imBusy = true; let r = null;
+  try {
+    const mine = jobs.slice((n - 1) * G.n, n * G.n).map((j, i) => ({ c: j.c, to: j.to, cell: i + 1 }));
+    r = await cutBoard(file, G, mine, { left: 60e6 }, true);
+    if (r) { const keys = new Set(jobs.slice((n - 1) * G.n, n * G.n).map(imKey)); T.seen = T.seen.filter(k => !keys.has(k)); T.got = [...T.got.filter(g => g.n !== n), { n, th: r.thumb }].sort((a, b) => a.n - b.n); await saveDecks(); await tuSave(); }
+  } catch { r = null; } finally { imBusy = false; }
+  say(r ? tn('imSheetOk', r.n, n) : t('imUnreadable'), !r);
+}
+const imCheckList = (T, d = tuDeck(T)) => (d ? imJobs(d).filter(j => j.c[j.to] || S.tu.out.has(imKey(j))) : []);
+const imDone = (T, L) => L.filter(j => !j.c[j.to] || T.seen.includes(imKey(j))).length;
+const imLeftText = T => { const L = imCheckList(T), left = L.length - imDone(T, L); return left ? tn('imLeft', left) : ''; };
+function imJudgeHTML(d, j, T) {
+  const k = imKey(j), w = imWordOf(d, j.c, j.two), out = !j.c[j.to], ok = !out && T.seen.includes(k);
+  const a = (act, key, cls) => `<button type="button" class="${cls}" data-action="${act}" data-k="${esc(k)}" aria-label="${esc(t(key) + ', ' + w)}">${t(key)}</button>`;
+  return out ? `<span class="meta">${t('imOut')}</span>${a('im-put', 'imPut', 'link')}` : ok ? `<span class="imgood">${t('imOk')}</span>${a('im-undo', 'imUndo', 'link')}` : `${a('im-ok', 'imRight', 'secondary small')}${a('im-out', 'imRemove', 'link')}`;
+}
+function imCheckView(T, U) {
+  const d = tuDeck(T), L = imCheckList(T, d), x = imDone(T, L);
+  if (!L.length) return `<p>${t('imNoDraw')}</p>`;
+  return `<p>${t('imCheckLead')}</p><p class="tucount" data-imdone role="status">${esc(tn('imChecked', x, L.length))}</p><progress class="tubar imbar" max="${L.length}" value="${x}" aria-hidden="true"></progress>
+    <ul class="imcards">${L.map(j => { const k = imKey(j), w = imWordOf(d, j.c, j.two); return `<li class="imcard${j.c[j.to] ? '' : ' out'}" data-imcard="${esc(k)}"><img src="${esc(j.c[j.to] || U.out.get(k))}" alt="${esc(t('imAlt', w))}" loading="lazy"><b lang="${esc(d.lang)}">${esc(w)}</b><div class="imjudge">${imJudgeHTML(d, j, T)}</div></li>`; }).join('')}</ul>`;
+}
+// Un dessin jugé : seule sa carte et le compteur changent, la page ne bouge pas.
+function imJudge(action, k) {
+  const T = S.tuto, d = tuDeck(T), U = S.tu; if (!d || T.at !== 'imcheck' || U.help || !safeKey(k)) return;
+  const L = imCheckList(T, d), j = L.find(x => imKey(x) === k); if (!j) return;
+  const c = j.c, seen = new Set(T.seen); let disk = false;
+  if (action === 'im-ok' && c[j.to]) seen.add(k);
+  else if (action === 'im-undo') seen.delete(k);
+  else if (action === 'im-out' && c[j.to]) { U.out.set(k, c[j.to]); delete c[j.to]; seen.delete(k); disk = true; }
+  else if (action === 'im-put' && !c[j.to] && U.out.has(k)) { const u = safeUrl(U.out.get(k)); if (u) c[j.to] = u; U.out.delete(k); disk = true; }
+  else return;
+  T.seen = [...seen]; if (disk) saveDecks(); tuSave();
+  const li = [...app.querySelectorAll('[data-imcard]')].find(x => x.dataset.imcard === k), x = imDone(T, L);
+  if (li) { li.classList.toggle('out', !c[j.to]); const box = li.querySelector('.imjudge'); box.innerHTML = imJudgeHTML(d, j, T); box.querySelector('button')?.focus(); }
+  const p = app.querySelector('[data-imdone]'), bar = app.querySelector('.imbar'), left = app.querySelector('[data-imleft]');
+  if (p) p.textContent = tn('imChecked', x, L.length); if (bar) bar.value = x; if (left) left.textContent = imLeftText(T);
+}
+function imMissView(T) {
+  const d = tuDeck(T), miss = imMissing(T), all = imPicked(T, d).length, k = miss.length;
+  const pick = (v, a, sub) => `<button type="button" class="tuopt" data-action="im-miss" data-v="${v}"><span><b>${t(a)}</b><span>${sub}</span></span></button>`;
+  return `<p class="tucount">${esc(tn('imHave', all - k, all))}</p><progress class="tubar imbar" max="${all}" value="${all - k}" aria-hidden="true"></progress>
+    <h2>${esc(tn('imMissList', k))}</h2><ul class="chips imchips" lang="${esc(d.lang)}">${miss.map(c => `<li class="chip">${esc(c.bare)}</li>`).join('')}</ul>
+    <div class="tupicks">${pick('ask', 'imAgain', esc(tn('imAgainSub', k)))}${pick('own', 'imAddOwn', t('imAddOwnSub'))}${pick('skip', 'imLeave', t('imLeaveSub'))}</div>`;
+}
+function imOwnView(T, U) {
+  const d = tuDeck(T), mine = S.imgId === d.id ? S.loose : [], miss = new Set(imMissing(T)), free = d.cards.filter(c => !c.image).sort((a, b) => miss.has(b) - miss.has(a)), has = d.cards.length - free.length;
+  return `<ol class="tunum"><li>${t('imOwn1')}</li><li>${t('imOwn2')}</li></ol>
+    <label class="secondary filelabel imchoose" data-imdropown>${t('imChoose')}<input type="file" class="vh" multiple accept="image/*" data-file="imown"></label>
+    ${imNote(U)}
+    ${mine.length ? `<section class="imloose"><img src="${esc(mine[0])}" alt=""><div><p><b>${t('imWhich')}</b>${mine.length > 1 ? ` <span class="meta">${esc(tn('imWaiting', mine.length))}</span>` : ''}</p>
+      <div class="imgive" lang="${esc(d.lang)}">${free.map(c => `<button type="button" class="secondary small" data-action="im-give" data-id="${esc(c.id)}">${esc(c.bare)}</button>`).join('')}</div>
+      <button type="button" class="link imlink" data-action="im-skip">${t('imgSkip')}</button></div></section>` : ''}
+    <p class="tucount" role="status">${esc(tn('imHasPic', has, d.cards.length))}</p><p class="sethint">${t('imOwnHint')}</p>`;
+}
+// Mes propres images : chacune est contrôlée et redessinée (« placeLoose ») ; celles qui ne portent pas le nom d'un mot attendent.
+async function imOwnAdd(files) {
+  const T = S.tuto, d = tuDeck(T); if (!TEACHER || !d || imBusy || S.view !== 'tuto' || T.at !== 'imown' || S.tu.help || !files.length) return;
+  imBusy = true; let r;
+  try { r = await placeLoose(d, files); await saveDecks(); } catch { r = { n: 0, wait: [], bad: files.length }; } finally { imBusy = false; }
+  if (S.tuto !== T || !S.decks.includes(d)) return;
+  if (S.imgId !== d.id) { S.imgId = d.id; S.loose = []; S.sheets = []; }
+  const room = Math.max(0, 200 - S.loose.length), wait = Math.min(room, r.wait.length), bad = r.bad + (files.length - files.filter(f => (f.type || '').startsWith('image/')).length) + r.wait.length - wait;
+  S.loose.push(...r.wait.slice(0, room));
+  S.tu.note = { text: [r.n ? tn('imOwnPut', r.n) : '', wait ? tn('imOwnWait', wait) : '', bad ? tn('imOwnBad', bad) : ''].filter(Boolean).join(' '), bad: !r.n && !wait };
+  if (S.view === 'tuto' && T.at === 'imown') { render(); (app.querySelector('.imgive button') || app.querySelector('.imchoose input'))?.focus({ preventScroll: true }); }
+}
+// Gestes des écrans d'images.
+function imAction(action, b) {
+  const T = S.tuto, d = tuDeck(T), U = S.tu; if (!d || U.help) return;
+  if (action === 'im-all') { if (T.at !== 'imwords') return; U.all = !U.all; render(); app.querySelector('[data-action=im-all]')?.focus(); }
+  else if (action === 'im-save') {      // la liste enregistrée : Pachynapse redonne les cases, puis écrit la Demande 2
+    if (T.at !== 'imwords' || imBusy) return; T.want = imPicked(T, d).map(c => c.id);
+    if (!T.want.length) { T.pick = ''; return tuShow('images', 'imNoWord'); }
+    const n = imAssign(d, T); imBusy = true; saveDecks().catch(() => {}).then(() => { imBusy = false; if (S.tuto === T) tuShow(n ? 'imask' : 'export'); });      // tous les mots cochés ont déjà leur image : rien à demander
+  }
+  else if (action === 'im-words') { if (T.at === 'imask') tuShow('imwords'); }
+  else if (['im-ok', 'im-undo', 'im-out', 'im-put'].includes(action)) imJudge(action, b.dataset.k);
+  else if (action === 'im-miss') {
+    const v = b.dataset.v; if (T.at !== 'immiss' || imBusy) return;
+    if (v === 'own') { T.pick = 'own'; tuShow('imown'); }
+    else if (v === 'skip') tuShow('export');
+    else if (v === 'ask') { T.pick = 'ai'; const n = imAssign(d, T); imBusy = true; saveDecks().catch(() => {}).then(() => { imBusy = false; if (S.tuto === T) tuShow(n ? 'imask' : 'export'); }); }      // une nouvelle Demande 2, avec les seuls mots sans image
+  }
+  else if (action === 'im-give' || action === 'im-skip') {
+    if (T.at !== 'imown' || S.imgId !== d.id || !S.loose.length) return;
+    if (action === 'im-give') { const c = d.cards.find(x => x.id === b.dataset.id), img = safeUrl(S.loose[0]); if (!c) return; S.loose.shift(); if (img) { c.image = img; saveDecks(); } } else S.loose.shift();
+    U.note = null; render(); (app.querySelector('.imgive button') || app.querySelector('.imchoose input'))?.focus({ preventScroll: true });
+  }
+}
+
 function tuExportView(T) {
   const d = tuDeck(T);
   return `<h2>${t('tuEx1')}</h2><p>${t('tuEx1Lead')}</p>
@@ -1232,11 +1420,12 @@ function tuExportView(T) {
     <label class="tufield">${t('tuMsgLabel')} <textarea readonly rows="7" data-manual="msg">${esc(tuMessage(T))}</textarea></label>${tuCopyBox('msg')}`;
 }
 // Dépannage : « Que vois-tu à la place ? ». Les cas dépendent de l'écran d'où l'on vient ; « Autre chose » est toujours là.
-const TU_HELP = { ask: 'ask', stop: 'cont', panel: '', file: '', noicon: '', notcards: 'd1', limit: '', nocount: '', nocopy: '', nofile: '', other: '' };
+const tuHk = c => (c.startsWith('im') ? 'imH_' + c.slice(2) : 'tuH_' + c);      // les cas des écrans d'images ont leurs textes à part
+const TU_HELP = { imcopy: '', imrefuse: '', imtext: '', imfile: '', imwrong: '', ask: 'ask', stop: 'cont', panel: '', file: '', noicon: '', notcards: 'd1', limit: '', nocount: '', nocopy: '', nofile: '', other: '' };
 function tuHelpView(s) {
   const open = S.tu.help, mail = 'pachynapse@gmail.com';
-  const one = c => `<details class="more tucase"${open === c ? ' open' : ''}><summary>${t('tuH_' + c)}</summary>
-    <p>${c === 'other' ? fill('tuH_other_a', `<a class="link" href="mailto:${mail}">${mail}</a>`) : t('tuH_' + c + '_a', modKey())}</p>
+  const one = c => `<details class="more tucase"${open === c ? ' open' : ''}><summary>${t(tuHk(c))}</summary>
+    <p>${c === 'other' ? fill('tuH_other_a', `<a class="link" href="mailto:${mail}">${mail}</a>`) : t(tuHk(c) + '_a', modKey())}</p>
     ${TU_HELP[c] === 'd1' ? tuCopyBox('d1') : TU_HELP[c] ? `<p class="tusay" lang="fr">${esc(tuText(TU_HELP[c]))}</p>${tuCopyBox(TU_HELP[c])}` : ''}</details>`;
   return `<p class="tuname">${t('tuNotThat')}</p><h1 tabindex="-1">${t('tuHelpTitle')}</h1>
     ${[...(s.help || []), 'other'].map(one).join('')}
@@ -1245,7 +1434,7 @@ function tuHelpView(s) {
 // Gestes du pas à pas. Renvoie vrai si le geste était pour lui.
 function tutoAction(action, b) {
   const T = S.tuto, on = S.view === 'tuto' && !!T;
-  if (!TEACHER || !/^(tuto|tu)-/.test(action)) return false;
+  if (!TEACHER || !/^(tuto|tu|im)-/.test(action)) return false;
   if (action === 'tuto-start') { if (!T) { S.tuto = tuBlank(); S.tu = tuFresh(); tuShow(); } else tuShow(); }
   else if (action === 'tuto-open') { if (T) tuShow(); }
   else if (action === 'tuto-new') { if (!T) return true; S.tu.confirmNew = true; S.armedAt = Date.now(); render(); app.querySelector('[data-action=tuto-new-no]')?.focus(); }
@@ -1266,9 +1455,9 @@ function tutoAction(action, b) {
   else if (action === 'tu-pick') {
     const v = b.dataset.v, d = tuDeck(T); if (T.at !== 'images' || !d || !['none', 'ai', 'own'].includes(v)) return true;
     T.pick = v; tuSave();
-    if (v === 'none') tuStep(1);
-    else { if (S.imgId !== d.id) { S.sheets = []; S.loose = []; } S.imgId = d.id; S.notice = null; S.view = 'images'; window.scrollTo?.(0, 0); render(); }      // provisoire : la page « Images » du paquet, en attendant les écrans d'images du pas à pas
+    tuStep(1);      // l'écran suivant dépend du choix : les mots à dessiner, mes propres images, ou l'étape 4
   }
+  else if (action.startsWith('im-')) imAction(action, b);
   else if (action === 'tu-export') {
     const d = tuDeck(T); if (T.at !== 'export' || !d) return true;
     download(exportName(d) + '.json', deckToJSON(d), false); const p = app.querySelector('[data-exported]'); if (p) p.textContent = t('tuExported');
@@ -1397,20 +1586,42 @@ async function cutSheets(deck, sheets) {
     .filter(j => j && j.cell >= 1 && j.cell <= G.n && j.sheet >= 0 && j.sheet < list.length);
   for (let i = 0; i < list.length; i++) {
     const mine = jobs.filter(j => j.sheet === i); if (!mine.length) continue;
-    const u = URL.createObjectURL(list[i].blob); let bmp = null;
-    try { const im = await loadImage(u), w = im.naturalWidth, h = im.naturalHeight; if (w > 0 && h > 0 && w * h <= 60e6 && (room.left -= w * h) >= 0) bmp = await createImageBitmap(im); } catch { /* planche illisible */ } finally { URL.revokeObjectURL(u); }
-    if (!bmp) continue;
-    try {
-      for (const { c, to, cell } of mine) {
-        const w = bmp.width / G.cols, h = bmp.height / G.rows, edge = 0.04, k = Math.min(1, 480 / Math.max(w, h)), cv = document.createElement('canvas');
-        cv.width = Math.round(w * (1 - 2 * edge) * k); cv.height = Math.round(h * (1 - 2 * edge) * k);
-        if (cv.width < 1 || cv.height < 1) continue;      // planche trop petite pour sa grille : pas d'image vide
-        cv.getContext('2d').drawImage(bmp, ((cell - 1) % G.cols + edge) * w, (Math.floor((cell - 1) / G.cols) + edge) * h, w * (1 - 2 * edge), h * (1 - 2 * edge), 0, 0, cv.width, cv.height);
-        const cut = safeUrl(canvasToDataURL(cv)); if (cut) { c[to] = cut; n++; }
-      }
-    } finally { bmp.close?.(); }
+    n += (await cutBoard(list[i].blob, G, mine, room))?.n || 0;
   }
   return n;
+}
+// Une planche : ses marges réelles sont cherchées sur ses pixels (« gridCells », essai du 12 décembre 2026 : une IA laisse une
+// marge, une autre décale sa grille), puis chaque case demandée est coupée à ses bornes. Les pixels sont lus sur une copie de
+// 2048 points de côté au plus (une planche d'IA en fait rarement plus) ; les bornes sont ensuite reportées sur l'image entière,
+// arrondies vers l'intérieur de la case. Rend { n, thumb } ; « null » pour une planche illisible ou hors bornes.
+// Une case vide : réduite à 24 points de côté (chaque point est la moyenne d'un morceau de la case), elle est partout blanche ou partout transparente.
+function blankCell(cv) {
+  const s = document.createElement('canvas'); s.width = s.height = 24; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, 24, 24);
+  const px = g.getImageData(0, 0, 24, 24).data;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] >= 16 && (px[i] < 246 || px[i + 1] < 246 || px[i + 2] < 246)) return false;
+  return true;
+}
+async function cutBoard(blob, G, mine, room, thumb = false) {
+  const u = URL.createObjectURL(blob); let bmp = null;
+  try { const im = await loadImage(u), w = im.naturalWidth, h = im.naturalHeight; if (w > 0 && h > 0 && w * h <= 60e6 && (room.left -= w * h) >= 0) bmp = await createImageBitmap(im); } catch { /* planche illisible */ } finally { URL.revokeObjectURL(u); }
+  if (!bmp) return null;
+  let n = 0, th = '';
+  try {
+    const W = bmp.width, H = bmp.height, f = Math.min(1, 2048 / Math.max(W, H)), w = Math.max(1, Math.round(W * f)), h = Math.max(1, Math.round(H * f)), look = document.createElement('canvas');
+    look.width = w; look.height = h; const cx = look.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0, w, h);
+    const { xs, ys } = gridCells(cx.getImageData(0, 0, w, h).data, w, h, G.cols, G.rows);
+    const span = ([a, b], k, max) => { const from = Math.min(max - 1, Math.ceil(a / k)), to = Math.min(max, Math.max(from + 1, Math.floor((b + 1) / k))); return [from, to - from]; };      // de la copie vers l'image entière
+    for (const { c, to, cell } of mine) {
+      const [x, cw] = span(xs[(cell - 1) % G.cols], w / W, W), [y, ch] = span(ys[Math.floor((cell - 1) / G.cols)], h / H, H), k = Math.min(1, 480 / Math.max(cw, ch)), cv = document.createElement('canvas');
+      cv.width = Math.round(cw * k); cv.height = Math.round(ch * k);
+      if (cv.width < 1 || cv.height < 1) continue;      // planche trop petite pour sa grille : pas d'image vide
+      cv.getContext('2d').drawImage(bmp, x, y, cw, ch, 0, 0, cv.width, cv.height);
+      if (blankCell(cv)) continue;      // case laissée vide par l'IA : pas de dessin blanc sur la fiche, elle comptera parmi les images qui manquent
+      const cut = safeUrl(canvasToDataURL(cv)); if (cut) { c[to] = cut; n++; }
+    }
+    if (thumb) { const k = Math.min(1, 160 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(look, 0, 0, cv.width, cv.height); th = imThumb(canvasToDataURL(cv)); }
+  } finally { bmp.close?.(); }
+  return { n, thumb: th };
 }
 
 // ---------- Contrôle du paquet : la page entière (décisions du 12 décembre 2026) ----------
@@ -1851,6 +2062,8 @@ async function attach(input) {
   const kind = input.dataset.file, file = input.files[0]; if (!file) return;
   if (kind === 'sheets') return addSheets([...input.files]);
   if (kind === 'loose') return addLoose([...input.files]);
+  if (kind === 'imsheet') { const n = +input.dataset.n; input.value = ''; return imSheet(n, file); }      // pas à pas : une planche, à sa place
+  if (kind === 'imown') { const all = [...input.files]; input.value = ''; return imOwnAdd(all); }
   if (kind === 'packet') return importPacket({ files: [...input.files], home: true });
   if (kind === 'backup') return restoreBackup(file);
   try {
@@ -1867,6 +2080,16 @@ async function attach(input) {
 // l'ancienne) ; les autres attendent que l'enseignant touche le mot qu'elles illustrent.
 async function addLoose(files) {
   const id = S.imgId, d = S.decks.find(x => x.id === id); if (!TEACHER || !d) return;
+  let { n, wait, bad } = await placeLoose(d, files);
+  await saveDecks();
+  // L'enseignant a changé de paquet pendant le traitement : les images en attente ne suivent pas.
+  if (S.imgId !== id || !S.decks.includes(d)) return;
+  const room = Math.max(0, 200 - S.loose.length);      // compté au dernier moment : deux lots lancés ensemble ne dépassent pas le plafond
+  S.loose.push(...wait.slice(0, room)); bad += Math.max(0, wait.length - room);
+  S.notice = { text: t('imgAdded', n, S.loose.length) + (bad ? ' ' + t('imgRefused', bad) : ''), bad: !n && !S.loose.length && bad > 0 }; render();
+}
+// Chaque image est redessinée par l'appli ; celle qui porte le nom d'un mot va sur sa fiche. Rend { n, wait, bad }.
+async function placeLoose(d, files) {
   const squash = x => noAcc(norm(x)).replace(/[^a-z0-9]/g, ''), stem = n => n.split('/').pop().toLowerCase().replace(/\.\w+$/, '');
   const images = files.filter(f => (f.type || '').startsWith('image/')), wait = []; let n = 0, bad = Math.max(0, images.length - 200);
   for (const f of images.slice(0, 200)) {
@@ -1880,12 +2103,7 @@ async function addLoose(files) {
       if (c) { c.image = url; n++; } else if (second) { second.image2 = url; n++; } else wait.push(url);
     } catch { bad++; }
   }
-  await saveDecks();
-  // L'enseignant a changé de paquet pendant le traitement : les images en attente ne suivent pas.
-  if (S.imgId !== id || !S.decks.includes(d)) return;
-  const room = Math.max(0, 200 - S.loose.length);      // compté au dernier moment : deux lots lancés ensemble ne dépassent pas le plafond
-  S.loose.push(...wait.slice(0, room)); bad += Math.max(0, wait.length - room);
-  S.notice = { text: t('imgAdded', n, S.loose.length) + (bad ? ' ' + t('imgRefused', bad) : ''), bad: !n && !S.loose.length && bad > 0 }; render();
+  return { n, wait, bad };
 }
 async function addSheets(files) {
   const d = S.decks.find(x => x.id === S.imgId);
@@ -2733,11 +2951,11 @@ function hello() {
 // Glisser-déposer. Sur l'accueil, un fichier lâché n'importe où s'ouvre comme un paquet reçu (la zone en pointillé le montre) ;
 // ailleurs il est ignoré : sans cela, le navigateur quitterait l'appli pour afficher le fichier. Un champ de fichier garde son dépôt.
 const dragged = e => [...(e.dataTransfer?.types || [])].includes('Files') && !e.target?.closest?.('input[type=file]');
-const dropHere = () => (S.locked || S.session ? null : S.view === 'home' ? app.querySelector('.dropzone') : S.view === 'tuto' ? app.querySelector('[data-tudrop]') : null);      // l'accueil, ou la case « La réponse de ton IA »
-const dropOff = () => { for (const z of document.querySelectorAll('.dropzone.over, .tudrop.over')) z.classList.remove('over'); };
-document.addEventListener('dragover', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(); e.dataTransfer.dropEffect = z ? 'copy' : 'none'; z?.classList.add('over'); });
+const dropHere = e => (S.locked || S.session ? null : S.view === 'home' ? app.querySelector('.dropzone') : S.view === 'tuto' ? app.querySelector('[data-tudrop]') || e.target?.closest?.('[data-imslot]') || app.querySelector('[data-imdropown]') : null);      // l'accueil, la case « La réponse de ton IA », la place d'une planche, ou « mes propres images »
+const dropOff = keep => { for (const z of document.querySelectorAll('.dropzone.over, .tudrop.over, .imslot.over, .imchoose.over')) if (z !== keep) z.classList.remove('over'); };
+document.addEventListener('dragover', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(e); e.dataTransfer.dropEffect = z ? 'copy' : 'none'; dropOff(z); z?.classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) dropOff(); });
-document.addEventListener('drop', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(); dropOff(); if (z && e.dataTransfer.files.length) { if (S.view === 'tuto') tuFile(e.dataTransfer.files[0]); else importPacket({ files: [...e.dataTransfer.files], home: true }); } });
+document.addEventListener('drop', e => { if (!dragged(e)) return; e.preventDefault(); const z = dropHere(e); dropOff(); if (z && e.dataTransfer.files.length) { if (z.dataset.imslot) imSheet(+z.dataset.imslot, e.dataTransfer.files[0]); else if (z.dataset.imdropown !== undefined) imOwnAdd([...e.dataTransfer.files]); else if (S.view === 'tuto') tuFile(e.dataTransfer.files[0]); else importPacket({ files: [...e.dataTransfer.files], home: true }); } });
 // Collage dans la case « La réponse de ton IA » : le texte est lu tout de suite ; la case n'en montre que le début.
 app.addEventListener('paste', e => { if (S.locked || S.view !== 'tuto' || !e.target?.closest?.('[data-tupaste]')) return; const text = e.clipboardData?.getData('text/plain') || ''; if (!text) return; e.preventDefault(); tuRead(text); });
 const hush = () => { if (S.hello) { S.hello = null; pachyStop(); } };      // le geste passe l'animation ET agit : rien n'est retenu
@@ -3087,6 +3305,7 @@ app.addEventListener('change', e => {
   if (S.locked || sbBusy) return;
   if (e.target.dataset.file === 'tuanswer') { const f = e.target.files?.[0]; e.target.value = ''; return tuFile(f); }      // la réponse de l'IA, en fichier
   if (e.target.dataset.file) return attach(e.target);
+  if (e.target.dataset.imw !== undefined) return imToggle(e.target);      // pas à pas : un mot à dessiner coché ou décoché
   if (e.target.dataset.remind) { if (S.sandbox) { e.target.value = (S.remind && S.remind.time) || '18:00'; return toast(t('sbNoRemind')); } S.remind = { ...S.remind, time: e.target.value || '18:00' }; return saveSettings(); }      // en mode essai, les vrais rappels de l'appareil ne changent pas
   if (e.target.dataset.fflang !== undefined) { const o = e.target.closest('[data-ffblock]')?.querySelector('[data-ffother]'); if (o) o.hidden = e.target.value !== '+'; return; }      // « Autre langue » : un champ pour l'écrire
   if (e.target.dataset.ffpartial !== undefined) { const k = e.target.closest('[data-ffblock]'); if (k) { k.querySelectorAll('[data-fftotal]').forEach(x => { x.hidden = e.target.checked; }); k.querySelector('[data-ffparts]').hidden = !e.target.checked; } return; }      // deux mots qui ont parfois le même sens : deux sens à écrire, plus de mot juste
