@@ -708,9 +708,11 @@ t('sécurité : progression forgée reconstruite, paquet démesuré refusé, tex
   const big = deckFromJSON(JSON.stringify({ name: 'X', level: 'A1', cards: Array.from({ length: 2600 }, (_, i) => ({ word: 'mot' + i, definition: 'd'.repeat(3000), examples: Array.from({ length: 30 }, () => 'x '.repeat(900)), distractors: Array.from({ length: 40 }, (_, k) => 'p' + k) })) }));
   assert.equal(big.cards.length, 2000); assert.equal(big.cards[0].definition.length, 500); assert.equal(big.cards[0].examples.length, 6); assert.ok(big.cards[0].examples[0].length <= 300); assert.equal(big.cards[0].distractors.length, 6);
   // champ Anki piégé : des milliers de « {{c1:: » ne figent plus la lecture
-  const t0 = Date.now(), evil = deckFromAnki(await makeAnki({ models: { 20: { id: 20, name: 'Texte à trous', type: 1, flds: fl('Texte', 'Extra') } }, decks: { 1: { name: 'Default' }, 2: { name: 'Piège A1' } },
-    notes: [{ mid: 20, did: 2, f: ['{{c1::'.repeat(4000), 'x'] }, { mid: 20, did: 2, f: ['Je paie mon {{c1::loyer}}.', 'Argent du logement.'] }, { mid: 20, did: 2, f: ['Elle signe le {{c1::bail}}.', 'Contrat.'] }, { mid: 20, did: 2, f: ['Il donne son {{c1::préavis}}.', 'Délai.'] }] }), '', 'fr', '');
-  assert.ok(Date.now() - t0 < 3000, 'lecture en moins de trois secondes'); assert.ok(evil.cards.some(c => c.word === 'loyer'));
+  // Le temps est pris autour de la lecture seule : pendant l'attente de la fabrication du fichier, les autres tests tournent.
+  const trapped = await makeAnki({ models: { 20: { id: 20, name: 'Texte à trous', type: 1, flds: fl('Texte', 'Extra') } }, decks: { 1: { name: 'Default' }, 2: { name: 'Piège A1' } },
+    notes: [{ mid: 20, did: 2, f: ['{{c1::'.repeat(4000), 'x'] }, { mid: 20, did: 2, f: ['Je paie mon {{c1::loyer}}.', 'Argent du logement.'] }, { mid: 20, did: 2, f: ['Elle signe le {{c1::bail}}.', 'Contrat.'] }, { mid: 20, did: 2, f: ['Il donne son {{c1::préavis}}.', 'Délai.'] }] });
+  const t0 = Date.now(), evil = deckFromAnki(trapped, '', 'fr', '');
+  assert.ok(Date.now() - t0 < 3000, 'lecture en moins de trois secondes : ' + (Date.now() - t0) + ' ms'); assert.ok(evil.cards.some(c => c.word === 'loyer'));
 });
 
 // Version 11 : chaque retour d'essai devient un test, pour que l'erreur ne revienne pas.
