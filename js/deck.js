@@ -204,7 +204,12 @@ function tidyCard(c) {
 // Jamais une adresse d'un autre site : elle révélerait à ce site chaque étudiant qui ouvre la fiche.
 export function safeUrl(u) {
   u = String(u || '').trim();
-  if (/^data:(image\/(png|jpeg|webp|gif|svg\+xml)|audio\/[\w.+-]+|video\/webm)[;,]/i.test(u)) return u.length <= 1500000 ? u : '';
+  if (/^data:(image\/(png|jpeg|webp|gif|svg\+xml)|audio\/[\w.+-]+|video\/webm)[;,]/i.test(u)) {
+    // Une adresse de données en base64 ne contient que l'alphabet de base64 : ni guillemet, ni espace, ni chevron.
+    const at = u.indexOf(';base64,');
+    if (at >= 0 && at < 80 && !/^[A-Za-z0-9+/=]*$/.test(u.slice(at + 8))) return '';
+    return u.length <= 1500000 ? u : '';
+  }
   return u.length <= 200 && /^(?:[\w -]+\/)*[\w -]+(?:\.[\w-]+)+$/.test(u) ? u : '';       // chemin relatif simple : ni « / » initial, ni « .. », ni « % »
 }
 
@@ -437,6 +442,7 @@ export function trimMarks(card, lang) {
 // Calcule ce qui se déduit des fiches : phrases à trous et fiches « voisines » (sens proche).
 export const TRASH_MAX = 30;
 export const OK_MAX = 400;
+export const PAIRS_MAX = 600;
 const OK_KEY = /^(?:tr|def|fam|trap):[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}$/;
 export const okKey = (kind, a, b) => `${kind}:${a}:${b}`;
 export function prepare(deck) {
@@ -478,7 +484,7 @@ export function prepare(deck) {
   deck.twins = []; deck.pairs = [];
   // Traduction sans sa précision entre parenthèses : « une franchise (au Royaume-Uni) » et « une franchise (aux États-Unis) »
   // ont la même traduction de base. Ces deux fiches doivent porter la même famille (essai du 12 décembre 2026).
-  const baseTr = c => new Set(Object.values(c.translations || {}).map(x => noAcc(norm(String(x || '').replace(/\s*\([^)]*\)/g, '')))).filter(Boolean));
+  const baseTr = c => new Set(Object.values(c.translations || {}).map(x => noAcc(norm(String(x || '').slice(0, 120).replace(/\s*\([^)]*\)/g, '')))).filter(Boolean));
   const bases = deck.cards.map(baseTr);
   deck.cards.forEach((c, i) => {
     c.translations ??= c.translation ? { '*': c.translation } : {};
@@ -507,7 +513,9 @@ export function prepare(deck) {
       const variant = mention && c.theme === d.theme && c.register && d.register && c.register !== d.register;
       // Signalées dans le contrôle du paquet, sans effet sur le calendrier : la séance écarte elle-même, question par
       // question, les sens qui s'affichent presque à l'identique (voir sameSense dans session.js).
-      if (i < j && deck.twins.length < 200) {      // liste bornée : au-delà, le paquet est à refaire, pas à détailler
+      // Listes bornées : au-delà, le paquet est à refaire, pas à détailler. Les paires de même traduction de base ne font pas
+      // grandir `twins` : elles ont leur propre borne, sans quoi un paquet de 2 000 fiches en produirait deux millions.
+      if (i < j && deck.twins.length < 200 && deck.pairs.length < PAIRS_MAX) {
         const sameTr = [...info[i].tr].some(x => info[j].tr.has(x)), sameDef = alikeDef(info[i].core, info[j].core);
         if (sameDef || sameTr) deck.twins.push([c.word, d.word]);
         if (sameTr) deck.pairs.push({ kind: 'tr', a: c.id, b: d.id });
@@ -550,7 +558,7 @@ export function prepare(deck) {
   for (const c of deck.cards) seen.set(c.key, (seen.get(c.key) || 0) + 1);
   deck.homographs = new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));   // deux fiches « En »
   deck.helpLangs = [...new Set(deck.cards.flatMap(c => Object.keys(c.translations)))];
-  if (typeof deck.grid !== 'string' || !/^\d{1,2}x\d{1,2}$/.test(deck.grid)) deck.grid = '3x3';        // cases d'une planche d'images : colonnes x rangées
+  if (typeof deck.grid !== 'string' || !/^(?:[1-9]|1\d|20)x(?:[1-9]|1\d|20)$/.test(deck.grid)) deck.grid = '3x3';        // cases d'une planche d'images : colonnes x rangées
   deck.days = adviseDays(deck.days) || undefined;      // jours conseillés : un entier de 4 à 60, sinon rien
   deck.seen = deck.seen === true ? true : undefined;   // mots déjà vus en classe : vrai, ou rien
   // Conseil des gros paquets replié par l'enseignant (« J'ai compris ») : l'empreinte du paquet à ce moment-là, ou rien.
@@ -623,10 +631,13 @@ export function audit(deck) {
     paired('auNoFamily', 'fam', P.filter(p => p.kind === 'fam')); }
   // Un mot piège qui reprend le mot d'une autre fiche (« an accidental deductible » quand « a deductible » est dans le paquet) :
   // l'étudiant voit ce mot juste avant qu'on le lui demande, ou hésite entre deux réponses justes.
-  { const art = MARK_ART[String(deck.lang || '').slice(0, 2)] || /^$/, core = c => noAcc(norm(c.bare.replace(art, '').replace(/^to\s+/i, ''))), esc = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const keys = deck.cards.map(c => ({ id: c.id, core: core(c) })).filter(k => k.core.length >= 4).map(k => ({ id: k.id, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(k.core)}(?:$|[^\\p{L}\\p{N}])`, 'u') }));
-    const hits = [];
-    if (keys.length <= 600) for (const c of deck.cards) for (const trap of c.distractors || []) { const t = noAcc(norm(trap)); for (const k of keys) if (k.id !== c.id && hits.length < 200 && k.re.test(t)) hits.push({ a: c.id, b: k.id, note: trap }); }
+  // Paquet de 600 fiches au plus : au-delà, le contrôle ne construit rien (un paquet hostile ne doit pas coûter de temps).
+  { const hits = [];
+    if (deck.cards.length <= 600) {
+      const art = MARK_ART[String(deck.lang || '').slice(0, 2)] || /^$/, core = c => noAcc(norm(c.bare.replace(art, '').replace(/^to\s+/i, ''))).slice(0, 80), esc = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const keys = deck.cards.map(c => ({ id: c.id, core: core(c) })).filter(k => k.core.length >= 4).map(k => ({ ...k, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(k.core)}(?:$|[^\\p{L}\\p{N}])`, 'u') }));
+      for (const c of deck.cards) for (const trap of c.distractors || []) { const t = noAcc(norm(String(trap).slice(0, 120))); for (const k of keys) if (k.id !== c.id && hits.length < 200 && t.includes(k.core) && k.re.test(t)) hits.push({ a: c.id, b: k.id, note: trap }); }
+    }
     paired('auTrapEcho', 'trap', hits.filter((h, i) => hits.findIndex(x => x.a === h.a && x.b === h.b) === i)); }
   // Doutes que l'IA (ou l'enseignant) a notés sur une fiche : à lire avant de donner le paquet aux étudiants.
   add('auDoubt', deck.cards.filter(c => c.doubt), true, deck.cards.filter(c => c.doubt).map(c => `${c.word} : ${c.doubt}`));

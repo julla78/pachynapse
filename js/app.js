@@ -27,7 +27,9 @@ const EDITION = 'voc’';
 // l'adresse le demande (?verrou), pour que les tests automatiques puissent parcourir l'éditeur.
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const GATED = TEACHER && validAccess(ACCESS) && (!LOCAL || new URLSearchParams(location.search).has('verrou'));
-const siteBase = () => location.origin + location.pathname.replace(/[^/]*\.html$/, '');
+// Adresse du dossier de l'appli, celle de la page des étudiants. La page peut être ouverte sans « .html » (« …/enseignant ») :
+// on retire le dernier segment quel qu'il soit, sinon le message pour les étudiants donnerait l'adresse de l'espace enseignant.
+const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 const plainSp = s => String(s).replace(/\u00a0/g, ' ');      // espaces insécables de l'interface ramenées à des espaces simples
 const colon = () => (uiLang() === 'fr' ? '\u00a0:' : ':');      // « Exemple : » en français, « Example: » en anglais et en espagnol
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -313,7 +315,10 @@ async function load() {
   const sb = TEACHER ? await store.get('essai') : null;      // l'interface étudiant ignore toujours le mode essai
   S.sandbox = !!(sb && typeof sb === 'object' && sb.on === true); S.sbDays = S.sandbox && typeof sb.days === 'number' && Number.isFinite(sb.days) ? Math.max(0, Math.min(36500, sb.days)) : 0;
   S.measure = cleanMeasure(await store.get(mkey()));      // vitesse et réussite mesurées sur cet appareil (plan personnel)
-  Object.assign(S, { lang: set.lang || 'auto', minutes: set.minutes || 5, maxNew: set.maxNew || 3, help: set.help || 'fr', sound: set.sound ?? true, voice: set.voice ?? true, remind: { time: '18:00', days: 'daily', ...(set.remind || {}) }, savedAt: set.savedAt || 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
+  // Réglages relus du stockage : chacun retrouve son type et ses valeurs permises (une valeur forgée ne doit jamais atteindre la page).
+  const oneOf = (v, list, d) => (list.includes(v) ? v : d), rem = set.remind && typeof set.remind === 'object' ? set.remind : {};
+  const remDaysIn = Array.isArray(rem.days) ? rem.days.filter(x => typeof x === 'string' && x.length <= 10).slice(0, 7) : typeof rem.days === 'string' && rem.days.length <= 20 ? rem.days : 'daily';
+  Object.assign(S, { lang: oneOf(set.lang, ['auto', ...Object.keys(LANG_NAMES)], 'auto'), minutes: oneOf(+set.minutes, [3, 5, 10, 15], 5), maxNew: oneOf(+set.maxNew, [3, 5, 8], 3), help: oneOf(set.help, ['none', ...Object.keys(LANG_NAMES)], 'fr'), sound: set.sound !== false, voice: set.voice !== false, remind: { time: typeof rem.time === 'string' && /^\d\d:\d\d$/.test(rem.time) ? rem.time : '18:00', days: remDaysIn }, savedAt: Number.isFinite(+set.savedAt) ? +set.savedAt : 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
   // Accueil de Pachy : une animation à la première ouverture du jour, jamais dans l'espace enseignant, jamais si l'appareil
   // demande moins d'animations. Le sac des animations reste sur l'appareil, hors de la sauvegarde ; il ne dépend d'aucun résultat.
   if (!TEACHER && !reduced()) { const g = await store.get('pachy'), was = g && typeof g === 'object' && !Array.isArray(g) ? g : {}; if (was.day !== localDay()) S.helloDue = was; }
@@ -817,7 +822,7 @@ function deckCard(d) {
     ${TEACHER ? '' : moreMenu(d)}
     ${prairie(d, s, [], !canStart, true)}
     ${plan ? planBlock(d, P, T, nextDays) : `${newRow(d)}<div class="stagebar"><span>${t('stageN', s.stage.index)}</span>${trunkBar(pct, 'idle', t('stageAria', s.stage.index, s.stage.count, s.stage.seen, s.stage.size))}</div>
-    ${canStart ? `<button class="primary" data-action="start" data-id="${d.id}">${S.sandbox ? t('sbGo') : t('start', S.minutes)}</button>` : `<p class="rest">${t('nothing', nextDays)}</p>`}`}
+    ${canStart ? `<button class="primary" data-action="start" data-id="${d.id}">${S.sandbox ? t('sbGo') : esc(t('start', S.minutes))}</button>` : `<p class="rest">${t('nothing', nextDays)}</p>`}`}
     ${held ? `<p class="heldline">${t('heldHome')} <button class="link" data-action="start-force" data-id="${d.id}">${t('heldForce')}</button></p>` : ''}
     ${mute ? `<p class="banner warn">${t('noVoiceDeck', lang)}</p>` : ''}
     ${challengeLine(d, P, 'rest')}
@@ -3010,7 +3015,7 @@ function paint() {
   if (S.locked) { document.documentElement.lang = 'fr'; app.innerHTML = gateView(); app.querySelector('[autofocus]')?.focus({ preventScroll: true }); return; }
   document.documentElement.lang = uiLang();
   const open = [...app.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k);      // volets ouverts de l'accueil : ils le restent quand la page se redessine
-  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
+  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
   for (const d of app.querySelectorAll('details[data-k]')) if (open.includes(d.dataset.k)) d.open = true;
   holdRelease();
   if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });
