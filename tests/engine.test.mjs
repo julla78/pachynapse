@@ -3190,7 +3190,9 @@ t('relecture de sécurité du lot Simplification : listes bornées, grille born�
   assert.deepEqual(gridOf('25x25'), { cols: 3, rows: 3, n: 9 }); assert.deepEqual(gridOf('0x5'), { cols: 3, rows: 3, n: 9 }); assert.deepEqual(gridOf('10x9'), { cols: 10, rows: 9, n: 90 }); assert.deepEqual(gridOf('1.5x2'), { cols: 3, rows: 3, n: 9 }); assert.deepEqual(gridOf(), { cols: 3, rows: 3, n: 9 });
   // Adresse de données : après « ;base64, », rien d'autre que l'alphabet de base64.
   assert.equal(safeUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA'); assert.equal(safeUrl('data:image/png;base64,AAAA" onerror="x'), ''); assert.equal(safeUrl('data:image/png;base64,AA AA'), ''); assert.equal(safeUrl('data:image/webp;base64,AA<b>'), '');
-  assert.ok(safeUrl('data:image/svg+xml,%3Csvg%3E%3C/svg%3E') !== undefined);
+  for (const bad of ['data:image/png;BASE64,AAAA" onerror="x', 'data:image/png; base64,AAAA" x', 'data:image/png;' + 'a'.repeat(90) + ';base64,AAAA" x', 'data:image/png,AAAA" onerror="x', 'data:image/svg+xml,<svg onload=x>', 'data:image/png;base64,AAAA\nBBBB', 'data:image/png,AA AA']) assert.equal(safeUrl(bad), '', bad.slice(0, 50));
+  assert.equal(safeUrl('data:image/svg+xml,%3Csvg%3E%3C/svg%3E'), 'data:image/svg+xml,%3Csvg%3E%3C/svg%3E'); assert.equal(safeUrl('data:image/PNG;Base64,AAAA'), 'data:image/PNG;Base64,AAAA'); assert.equal(safeUrl('data:audio/webm;codecs=opus;base64,AAAA'), 'data:audio/webm;codecs=opus;base64,AAAA');
+  assert.ok(demoDeck().cards.every(c => !c.image || safeUrl(c.image) === c.image) && demoDeck().cards.filter(c => c.image).length >= 10, 'les dessins de la démonstration passent tous');
 });
 
 await Promise.all(pending);

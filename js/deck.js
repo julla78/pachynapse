@@ -205,9 +205,10 @@ function tidyCard(c) {
 export function safeUrl(u) {
   u = String(u || '').trim();
   if (/^data:(image\/(png|jpeg|webp|gif|svg\+xml)|audio\/[\w.+-]+|video\/webm)[;,]/i.test(u)) {
-    // Une adresse de données en base64 ne contient que l'alphabet de base64 : ni guillemet, ni espace, ni chevron.
-    const at = u.indexOf(';base64,');
-    if (at >= 0 && at < 80 && !/^[A-Za-z0-9+/=]*$/.test(u.slice(at + 8))) return '';
+    // Après la marque « base64 » (quelle que soit sa casse), rien d'autre que l'alphabet de base64. Sans cette marque (les
+    // dessins de la démonstration, encodés pour une adresse) : ni guillemet, ni chevron, ni espace, ni saut de ligne.
+    const mark = /^data:[^,]{0,120};\s*base64,/i.exec(u);
+    if (mark ? !/^[A-Za-z0-9+/=]*$/.test(u.slice(mark[0].length)) : /["<>\s]/.test(u)) return '';
     return u.length <= 1500000 ? u : '';
   }
   return u.length <= 200 && /^(?:[\w -]+\/)*[\w -]+(?:\.[\w-]+)+$/.test(u) ? u : '';       // chemin relatif simple : ni « / » initial, ni « .. », ni « % »

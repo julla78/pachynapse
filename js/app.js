@@ -316,9 +316,10 @@ async function load() {
   S.sandbox = !!(sb && typeof sb === 'object' && sb.on === true); S.sbDays = S.sandbox && typeof sb.days === 'number' && Number.isFinite(sb.days) ? Math.max(0, Math.min(36500, sb.days)) : 0;
   S.measure = cleanMeasure(await store.get(mkey()));      // vitesse et réussite mesurées sur cet appareil (plan personnel)
   // Réglages relus du stockage : chacun retrouve son type et ses valeurs permises (une valeur forgée ne doit jamais atteindre la page).
-  const oneOf = (v, list, d) => (list.includes(v) ? v : d), rem = set.remind && typeof set.remind === 'object' ? set.remind : {};
+  // num : seuls un nombre ou un texte se convertissent ; toute autre valeur (un grand entier forgé ferait planter « + ») vaut « rien ».
+  const num = v => (typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN), oneOf = (v, list, d) => (list.includes(v) ? v : d), rem = set.remind && typeof set.remind === 'object' ? set.remind : {};
   const remDaysIn = Array.isArray(rem.days) ? rem.days.filter(x => typeof x === 'string' && x.length <= 10).slice(0, 7) : typeof rem.days === 'string' && rem.days.length <= 20 ? rem.days : 'daily';
-  Object.assign(S, { lang: oneOf(set.lang, ['auto', ...Object.keys(LANG_NAMES)], 'auto'), minutes: oneOf(+set.minutes, [3, 5, 10, 15], 5), maxNew: oneOf(+set.maxNew, [3, 5, 8], 3), help: oneOf(set.help, ['none', ...Object.keys(LANG_NAMES)], 'fr'), sound: set.sound !== false, voice: set.voice !== false, remind: { time: typeof rem.time === 'string' && /^\d\d:\d\d$/.test(rem.time) ? rem.time : '18:00', days: remDaysIn }, savedAt: Number.isFinite(+set.savedAt) ? +set.savedAt : 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
+  Object.assign(S, { lang: oneOf(set.lang, ['auto', ...Object.keys(LANG_NAMES)], 'auto'), minutes: oneOf(num(set.minutes), [3, 5, 10, 15], 5), maxNew: oneOf(num(set.maxNew), [3, 5, 8], 3), help: oneOf(set.help, ['none', ...Object.keys(LANG_NAMES)], 'fr'), sound: set.sound !== false, voice: set.voice !== false, remind: { time: typeof rem.time === 'string' && /^\d\d:\d\d$/.test(rem.time) ? rem.time : '18:00', days: remDaysIn }, savedAt: Number.isFinite(num(set.savedAt)) ? num(set.savedAt) : 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
   // Accueil de Pachy : une animation à la première ouverture du jour, jamais dans l'espace enseignant, jamais si l'appareil
   // demande moins d'animations. Le sac des animations reste sur l'appareil, hors de la sauvegarde ; il ne dépend d'aucun résultat.
   if (!TEACHER && !reduced()) { const g = await store.get('pachy'), was = g && typeof g === 'object' && !Array.isArray(g) ? g : {}; if (was.day !== localDay()) S.helloDue = was; }
@@ -817,7 +818,7 @@ function deckCard(d) {
   const lang = esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang);
   const foot = `${plan && P._plan ? planStatus(d, P) : ''}${challengeLine(d, P, 'lock')}`;
   // Une seule barre par carte : avec un plan, la trompe mesure le programme du jour ; sans plan, elle mesure l'étape.
-  return `<article class="deck card${TEACHER ? '' : ' hasmore'}" style="--th:${hue(d.cards[0].theme || d.name)}">
+  return `<article class="deck card${TEACHER ? '' : ' hasmore'}" style="--th:${hue(d.cards[0]?.theme || d.name)}">
     <div class="deckhead"><h2 lang="${d.lang}">${esc(d.name)}</h2><p class="meta"><i class="dot" aria-hidden="true"></i>${lang} · ${d.level}${d.demo ? ' · ' + t('demo') : ''}</p></div>
     ${TEACHER ? '' : moreMenu(d)}
     ${prairie(d, s, [], !canStart, true)}
