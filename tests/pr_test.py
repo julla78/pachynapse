@@ -7,6 +7,7 @@
 #   4. Après confirmation : « penser à lui » est accepté ; « téléphoner à lui » ne l'est jamais, case cochée ou non.
 import sys, re, os, json, tempfile, shutil, atexit
 from playwright.sync_api import sync_playwright
+from _controle import controle, blocs, constats
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
@@ -37,9 +38,8 @@ with sync_playwright() as p:
     page.on('console', lambda m: all_errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: all_errs.append(str(e)))
     judge = lambda word, typed: page.evaluate(JUDGE, ['Pronoms (B1)', word, typed])
     def home():
-        page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist')
-        page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
-    tips = lambda: [flat(x) for x in page.locator('details.audit .aulist li').all_inner_texts()]
+        page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); controle(page, 'Pronoms (B1)')      # le contrôle est une page à part : celle du paquet
+    tips = lambda: constats(page)
 
     # ---- 1. Import par l'espace enseignant : la case est proposée, pas confirmée.
     path = os.path.join(TMP, 'pronoms.json'); open(path, 'w', encoding='utf-8').write(json.dumps(PACK))
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     ask = [x for x in T if 'le pronom reste après le verbe' in x and 'à confirmer' in x]; no = [x for x in T if 'cochée à tort' in x]
     assert len(ask) == 1 and "Penser à quelqu'un" in ask[0] and 'Téléphoner' not in ask[0], T
     assert len(no) == 1 and "Téléphoner à quelqu'un" in no[0] and 'lui téléphoner' in no[0] and 'Penser' not in no[0], T
-    li = page.locator('details.audit .aulist li', has_text='à confirmer').filter(has_text='pronom'); li.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/pr-1-controle-du-paquet.png')
+    li = blocs(page).filter(has_text='à confirmer').filter(has_text='pronom'); li.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/pr-1-controle-du-paquet.png')
 
     # ---- 2. Sans confirmation : rien ne change après « à » ; après « de », le pronom est juste sans case.
     assert judge("Penser à quelqu'un", 'penser à lui') == ['type', False, 'ask']
@@ -60,7 +60,7 @@ with sync_playwright() as p:
     assert judge("Téléphoner à quelqu'un", 'téléphoner à lui')[1] is False
 
     # ---- 3. La fiche : case visible et cochée pour « Penser à quelqu'un », cachée pour un nom ; enregistrer confirme.
-    li.locator('.chipbtn', has_text='Penser').click(); page.wait_for_selector('form[data-submit=card]')
+    li.locator('.ctrow', has_text='Penser').locator('[data-action=ct-open]').click(); page.wait_for_selector('form[data-submit=card]')
     box = page.locator('form[data-submit=card] [data-tonic]'); assert box.is_visible() and page.is_checked('form[data-submit=card] input[name=tonic]')
     txt = flat(box.inner_text()); assert 'Avec « à », le pronom reste après le verbe' in txt and 'penser à lui' in txt and 'lui téléphoner' in txt and 'Enregistrer la fiche confirme' in txt, txt
     box.scroll_into_view_if_needed(); page.wait_for_timeout(150); page.screenshot(path=f'{out}/pr-2-case-de-la-fiche.png')
@@ -77,11 +77,11 @@ with sync_playwright() as p:
     assert judge("Téléphoner à quelqu'un", 'téléphoner à lui')[1] is False
     home(); T = tips(); assert not any('à confirmer' in x and 'pronom' in x for x in T) and sum('cochée à tort' in x for x in T) == 1, T
     # La case cochée à tort : même enregistrée (confirmée), elle ne fait rien accepter, et le contrôle continue de le dire.
-    page.locator('details.audit .aulist li', has_text='cochée à tort').locator('.chipbtn', has_text='Téléphoner').click(); page.wait_for_selector('form[data-submit=card]')
+    blocs(page).filter(has_text='cochée à tort').locator('.ctrow', has_text='Téléphoner').locator('[data-action=ct-open]').click(); page.wait_for_selector('form[data-submit=card]')
     page.click('form[data-submit=card] button.primary'); until(page, f"{S}.decks.find(d => d.name === 'Pronoms (B1)').cards.find(c => c.word.startsWith('Téléphoner')).tonic === true")
     assert judge("Téléphoner à quelqu'un", 'téléphoner à lui')[1] is False
     home(); T = tips(); assert sum('cochée à tort' in x for x in T) == 1, T
-    page.locator('details.audit .aulist li', has_text='cochée à tort').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/pr-3-case-cochee-a-tort.png')
+    blocs(page).filter(has_text='cochée à tort').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/pr-3-case-cochee-a-tort.png')
     c.close(); b.close()
 
 errs = [e for e in all_errs if 'favicon' not in e]

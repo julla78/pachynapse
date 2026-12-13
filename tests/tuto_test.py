@@ -7,6 +7,7 @@
 # Le paquet d'essai est inventé pour ce test (anglais B1, cinq fiches).
 import sys, re, json, time, os, tempfile
 from playwright.sync_api import sync_playwright
+from _controle import GROUPS, titres, pastilles, controle, retour, ligne
 
 url, out = sys.argv[1], sys.argv[2]
 S = 'window.__pachynapse.state'
@@ -18,6 +19,7 @@ CARDS = [card('a flat tyre', 'a wheel cover with no air left inside', 'un pneu �
          card('a brake', 'the part that makes a bike slow down or stop', 'un frein', 'Press [a brake] gently on wet roads.', 'The shop checked [a brake] for free.'),
          card('a saddle', 'the seat of a bike', 'une selle', 'This is [a saddle] for long trips.', 'I bought [a saddle] last week.'),
          card('a helmet', 'a hard hat that protects your head', 'un casque', 'Always wear [a helmet] in town.', 'He left [a helmet] at the shop.')]
+CARDS[3]['doubt'] = 'I am not sure « a saddle » is the word for a motorbike seat.'      # un doute de l'IA : un nombre « à vérifier » qui n'est pas zéro
 def answer(cards): return 'Voici vos fiches :\n```json\n' + json.dumps({'name': 'At the bike shop (B1)', 'lang': 'en', 'level': 'B1', 'cards': cards}, ensure_ascii=False, indent=1) + '\n```\nBonne continuation !'
 PASTE = """(text => { const el = document.querySelector('[data-tupaste]'), dt = new DataTransfer(); dt.setData('text/plain', text); el.focus();
   el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })"""
@@ -136,11 +138,42 @@ with sync_playwright() as p:
     want = page.evaluate(f"import('./js/deck.js').then(m => m.auditCounts({S}.decks.find(x => x.id === {S}.tuto.deckId)))")
     nums = [int(x) for x in page.locator('.tunums b').all_inner_texts()]; assert nums == [want['fix'], want['check'], want['tip']], (nums, want)
     shots(page, 'tuto-3a-relire')
-    bt = page.locator('.tucard [data-action=audit]'); assert bt.get_attribute('data-back') == 'tuto' and bt.get_attribute('data-id') == page.evaluate(f"{S}.tuto.deckId")
-    bt.click(); page.wait_for_selector('.tdeck'); assert page.evaluate(f"{S}.view") == 'teacher'
-    pills = [flat(x) for x in page.locator('.tdeck', has_text='At the bike shop').locator('.tupill').all_inner_texts()]
-    assert len(pills) == sum(1 for k in ('fix', 'check', 'tip') if want[k] > 0) and not any(x.startswith('0 ') for x in pills), (pills, want)
-    assert 'étape 3 sur 4' in flat(page.inner_text('.turesume')); page.click('[data-action=tuto-open]'); assert title(page) == 'Relis ton paquet'
+    assert want['check'] == 1 and want['tip'] >= 1, want      # des nombres qui ne sont pas tous à zéro : la comparaison qui suit dit quelque chose
+    tunums = lambda: dict(zip(GROUPS, [int(x) for x in page.locator('.tunums b').all_inner_texts()]))
+    links = lambda: [(flat(x.inner_text()), x.get_attribute('data-action')) for x in page.locator('#app > button.link').all()]
+    def to_audit():      # « Ouvrir le contrôle » ouvre la vraie page du contrôle, dont la seule sortie est le retour au pas à pas
+        bt = page.locator('.tucard [data-action=audit]'); assert bt.get_attribute('data-back') == 'tuto' and bt.get_attribute('data-id') == page.evaluate(f"{S}.tuto.deckId")
+        bt.click(); page.wait_for_selector('.ctsec')
+        assert page.evaluate(f"[{S}.view, {S}.auditId === {S}.tuto.deckId, {S}.auditBack, {S}.tuto.at]") == ['audit', True, 'tuto', 'review']
+        assert flat(page.inner_text('#app h1')) == 'Contrôle du paquet' and on_title(page) and flat(page.inner_text('#app .lead')).startswith('At the bike shop · ')
+        assert links() == [('← Retour au pas à pas', 'tuto-open')] and page.locator('#app [data-action=teacher]').count() == 0, links()
+    def to_tuto():       # « Retour au pas à pas » ramène au même écran, titre annoncé
+        page.click('#app > button.link[data-action=tuto-open]'); page.wait_for_selector('.tucard h1')
+        assert title(page) == 'Relis ton paquet' and on_title(page) and page.evaluate(f"[{S}.view, {S}.tuto.at]") == ['tuto', 'review']
+    before = tunums(); to_audit(); assert titres(page) == before, ('écran « Relis ton paquet »', before, 'page du contrôle', titres(page))
+    assert page.locator('.cttable tbody tr').count() == 1 and 'a saddle' in flat(page.inner_text('.cttable tbody tr'))
+    shots(page, 'tuto-3a-controle'); to_tuto(); assert tunums() == before
+    # Depuis le contrôle ouvert par le pas à pas : « Ouvrir la fiche », puis « Enregistrer », ramène au contrôle ; le retour au pas à pas marche encore.
+    to_audit(); blk = page.locator('.ctblock:has(h3[data-fh=auNoSituation])'); assert blk.locator('.ctrow:not(.solved)').count() == 5
+    blk.locator('.ctrow', has_text='a helmet').locator('[data-action=ct-open]').click(); page.wait_for_selector('form[data-submit=card]')
+    assert page.input_value('form[data-submit=card] input[name=word]') == 'a helmet' and links() == [('← Contrôle du paquet', 'ct-back')], links()
+    page.click('#app > button.link[data-action=ct-back]'); page.wait_for_selector('.ctsec')      # sans enregistrer : le contrôle, et toujours le retour au pas à pas
+    assert page.evaluate(f"[{S}.view, {S}.auditBack]") == ['audit', 'tuto'] and links() == [('← Retour au pas à pas', 'tuto-open')] and page.locator('.ctmsg').count() == 0
+    blk.locator('.ctrow', has_text='a helmet').locator('[data-action=ct-open]').click(); page.wait_for_selector('form[data-submit=card]')
+    page.fill('form[data-submit=card] [name=situation]', 'You are choosing safety gear in a bike shop.'); shots(page, 'tuto-3a-fiche'); page.click('form[data-submit=card] button.primary'); page.wait_for_selector('.ctmsg')
+    assert page.evaluate(f"[{S}.view, {S}.auditBack, {S}.decks.find(x => x.id === {S}.tuto.deckId).cards.find(c => c.word === 'a helmet').situation]") == ['audit', 'tuto', 'You are choosing safety gear in a bike shop.']
+    assert 'Fiche enregistrée.' in flat(page.inner_text('.ctmsg')) and "Réglé à l'instant" in flat(blk.locator('.ctrow.solved', has_text='a helmet').inner_text()) and blk.locator('.ctrow:not(.solved)').count() == 4
+    assert links() == [('← Retour au pas à pas', 'tuto-open')] and titres(page) == before, (links(), titres(page))
+    # « Vu » sur le doute : le nombre « à vérifier » baisse, et il baisse PARTOUT (page du contrôle, écran du pas à pas, « Mes paquets »).
+    page.click('.cttable [data-action=ct-seen]'); until(page, f"!{S}.decks.find(x => x.id === {S}.tuto.deckId).cards.some(c => c.doubt)")
+    after = titres(page); assert after == {**before, 'check': 0}, (before, after)
+    to_tuto(); assert tunums() == after, ('page du contrôle', after, 'écran « Relis ton paquet »', tunums())
+    page.click('[data-action=tuto-quit]'); page.wait_for_selector('.tdeck'); assert page.evaluate(f"{S}.view") == 'teacher'
+    assert pastilles(page, 'At the bike shop') == after, ('page du contrôle', after, '« Mes paquets »', pastilles(page, 'At the bike shop'))
+    assert page.locator('.tdeck .tupill').count() == 0 and page.locator('.tdeck [data-action=audit][data-back]').count() == 0, 'sur « Mes paquets » : les pastilles du contrôle, et un bouton sans retour au pas à pas'
+    # Le contrôle ouvert depuis « Mes paquets » ne ramène pas au pas à pas ; « Reprendre » retrouve l'écran quitté.
+    assert controle(page, 'At the bike shop') == after and links() == [('← Mes paquets', 'teacher')] and page.evaluate(f"{S}.auditBack") is None, links()
+    retour(page); assert 'étape 3 sur 4' in flat(page.inner_text('.turesume')); page.click('[data-action=tuto-open]'); page.wait_for_selector('.tucard h1'); assert title(page) == 'Relis ton paquet' and tunums() == after
     page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('images')")
 
     # ---- 6. Images : trois choix.
@@ -164,7 +197,21 @@ with sync_playwright() as p:
     shots(page, 'tuto-4-exporter')
     st = c.new_page(); watch(st); st.goto(base + 'index.html'); st.wait_for_selector('.deck')      # la page étudiant dit bien ces mots-là
     assert 'Ouvrir un paquet reçu' in flat(st.inner_text('#app')); st.set_input_files('input[data-file=packet]', path)
-    st.wait_for_selector('.banner.good'); assert 'Paquet importé !' in flat(st.inner_text('.banner.good')); st.close()
+    st.wait_for_selector('.banner.good'); assert 'Paquet importé !' in flat(st.inner_text('.banner.good'))
+    # La page de l'étudiant n'affiche ni le pas à pas ni le contrôle : ni par une adresse, ni par un état posé à la main, ni par un bouton forgé.
+    PRO = '.ctsec, .ctsum, .tucard, .tufrise, [data-action=audit], [data-action=tuto-start], [data-action=tuto-open], [data-action^=ct-], [data-action^=tu-]'
+    assert st.evaluate(f"{S}.decks.some(d => d.name === 'At the bike shop')") and st.locator(PRO).count() == 0
+    for h in ('#audit', '#tuto', '#controle', '#accueil'):
+        st.goto('about:blank'); st.goto(base + 'index.html' + h); st.wait_for_selector('.deck'); assert st.evaluate(f"{S}.view || 'home'") == 'home' and st.locator(PRO).count() == 0, h
+    home_txt = flat(st.inner_text('#app'))
+    FORGE = "(v => { const S = window.__pachynapse.state, d = S.decks.find(x => x.name === 'At the bike shop'); S.view = v; S.auditId = d.id; S.auditBack = 'tuto'; S.audit = null; S.tuto = { at: 'review', lang: 'en', level: 'B1', topic: 'x', has: true, words: 'a\\nb\\nc', count: 20, examples: 4, langs: '', grid: '3x3', deckId: d.id, pick: '' }; window.__pachynapse.rerender(); })"
+    for v in ('audit', 'tuto'):
+        st.evaluate(FORGE, v); st.wait_for_timeout(150)
+        assert st.locator(PRO).count() == 0 and st.locator('.deck').count() >= 1 and flat(st.inner_text('#app')) == home_txt, (v, 'la page étudiant affiche autre chose que son accueil')
+    st.evaluate("(() => { const S = window.__pachynapse.state, d = S.decks.find(x => x.name === 'At the bike shop'); S.view = 'home'; delete S.tuto; window.__pachynapse.rerender(); for (const [id, a] of [['f1', 'audit'], ['f2', 'tuto-start'], ['f3', 'tuto-open'], ['f4', 'ct-open']]) { const b = document.createElement('button'); b.id = id; b.dataset.action = a; b.dataset.id = d.id; b.dataset.back = 'tuto'; b.textContent = a; document.querySelector('#app').append(b); } })()")
+    for f in ('f1', 'f2', 'f3', 'f4'):
+        st.click('#' + f); st.wait_for_timeout(120); assert st.evaluate(f"{S}.view || 'home'") == 'home' and st.locator('.ctsec, .tucard').count() == 0, (f, 'un bouton forgé ouvre une page de l’enseignant')
+    st.close()
     whole = page.evaluate("import('./js/i18n.js').then(m => Object.values(m.STR).flatMap(L => Object.entries(L).filter(([k]) => /^tu[A-Z]/.test(k)).map(([, v]) => String(v))).join(' '))")
     assert not re.search(r'chatgpt|gemini|claude|copilot|mistral|[—–]', whole, re.I), 'aucun nom d’IA, aucun tiret long dans les textes du pas à pas'
     page.click('.tuacts [data-action=tu-done]'); page.wait_for_selector('[data-action=tuto-start]')      # « C'est fini »
@@ -187,6 +234,26 @@ with sync_playwright() as p:
     page.click('[data-action=tuto-quit]'); page.wait_for_selector('.tdeck'); page.wait_for_timeout(300)
     assert page.evaluate("window.__pwn === undefined && ({}).pwn === undefined && !document.querySelector('img[src=x]')"), 'rien de collé ne s’exécute'
     assert page.evaluate(f"{S}.decks.some(d => d.name === 'Hostile' && d.lang === 'en' && d.cards.length === 3)"), 'le paquet hostile est lu comme du texte'
+
+    # ---- 9. Le paquet d'un pas à pas en cours est supprimé dans « Mes paquets » : « Reprendre » ne casse rien.
+    page.click('[data-action=tuto-open]'); page.wait_for_selector('.tucard h1'); assert title(page) == 'Colle ici la réponse de ton IA'
+    page.click('.tuacts [data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Relis')")
+    gone = page.evaluate(f"{S}.tuto.deckId"); assert page.evaluate(f"{S}.decks.find(d => d.id === {S}.tuto.deckId).name") == 'Hostile'
+    page.click('.tucard [data-action=audit]'); page.wait_for_selector('.ctsec'); page.click('#app > button.link[data-action=tuto-open]'); page.wait_for_selector('.tucard h1')      # le contrôle a été ouvert sur ce paquet
+    page.click('[data-action=tuto-quit]'); page.wait_for_selector('.tdeck'); n = page.locator('.tdeck').count()
+    ligne(page, 'Hostile').locator('[data-action=del]').click(); page.wait_for_timeout(900); ligne(page, 'Hostile').locator('[data-action=del-yes]').click()
+    until(page, f"!{S}.decks.some(d => d.id === {json.dumps(gone)})"); page.wait_for_timeout(200)
+    assert page.locator('.tdeck').count() == n - 1 and page.locator('.turesume [data-action=tuto-open]').count() == 1 and 'Hostile : tu en es à' in flat(page.inner_text('.turesume')), flat(page.inner_text('.tcreate'))
+    page.click('[data-action=tuto-open]'); page.wait_for_selector('.tucard h1')
+    assert title(page) == 'Colle ici la réponse de ton IA' and on_title(page) and page.locator('.tugot').count() == 0, 'le paquet n’existe plus : on revient à l’écran qui le crée'
+    now = page.evaluate(f"[{S}.view, {S}.tuto.at, {S}.decks.some(d => d.id === {S}.tuto.deckId)]"); assert now == ['tuto', 'paste', False] and page.locator('.tucard [data-action=audit]').count() == 0, now
+    page.evaluate(f"(() => {{ {S}.view = 'audit'; window.__pachynapse.rerender(); }})()"); page.wait_for_timeout(150)
+    assert page.locator('.ctsec').count() == 0, 'le contrôle d’un paquet supprimé ne s’affiche pas'
+    page.evaluate(f"(() => {{ {S}.view = 'tuto'; window.__pachynapse.rerender(); }})()"); page.wait_for_selector('.tucard h1')
+    page.evaluate(PASTE, answer(CARDS)); page.wait_for_selector('.tugot'); assert flat(page.inner_text('.tugot')).startswith('5 fiches reçues sur 5.')      # et le pas à pas repart : un paquet neuf
+    page.click('.tuacts [data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Relis')")
+    fresh = page.evaluate(f"(() => {{ const d = {S}.decks.find(x => x.id === {S}.tuto.deckId); return d ? [d.name, d.cards.length, {S}.decks.filter(x => x.name === d.name).length] : null; }})()"); assert fresh == ['Hostile', 5, 1], fresh
+    page.reload(); page.wait_for_selector('[data-action=tuto-open]'); assert 'étape 3 sur 4' in flat(page.inner_text('.turesume'))
 
     print('ERREURS CONSOLE:', errs or 'aucune'); assert not errs
     b.close()

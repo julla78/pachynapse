@@ -10,6 +10,7 @@
 #   3. Un autre paquet ne redemande que les langues nouvelles ; le mot qui ressemble n'est jamais une proposition.
 import sys, re, os, json, tempfile, shutil, atexit
 from playwright.sync_api import sync_playwright
+from _controle import controle, blocs, constats, retour, editeur
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
@@ -53,10 +54,10 @@ def load(page, path, name, lang, level):
 def confirm(page, name):
     page.evaluate(f"(async () => {{ const d = {deck(page, name)}; for (const c of d.cards) for (const f of c.falseFriend || []) f.checked = true; const st = await import('./js/store.js'), dk = await import('./js/deck.js'); await st.set('decks', {S}.decks.map(dk.serialize)); }})()")
     page.wait_for_timeout(300)
-def home(page):
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist .audit')
-    page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
-def friends(page): return [flat(x) for x in page.locator('details.audit .aulist li', has_text='à confirmer').all_inner_texts()]
+# Le contrôle est une page à part : on ouvre celle du paquet, depuis « Mes paquets ».
+def home(page, name):
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); return controle(page, name)
+def friends(page): return [x for x in constats(page) if 'à confirmer' in x]
 
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR'); page = c.new_page()
@@ -71,14 +72,15 @@ with sync_playwright() as p:
     assert card(page, N, 'Actuellement') == [{'lang': 'en', 'word': 'actually', 'right': 'en fait'}]
     assert card(page, N, 'Attendre') == [{'lang': 'en', 'word': 'attend', 'right': 'assister à'}, {'lang': 'es', 'word': 'atender', 'right': "s'occuper de"}]
     assert card(page, N, 'Une histoire') == [HIST]
-    home(page); tips = friends(page)
+    n = home(page, N); tips = friends(page)
     assert len(tips) == 1 and '3 fiche(s) avec un faux ami ou des mots à ne pas confondre, à confirmer.' in tips[0] and "Ouvre chaque fiche, vérifie l'encart dans un dictionnaire, puis enregistre : sans cela, les étudiants ne voient pas la note." in tips[0], tips
     assert 'Actuellement : actually → en fait (anglais)' in tips[0] and 'Attendre : atender → s\'occuper de (espagnol)' in tips[0] and 'Une histoire : history / story (anglais)' in tips[0], tips
-    assert page.locator('details.audit.warn').count() >= 1, 'une note à confirmer est une alerte, pas un conseil'
-    box = page.locator('details.audit .aulist li', has_text='à confirmer').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/fa-1-controle-du-paquet.png')
+    assert n['check'] >= 1 and [x for x in constats(page, 'check') if 'à confirmer' in x] == tips and not any('à confirmer' in x for x in constats(page, 'tip')), 'une note à confirmer est « à vérifier », ce n\'est pas un conseil facultatif'
+    box = blocs(page, 'check').filter(has_text='à confirmer').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/fa-1-controle-du-paquet.png')
+    assert [flat(x) for x in box.locator('.ctrow b').all_inner_texts()] == ['Actuellement', 'Attendre', 'Une histoire'], 'une ligne par fiche à confirmer'
 
     # Un bloc, prérempli ; enregistrer confirme.
-    box.locator('[data-action=fix-card]', has_text='Actuellement').click(); page.wait_for_selector(f'{F} [data-friend]')
+    box.locator('.ctrow', has_text='Actuellement').locator('[data-action=ct-open]').click(); page.wait_for_selector(f'{F} [data-friend]')
     assert flat(page.inner_text(f'{F} [data-friend] legend')) == 'Faux ami et mots à ne pas confondre'
     assert val('ff_lang_0') == 'en' and val('ff_word_0') == 'actually' and val('ff_right_0') == 'en fait'
     assert not page.is_checked(f'{F} [name=ff_partial_0]') and not page.is_visible(f'{F} [name=ff_other_0]') and not page.is_visible(f'{F} [name=ff_same_0]')
@@ -86,13 +88,17 @@ with sync_playwright() as p:
     assert page.locator(f'{F} [data-ffblock]').count() == 4 and page.locator(f'{F} [data-ffblock]:visible').count() == 1 and page.is_visible(f'{F} [data-action=ff-add]')
     assert 'Par exemple, pour « actuellement » : anglais, « actually », « en fait ».' in flat(page.inner_text(f'{F} [data-friend]'))
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
-    page.click(f'{F} button.primary'); page.wait_for_selector('.cardlist')
+    # Fiche ouverte depuis le contrôle : l'enregistrement y ramène, avec « Fiche enregistrée. », et la ligne réglée reste affichée.
+    page.click(f'{F} button.primary'); page.wait_for_selector('.ctmsg')
+    assert page.evaluate(f"{S}.view") == 'audit' and 'Fiche enregistrée.' in flat(page.inner_text('.ctmsg'))
     assert card(page, N, 'Actuellement') == [{'lang': 'en', 'word': 'actually', 'right': 'en fait', 'checked': True}]
-    home(page); tips = friends(page); assert len(tips) == 1 and '2 fiche(s)' in tips[0] and 'Actuellement :' not in tips[0], tips
+    box = blocs(page, 'check').filter(has_text='à confirmer').first
+    assert 'Réglé à l\'instant' in flat(box.locator('.ctrow.solved', has_text='Actuellement').inner_text()) and box.locator('.ctrow:not(.solved)').count() == 2
+    home(page, N); tips = friends(page); assert len(tips) == 1 and '2 fiche(s)' in tips[0] and 'Actuellement :' not in tips[0], tips
 
     # Deux langues : deux blocs ; « Ajouter une langue » en ouvre un troisième ; un bloc incomplet reçoit un message.
-    box = page.locator('details.audit .aulist li', has_text='à confirmer').first
-    box.locator('[data-action=fix-card]', has_text='Attendre').click(); page.wait_for_selector(f'{F} [data-friend]')
+    box = blocs(page, 'check').filter(has_text='à confirmer').first
+    box.locator('.ctrow', has_text='Attendre').locator('[data-action=ct-open]').click(); page.wait_for_selector(f'{F} [data-friend]')
     assert page.locator(f'{F} [data-ffblock]:visible').count() == 2 and val('ff_lang_1') == 'es' and val('ff_word_1') == 'atender'
     fs = page.locator(f'{F} [data-friend]'); fs.scroll_into_view_if_needed(); fs.screenshot(path=f'{out}/fa-2-editeur-deux-langues-telephone.png')
     page.click(f'{F} [data-action=ff-add]'); page.wait_for_timeout(100); assert page.locator(f'{F} [data-ffblock]:visible').count() == 3
@@ -101,8 +107,10 @@ with sync_playwright() as p:
     assert page.locator(F).count() == 1 and 'il manque la langue, le mot qui ressemble, ou le mot juste' in said(), 'message quand le mot juste manque'
     page.fill(f'{F} [name=ff_right_2]', 'x'); page.select_option(f'{F} [name=ff_lang_2]', 'es'); page.click(f'{F} button.primary'); page.wait_for_timeout(200)
     assert page.locator(F).count() == 1 and 'Une seule note par langue' in said(), 'message pour une langue donnée deux fois'
-    page.select_option(f'{F} [name=ff_lang_2]', ''); page.fill(f'{F} [name=ff_word_2]', ''); page.fill(f'{F} [name=ff_right_2]', ''); page.click(f'{F} button.primary'); page.wait_for_selector('.cardlist')
+    page.select_option(f'{F} [name=ff_lang_2]', ''); page.fill(f'{F} [name=ff_word_2]', ''); page.fill(f'{F} [name=ff_right_2]', ''); page.click(f'{F} button.primary'); page.wait_for_selector('.ctmsg')
     assert card(page, N, 'Attendre') == [{'lang': 'en', 'word': 'attend', 'right': 'assister à', 'checked': True}, {'lang': 'es', 'word': 'atender', 'right': "s'occuper de", 'checked': True}]
+    tips = friends(page); assert len(tips) == 1 and '1 fiche(s)' in tips[0] and 'Attendre :' not in tips[0] and 'Une histoire :' in tips[0], tips
+    retour(page); editeur(page, N)      # la suite se joue depuis la liste des fiches
 
     # Deux mots qui ont parfois le même sens : la case montre les deux sens et cache le mot juste.
     page.locator('.cardrow[data-action=card]', has_text='histoire').click(); page.wait_for_selector(f'{F} [data-friend]')
@@ -122,7 +130,7 @@ with sync_playwright() as p:
     page.locator('.cardrow[data-action=card]', has_text='café').click(); page.wait_for_selector(f'{F} [data-friend]')
     assert val('ff_lang_0') == '' and val('ff_word_0') == ''
     page.click(f'{F} button.primary'); page.wait_for_selector('.cardlist'); assert card(page, N, 'Un café') is None
-    home(page); assert friends(page) == [], 'tout est confirmé : plus d\'alerte'
+    n = home(page, N); assert friends(page) == [], 'tout est confirmé : plus d\'alerte'
     # Le fichier donné aux étudiants garde les notes, en liste.
     exported = page.evaluate(f"import('./js/deck.js').then(m => JSON.parse(m.deckToJSON({deck(page, N)})).cards.map(c => c.falseFriend || null))")
     assert exported[0] == [{'lang': 'en', 'word': 'actually', 'right': 'en fait', 'checked': True}] and len(exported[2]) == 2 and exported[4] is None, exported

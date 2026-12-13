@@ -48,7 +48,9 @@ with sync_playwright() as p:
         page.screenshot(path=f'{out}/{name}-390.png', full_page=full)
         page.set_viewport_size({'width': 1200, 'height': 900}); page.wait_for_timeout(120); page.evaluate(f'window.scrollTo(0, {y})')
     def bring(text):
-        page.goto(url); page.wait_for_selector('form[data-submit=import]')
+        page.goto(url); page.wait_for_selector('form[data-submit=import]', state='attached')
+        assert not page.is_visible('form[data-submit=import]'), 'l’import est replié sur l’accueil de l’espace enseignant'
+        page.click('details.tfold.import > summary'); page.wait_for_selector('form[data-submit=import]')      # déplié comme le fait l'enseignant
         page.evaluate("document.querySelectorAll('form[data-submit=import] details').forEach(d => { d.open = true; })")
         page.fill('form[data-submit=import] textarea[name=text]', text); page.click('form[data-submit=import] button.primary')
         for _ in range(600):      # la politique de sécurité de la page interdit l'attente par évaluation répétée : on interroge depuis ici

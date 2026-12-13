@@ -8,6 +8,7 @@
 #      la case « Cette image montre les mots de l'expression », les deux conseils du contrôle du paquet.
 import sys, re, os, json, base64, tempfile, shutil, atexit
 from playwright.sync_api import sync_playwright
+from _controle import controle, blocs, constats
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
@@ -145,14 +146,13 @@ with sync_playwright() as p:
     assert flat(page.inner_text(f'{F} [data-literal] .pick')) == "Cette image montre les mots de l'expression"
     page.locator(f'{F} [data-literal]').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/rj-5b-case-image.png')
     # Contrôle du paquet : les deux conseils, chacun avec son action.
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist .audit')
-    page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
-    tips = [flat(x) for x in page.locator('details.audit .aulist li').all_inner_texts()]
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); controle(page, 'Politesse (B1)')      # le contrôle est une page à part : celle du paquet
+    tips = constats(page)
     line = [x for x in tips if x.startswith('Phrases toutes faites sans situation : 1.')]; many = [x for x in tips if 'plus d\'une fiche sur cinq' in x]
     assert len(line) == 1 and 'Bonne continuation' in line[0] and 'décris en une phrase quand on la dit' in line[0], tips
     assert len(many) == 1 and many[0].startswith('5 expressions ou proverbes') and 'Répartis-les' in many[0], tips
-    box = page.locator('details.audit .aulist li', has_text='sur cinq').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/rj-6-conseil-expressions.png')
-    box = page.locator('details.audit .aulist li', has_text='toutes faites').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/rj-6b-conseil-situation.png')
+    box = blocs(page).filter(has_text='sur cinq').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/rj-6-conseil-expressions.png')
+    box = blocs(page).filter(has_text='toutes faites').first; box.scroll_into_view_if_needed(); box.screenshot(path=f'{out}/rj-6b-conseil-situation.png')
     c.close(); b.close()
 assert not all_errs, all_errs
 print('rj_test : tout est conforme')

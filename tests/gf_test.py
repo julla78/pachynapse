@@ -9,6 +9,7 @@
 #   5. Espace enseignant : le conseil des gros paquets dans le contrôle du paquet, et le nombre de jours dans « Modifier ».
 import sys, re, os, json, tempfile, shutil, atexit
 from playwright.sync_api import sync_playwright
+from _controle import controle, blocs, constats, retour, pastilles
 
 url, out = sys.argv[1], sys.argv[2]
 teacher = url.replace('index.html', 'enseignant.html') + '#accueil'
@@ -184,30 +185,38 @@ with sync_playwright() as p:
     load(BIG, 'big.json'); load(FREE, 'free.json'); load(PLAN, 'plan.json')
     deck = lambda n: f"{S}.decks.find(d => d.name === {json.dumps(n)})"
     assert page.evaluate(f"{deck('Grande liste (B1)')}.days") == 6 and not page.evaluate(f"{deck('Grande liste libre (B1)')}.days")
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist .audit')
-    page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
-    tips = [flat(x) for x in page.locator('details.audit .aulist li').all_inner_texts()]
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.tdeck')
+    # Le contrôle est une page à part : on lit celle de CHAQUE paquet (le petit paquet et la démonstration compris), puis on revient.
+    def sweep():
+        got = {}
+        for name in page.evaluate(f"{S}.decks.map(d => d.name)"): got[name] = (controle(page, name), constats(page)); retour(page)
+        return got
+    seen = sweep(); tips = [x for n, xs in seen.values() for x in xs]
+    assert [k for k, (n, xs) in seen.items() if any('min par jour' in x for x in xs)] == ['Grande liste (B1)', 'Grande liste libre (B1)'], 'chaque conseil de charge est sur la page de son paquet'
     big = [x for x in tips if x.startswith('100 mots en 6 jours')]; assert len(big) == 1, tips
     m = re.search(r"100 mots en 6 jours : environ (\d+) min par jour, et jusqu'à (\d+) min les jours les plus chargés\.", big[0]); assert m and int(m.group(1)) > 15 and int(m.group(2)) >= int(m.group(1)), big
     m2 = re.search(r"Pour rester autour de 15 min par jour : conseille (\d+) jours, ou partage la liste en paquets de (\d+) mots environ\. C'est une estimation\.", big[0]); assert m2 and 6 < int(m2.group(1)) <= 60 and int(m2.group(2)) < 100, big
     free = [x for x in tips if x.startswith('100 mots, sans jours conseillés')]; assert len(free) == 1, tips
     assert re.search(r'en 4 jours, ce serait environ \d+ min par jour\.', free[0]) and re.search(r'Pour environ 15 min par jour, conseille \d+ jours : chaque étudiant reçoit alors son plan\.', free[0]), free
     assert sum('min par jour' in x for x in tips) == 2, 'le petit paquet n’a aucun conseil de charge'
-    li = page.locator('details.audit .aulist li', has_text='100 mots en 6 jours'); li.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/gf-5a-conseil-gros-paquet.png')
-    lf = page.locator('details.audit .aulist li', has_text='sans jours conseillés'); lf.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/gf-5c-conseil-sans-jours.png')
+    controle(page, 'Grande liste libre (B1)'); lf = blocs(page, 'tip').filter(has_text='sans jours conseillés'); lf.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/gf-5c-conseil-sans-jours.png'); retour(page)
+    controle(page, 'Grande liste (B1)'); li = blocs(page, 'tip').filter(has_text='100 mots en 6 jours'); assert li.count() == 1, 'le conseil de charge est un conseil'
+    li.scroll_into_view_if_needed(); page.screenshot(path=f'{out}/gf-5a-conseil-gros-paquet.png')
     li.locator('[data-action=edit-days]').click(); page.wait_for_selector('input[name=days]'); assert page.evaluate("document.activeElement && document.activeElement.name") == 'days', 'le champ des jours conseillés a le focus'
     banner = flat(page.inner_text('fieldset.rhythm ~ .banner')); assert f'Pour environ 15 min par jour : {m2.group(1)} jours.' in banner, banner
     page.wait_for_timeout(200); page.screenshot(path=f'{out}/gf-5b-modifier-jours.png')
     # « J'ai compris » : le conseil se replie pour ce paquet seulement, reste replié après rechargement (le retour du conseil quand le paquet change est contrôlé dans les tests du moteur).
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist .audit'); page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
-    li = page.locator('details.audit .aulist li', has_text='100 mots en 6 jours'); assert flat(li.locator('[data-action=ack-load]').inner_text()) == "J'ai compris"
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); before = controle(page, 'Grande liste (B1)')
+    li = blocs(page, 'tip').filter(has_text='100 mots en 6 jours'); assert flat(li.locator('[data-action=ack-load]').inner_text()) == "J'ai compris"
     li.locator('[data-action=ack-load]').click(); page.wait_for_timeout(300)
-    page.evaluate("document.querySelectorAll('details.audit').forEach(d => { d.open = true; })"); page.wait_for_timeout(150)
-    tips = [flat(x) for x in page.locator('details.audit .aulist li').all_inner_texts()]
+    assert page.evaluate(f"{S}.view") == 'audit' and not any(x.startswith('100 mots en 6 jours') for x in constats(page)), 'le conseil quitte la page du contrôle, sans la fermer'
+    page.screenshot(path=f'{out}/gf-5d-conseil-replie.png', full_page=True); retour(page)
+    assert pastilles(page, 'Grande liste (B1)')['tip'] == before['tip'] - 1, 'la pastille de « Mes paquets » compte un conseil de moins'
+    seen = sweep(); tips = [x for n, xs in seen.values() for x in xs]
     assert not any(x.startswith('100 mots en 6 jours') for x in tips) and sum(x.startswith('100 mots, sans jours conseillés') for x in tips) == 1, tips
-    page.screenshot(path=f'{out}/gf-5d-conseil-replie.png', full_page=True)
-    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist'); page.wait_for_timeout(200)
-    assert '100 mots en 6 jours' not in flat(page.inner_text('.decklist')), 'replié : gardé après rechargement'
+    page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.tdeck'); page.wait_for_timeout(200)
+    assert pastilles(page, 'Grande liste (B1)')['tip'] == before['tip'] - 1 and controle(page, 'Grande liste (B1)')['tip'] == before['tip'] - 1
+    assert not any(x.startswith('100 mots en 6 jours') for x in constats(page)), 'replié : gardé après rechargement'
     c.close(); b.close()
 
 errs = [e for e in all_errs if 'favicon' not in e]
