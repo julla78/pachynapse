@@ -112,11 +112,14 @@ with sync_playwright() as p:
     page.screenshot(path=f'{out}/pa-3-langues.png')
     page.locator('[data-action=lang-pick]', has_text='English').click(); page.click('[data-action=lang-go]'); until(page, f"!!{S}.session")
     assert page.evaluate(f"[{S}.langs, {S}.langsAsked]") == [['en'], ['en', 'es']]
+    # Le choix est écrit dans le stockage sans que la page attende la fin de l'écriture. Le parcours ne quitte la page qu'une fois le
+    # choix lu dans le stockage : sinon le rechargement qui suit le perdait de temps en temps, et la vérification d'après échouait.
+    until(page, "import('./js/store.js').then(m => m.get('settings')).then(s => JSON.stringify([s?.langs, s?.langsAsked]) === '[[\"en\"],[\"en\",\"es\"]]')")
     # Réglages reliés : choisir l'espagnol pour les traductions le coche aussi parmi les langues parlées ; « Aucune » ne décoche rien.
     opened(page); page.wait_for_selector('.deck')
     page.evaluate("document.querySelector('details.settings[data-k=set]').open = true"); page.wait_for_timeout(100)
     PICKS = 'els => els.map(e => [e.textContent.trim(), e.getAttribute("aria-pressed")])'
-    assert page.eval_on_selector_all('[data-action=lang-set]', PICKS) == [['English', 'true'], ['Español', 'false']]
+    assert page.eval_on_selector_all('[data-action=lang-set]', PICKS) == [['English', 'true'], ['Español', 'false']], (page.eval_on_selector_all('[data-action=lang-set]', PICKS), page.evaluate(f"[{S}.langs, {S}.langsAsked]"))
     page.click('[data-action=set][data-key=help][data-value=es]'); page.wait_for_timeout(200)
     assert page.eval_on_selector_all('[data-action=lang-set]', PICKS) == [['English', 'true'], ['Español', 'true']], 'la langue des traductions est cochée aussi'
     page.click('[data-action=set][data-key=help][data-value=none]'); page.wait_for_timeout(200)
