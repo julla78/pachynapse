@@ -3149,7 +3149,7 @@ app.addEventListener('click', e => {
   else if (action === 'export') {
     const d = S.decks.find(x => x.id === id); if (!d) return; const name = exportName(d);
     download(name + '.json', deckToJSON(d), false);
-    S.notice = { text: t('exported', name + '.json', siteBase() + '?paquet=' + name) }; render();
+    S.notice = { text: t('exported', name + '.json', siteBase(), t('openPacket')) }; render();      // l'enseignant envoie lui-même son fichier : plus de dossier du site ni de lien
   }
   else if (action === 'more') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id)) return; S.menuId = menu === id ? null : id; render(); (S.menuId ? app.querySelector('.moremenu button') : moreBtn(id))?.focus({ preventScroll: true }); app.querySelector('.moremenu')?.scrollIntoView?.({ block: 'nearest' }); }
   else if (action === 'fin') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id) || S.done.includes(id)) return; S.done = [...S.done, id]; S.finUndo = id; S.notice = null; S.confirmReset = null; saveSettings(); render(); app.querySelector('.finmsg')?.scrollIntoView?.({ block: 'nearest' }); app.querySelector('.finmsg button')?.focus({ preventScroll: true }); }
