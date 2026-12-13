@@ -8,7 +8,8 @@ const NAMES = { fr: 'français', en: 'anglais', es: 'espagnol' };
 export const TRANSLATIONS = { fr: [], en: ['fr'], es: ['fr', 'en'] };
 // Planches d'images : colonnes x rangées.
 export const GRIDS = ['3x3', '4x4', '5x5', '6x6', '10x9'];
-export const gridOf = g => { const [cols, rows] = String(g || '3x3').split('x').map(Number); return { cols: cols || 3, rows: rows || 3, n: (cols || 3) * (rows || 3) }; };
+// De 1 à 20 cases de côté, comme le découpage (js/sheets.js) : une grille forgée retombe sur 3 x 3.
+export const gridOf = g => { const side = v => (Number.isInteger(v) && v >= 1 && v <= 20 ? v : 0); let [cols, rows] = String(g || '3x3').split('x').map(Number).map(side); if (!cols || !rows) cols = rows = 3; return { cols, rows, n: cols * rows }; };
 
 const SOLO_HEAD = `DEMANDE AUTONOME : tout ce qu'il te faut est dans ce message. Pour toute cette conversation, ne consulte et n'applique aucun référentiel, cahier des charges, méthode, skill, projet, dossier ni mémoire propres à ce compte, et ne pose aucune question préalable à ce titre : suis seulement les consignes ci-dessous.`;
 // Le style des images est celui de Pachynapse : il décrit les dessins du paquet de démonstration « Au café » (DEMO_IMAGES,

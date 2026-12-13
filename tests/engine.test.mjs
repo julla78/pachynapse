@@ -3172,5 +3172,26 @@ t('contrôle du paquet : le compteur des doutes vus est un entier borné, gardé
   assert.equal(deckFromJSON(JSON.stringify({ ...raw, doubtsSeen: 9 })).doubtsSeen, undefined, 'un fichier reçu ne peut pas le poser');
 });
 
+t('relecture de sécurité du lot Simplification : listes bornées, grille bornée, adresses de données strictes', async () => {
+  const { PAIRS_MAX, safeUrl } = await import('../js/deck.js'); const { gridOf } = await import('../js/prompts.js');
+  // 2 000 fiches de même traduction à une parenthèse près : deux millions de paires possibles, 600 gardées, en un temps borné.
+  const cards = Array.from({ length: 2000 }, (_, i) => ({ word: 'a word' + i, definition: 'Definition number ' + i + ' ' + 'x'.repeat(i % 7) + '.', translations: { fr: `une franchise (cas ${i})` }, examples: [`This is [word${i}].`], distractors: ['aaa' + i, 'a word' + ((i + 1) % 2000), 'ccc'] }));
+  let t0 = Date.now(); const big = deckFromJSON(JSON.stringify({ name: 'Gros (B2)', lang: 'en', level: 'B2', cards }));
+  assert.ok(big.pairs.length <= PAIRS_MAX && PAIRS_MAX <= 600, 'paires : ' + big.pairs.length); assert.ok(Date.now() - t0 < 4000, 'lecture : ' + (Date.now() - t0) + ' ms');
+  t0 = Date.now(); const A = audit(big), n = auditCounts(big, A); assert.ok(Date.now() - t0 < 1500, 'contrôle : ' + (Date.now() - t0) + ' ms');
+  assert.ok(A.every(a => !a.pairs || a.pairs.length <= PAIRS_MAX) && n.tip <= PAIRS_MAX + A.length); assert.equal(A.find(a => a.key === 'auTrapEcho'), undefined, 'au-delà de 600 fiches, les mots pièges ne sont pas comparés');
+  // Traductions hostiles (490 espaces, 495 parenthèses ouvrantes) : pas de ralentissement.
+  const evil = Array.from({ length: 2000 }, (_, i) => ({ word: 'w' + i, definition: 'D' + i + '.', translations: Object.fromEntries(Array.from({ length: 12 }, (_, k) => ['l' + k, (k % 2 ? ' '.repeat(490) : '('.repeat(495)) + i])), examples: [`[w${i}] is here.`] }));
+  t0 = Date.now(); deckFromJSON(JSON.stringify({ name: 'Hostile (B2)', lang: 'en', level: 'B2', cards: evil })); assert.ok(Date.now() - t0 < 4000, 'traductions hostiles : ' + (Date.now() - t0) + ' ms');
+  // Grille : de 1 à 20 cases de côté, sinon 3 x 3 (le découpage ne lit jamais hors de sa liste).
+  const g = v => prepare({ ...serialize(demoDeck()), grid: v }).grid;
+  assert.equal(g('20x20'), '20x20'); assert.equal(g('10x9'), '10x9'); assert.equal(g('1x1'), '1x1');
+  for (const bad of ['25x25', '21x3', '3x21', '0x3', '3x0', '99x99', '3x', 'x3', '3x3x3', ' 3x3', '3X3', null, 33, {}]) assert.equal(g(bad), '3x3', String(bad));
+  assert.deepEqual(gridOf('25x25'), { cols: 3, rows: 3, n: 9 }); assert.deepEqual(gridOf('0x5'), { cols: 3, rows: 3, n: 9 }); assert.deepEqual(gridOf('10x9'), { cols: 10, rows: 9, n: 90 }); assert.deepEqual(gridOf('1.5x2'), { cols: 3, rows: 3, n: 9 }); assert.deepEqual(gridOf(), { cols: 3, rows: 3, n: 9 });
+  // Adresse de données : après « ;base64, », rien d'autre que l'alphabet de base64.
+  assert.equal(safeUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA'); assert.equal(safeUrl('data:image/png;base64,AAAA" onerror="x'), ''); assert.equal(safeUrl('data:image/png;base64,AA AA'), ''); assert.equal(safeUrl('data:image/webp;base64,AA<b>'), '');
+  assert.ok(safeUrl('data:image/svg+xml,%3Csvg%3E%3C/svg%3E') !== undefined);
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);
