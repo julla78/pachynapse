@@ -1,4 +1,4 @@
-// Pachynapse — prompts que l'enseignant copie dans une IA (ChatGPT, Gemini, Claude…) pour faire fabriquer un paquet.
+// Pachynapse — prompts que l'enseignant copie dans son IA pour faire fabriquer un paquet.
 // Ils sont écrits en français : les enseignants qui utilisent l'application sont francophones.
 import { WRITING, LIMITS } from './levels.js';
 
