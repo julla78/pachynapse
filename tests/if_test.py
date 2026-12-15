@@ -56,7 +56,8 @@ with sync_playwright() as p:
 
     # ---- La question : l'image de la forme demandée.
     assert page.evaluate(FORCE, [WORD, 'f']) == 'f'; page.wait_for_selector('.question .formword')
-    assert page.locator('.card.study img').count() == 0, 'pas d’image pendant la recherche du mot (16 décembre 2026) : la forme est demandée par écrit'
+    # A1, début de l'apprentissage : l'image fait partie de l'échafaudage (16 décembre 2026), et c'est celle de la forme demandée.
+    assert page.get_attribute('.card.study img.illus', 'src') == img2, 'au féminin : la serveuse'
     assert page.locator('.card .twoforms').count() == 0
     page.screenshot(path=f'{out}/if-1-question-au-feminin.png')
     # Le retour après une erreur : la même image, à côté du mot.

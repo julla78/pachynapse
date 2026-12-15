@@ -512,7 +512,7 @@ t('contrôle d’un paquet : images, longueur des définitions, exemples', () =>
 t('prompts : phrase qui n’admet qu’un mot, image pour chaque fiche en A1, prompt de correction', () => {
   const p = buildPrompts({ lang: 'en', level: 'A1', topic: 'farm animals', count: 12 }), b2 = buildPrompts({ lang: 'fr', level: 'B2', topic: 'le logement', count: 12 });
   assert.ok(p.cards.includes('RÈGLES DES PHRASES D\'EXEMPLE') && p.cards.includes('présent continu') && p.cards.includes('n\'importe quel animal irait'));
-  assert.ok(p.cards.includes('CHAQUE fiche a une image') && p.cards.includes('CHAQUE fiche a une image')); assert.ok(!b2.cards.includes('CHAQUE fiche a une image') && b2.cards.includes('N\'illustre pas les mots abstraits'));
+  assert.ok(p.cards.includes('CHAQUE fiche a une image') && p.cards.includes('CHAQUE fiche a une image')); assert.ok(!b2.cards.includes('CHAQUE fiche a une image') && b2.cards.includes('petite scène réaliste qui le montre sans ambiguïté') && b2.cards.includes('jamais par un symbole'));
   assert.ok(p.review.includes('Livre ensuite de nouveau le paquet COMPLET') && p.review.includes('5. Chaque fiche a une image')); assert.ok(!b2.cards.includes('présent continu'));
 });
 
@@ -3232,7 +3232,7 @@ t('scènes : marques, formes, fichier, séance (15 décembre 2026)', async () =>
   const { normScenes, SCENE_LIMITS, appendCards } = await import('../js/deck.js');
   const { cleanProgress, mergeProgress } = await import('../js/backup.js');
   const d = demoDeck();
-  assert.equal(d.sceneList.length, 3); assert.deepEqual(d.sceneList.map(sc => sc.ids.length), [5, 5, 4]); assert.ok(d.sceneList.every(sc => !sc.lost.length), 'chaque marque de la démonstration trouve sa fiche');      // « la note » n'est dans aucune scène (synonyme de « l'addition »)
+  assert.equal(d.sceneList.length, 3); assert.deepEqual(d.sceneList.map(sc => sc.ids.length), [5, 5, 5]); assert.deepEqual(d.sceneList.map(sc => sc.gapIds.length), [5, 5, 4]); assert.ok(d.sceneList.every(sc => !sc.lost.length), 'chaque marque de la démonstration trouve sa fiche');      // « la note » n'est dans aucune scène (synonyme de « l'addition »)
   // forme conjuguée, apostrophe typographique, article, deux formes
   const w = id => d.byId[id].word, s0 = d.sceneList[0].parts.filter(p => p.id);
   assert.deepEqual(s0.map(p => w(p.id)), ['Avoir chaud', 'Une terrasse', 'Avoir soif', 'Boire', 'Un thé']);
@@ -3243,7 +3243,7 @@ t('scènes : marques, formes, fichier, séance (15 décembre 2026)', async () =>
   assert.equal(normScenes(Array(99).fill(0).map((_, i) => 'scène ' + i)).length, SCENE_LIMITS.scenes);
   // aller-retour par le fichier donné aux étudiants, et suite collée après coup
   const back = deckFromJSON(deckToJSON(d), 'Au café (A1)', 'A1', true);
-  assert.deepEqual(back.scenes, d.scenes); assert.equal(back.sceneList[2].ids.length, 4); assert.deepEqual(back.sceneImages, d.sceneImages);
+  assert.deepEqual(back.scenes, d.scenes); assert.equal(back.sceneList[2].gapIds.length, 4); assert.deepEqual(back.sceneImages, d.sceneImages);
   const two = deckFromJSON('{"cards":[{"word":"un chat","definition":"animal"},{"word":"un chien","definition":"animal"},{"word":"un lapin","definition":"animal"}],"scenes":["[un chat]"]}\n{"cards":[{"word":"un rat","definition":"animal"}],"scenes":["[un rat] et [un chien]"]}');
   assert.equal(two.sceneList.length, 2); assert.equal(two.sceneList[1].ids.length, 2);
   const more = appendCards(two, '{"cards":[{"word":"une vache","definition":"animal"}],"scenes":["[une vache]"]}').deck;
@@ -3397,6 +3397,25 @@ t('scènes plus longues : un trou pour 20 mots, image de scène, Demande 1', asy
   for (const [lv, a0, b0] of [['A1', 90, 120], ['A2', 100, 140], ['B1', 120, 170]]) { const c = buildPrompts({ lang: 'fr', level: lv, count: 20, topic: 'x' }).cards; assert.ok(c.includes(`fait ${a0} à ${b0} mots`) && c.includes('au plus UN mot du paquet pour 20 mots') && c.includes('jamais une deuxième fois sans crochets'), lv); }
   const ip = sceneImagePrompt({ lang: 'en', text: 'Tom [orders|to order]\n a tea.\u2028' });
   assert.ok(ip.includes('Aucun mot, aucune lettre') && ip.includes('écrite en anglais') && !/[\n\u2028].*a tea/.test(ip.split('La scène :\n')[1]) && ip.includes('16:9'));
+});
+
+t('mot donné [=…] : glose, jamais un trou ; séance difficile : l’aide revient', async () => {
+  const { gapsOf, gapScenes, markSceneRead, Session } = await import('../js/session.js');
+  const d = sorted(demoDeck()), sc = d.sceneList[2], note = d.cards.find(c => c.word === 'La note');
+  assert.ok(sc.parts.some(p => p.given && p.id === note.id), 'la note est donnée');
+  assert.ok(sc.ids.includes(note.id) && !sc.gapIds.includes(note.id));
+  assert.ok(!gapsOf(d, sc).some(g => g.id === note.id), 'jamais un trou');
+  const x = prepare({ ...serialize(d), scenes: ['[=un café] ' + 'mot '.repeat(15)] });
+  assert.equal(x.sceneList[0].gapIds.length, 0); assert.ok(!x.sceneList[0].dense);
+  // Demande 1 : le signe égal pour un synonyme donné dans un dialogue
+  const { buildPrompts } = await import('../js/prompts.js');
+  assert.ok(buildPrompts({ lang: 'fr', level: 'A1', count: 10, topic: 'x' }).cards.includes('[=la note]'));
+  // séance : deux échecs sur les cinq dernières premières réponses
+  const P = {}, now = Date.UTC(2026, 11, 16, 9), s = new Session(d, P, { now, rnd: () => 0.5, maxNew: 3 });
+  assert.equal(s.struggling, false);
+  let step, n = 0;
+  while ((step = s.next(now)) && n < 30) { n++; if (step.intro) continue; if (step.item.kind === 'quiz') s.answer(step, false, now, {}); else break; if (s.struggling) break; }
+  assert.equal(s.struggling, true, 'deux échecs : séance difficile');
 });
 
 await Promise.all(pending);

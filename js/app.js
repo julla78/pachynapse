@@ -1955,7 +1955,7 @@ function scenesEditor(d) {
   const all = new Set((d.sceneList || []).flatMap(sc => sc.ids)), none = d.cards.filter(c => !all.has(c.id));
   const box = (sc, i) => `<div class="scedit"><label>${t('scLabel', i + 1)} <textarea name="scene" data-i="${sc ? i : -1}" rows="5" lang="${d.lang}" maxlength="${SCENE_LIMITS.text}">${esc(sc ? sc.text : '')}</textarea></label>
       ${sc ? `<p class="sethint">${sc.ids.length ? t('scWords', esc(sc.ids.map(id => d.byId[id]?.bare || d.byId[id]?.word).filter(Boolean).join(', '))) : t('scNoWord')}</p>${sc.lost.length ? `<p class="sethint bad">${t('scLost', esc(sc.lost.join(', ')))}</p>` : ''}
-      <p class="sethint${sc.dense ? ' bad' : ''}">${t(sc.dense ? 'scDense' : 'scLength', sc.words, Math.min(sc.ids.length, 8) * SCENE_GAP_WORDS)}</p>
+      <p class="sethint${sc.dense ? ' bad' : ''}">${t(sc.dense ? 'scDense' : 'scLength', sc.words, Math.min(sc.gapIds.length, 8) * SCENE_GAP_WORDS)}</p>
       <div class="scimg">${sc.image ? `<img class="sceneimg" src="${esc(sc.image)}" alt="${esc(t('scImgAlt', i + 1))}">` : `<p class="sethint">${t('scNoImg')}</p>`}
         <div class="row"><button type="button" class="secondary small" data-action="scene-img-ask" data-i="${i}">${t('scImgAsk')}</button>
         <label class="secondary small filebtn">${t(sc.image ? 'scImgChange' : 'scImgAdd')}<input type="file" class="vh" accept="image/*" data-file="sceneimg" data-i="${i}"></label>
@@ -2590,13 +2590,13 @@ function activityView(step, lang) {
   const choice = () => (a.gated && !S.gate && !fb ? gate() : options());
   // veil : image littérale, jamais dans le corps d'une question (qIllus, qPic : les images d'une question). Après la réponse,
   // elle revient dans la fiche du retour seulement : la remontrer aussi ici ferait sauter l'écran de la hauteur de l'image.
-  const veil = literal(card), qPic = () => (veil ? '' : pic(card, a));
+  const veil = literal(card), qPic = () => (veil ? '' : pic(card, a)), qIllus = () => (!veil && cueImage(card, step) ? illus(card, a) : '');
   // Pas d'image quand il faut retrouver le MOT (décision du 16 décembre 2026). Une image montrée pendant la recherche, qui
   // souffle la réponse, fait moins bien retenir les mots, même quand elle n'en donne qu'une partie, et les élèves ne s'en
   // rendent pas compte ; montrée APRÈS la tentative, elle ne nuit pas (van den Broek et al., 2021, trois expériences en classe).
   // L'image reste donc sur la fiche de découverte et dans le retour, après la réponse. Elle reste aussi quand le mot est déjà
   // à l'écran (dire la phrase, en écrire une, la remettre en ordre) : là, elle ne souffle rien.
-  const hint = `<div class="hint"><span class="tag">${t('hint')}</span>${sense(card, lang, 'hintdef')}</div>`;
+  const hint = `<div class="hint"><span class="tag">${t('hint')}</span>${face(card, a) && !veil && cueImage(card, step) ? `<img class="hintimg" src="${esc(face(card, a))}" alt="">` : ''}${sense(card, lang, 'hintdef')}</div>`;
   let body;
   if (a.type === 'qcm') body = `<p class="question">${t('qMeaning')}</p><h2 class="word" lang="${lang}">${esc(card.bare)} ${listenBtn(card)}</h2>${choice()}`;
   else if (a.type === 'listen') body = `<p class="question">${t('qListen')}</p>${ear}${fb ? `<h2 class="word" lang="${lang}">${esc(card.bare)}</h2>` : ''}${options()}${quiet}`;
@@ -2616,7 +2616,7 @@ function activityView(step, lang) {
         ${fb ? '' : selfRow}`;
   } else if (a.type === 'recall') {
     // Rappel de tête : dernier recours quand la fiche ne peut être ni choisie parmi des mots de sa catégorie, ni écrite.
-    body = !L.phase && !fb ? `<p class="question">${t('qRecall')}</p>${sense(card, lang, 'def big')}
+    body = !L.phase && !fb ? `<p class="question">${t('qRecall')}</p>${qIllus()}${sense(card, lang, 'def big')}
         <div class="row"><button class="primary" data-action="reveal-self">${t('seeAnswer')}</button>${skip}</div>`
       : `<p class="question">${t('qRecallCheck')}</p>${pic(card, a)}<h2 class="word" lang="${lang}">${esc(card.bare)} ${listenBtn(card)}</h2>${sense(card, lang)}${fb ? '' : selfRow}`;
   } else if (a.type === 'sentence') {
@@ -2629,9 +2629,9 @@ function activityView(step, lang) {
         <ul class="models">${a.models.map((m, i) => `<li><button type="button" class="icon small" data-action="say-model" data-i="${i}" aria-label="${t('listen')}">${ICON.sound}</button> ${boldIn(m, a.modelClozes?.[i], lang)}</li>`).join('')}</ul>
         ${fb ? '' : selfRow}`;
   }
-  else if (a.type === 'qcm-rev') body = `<p class="question">${t('qWord')}</p>${sense(card, lang, 'def big')}${choice()}`;
+  else if (a.type === 'qcm-rev') body = `<p class="question">${t('qWord')}</p>${qIllus()}${sense(card, lang, 'def big')}${choice()}`;
   else if (a.type === 'cloze-choice') body = `<p class="question">${t('qCloze')}</p>${sentence(a.cloze, lang, !!fb)}${hint}${choice()}`;
-  else if (a.type === 'situation') body = `<p class="question">${t('qSituation')}</p><p class="situation">${esc(a.situation)}</p>${options()}`;
+  else if (a.type === 'situation') body = `<p class="question">${t('qSituation')}</p>${qIllus()}<p class="situation">${esc(a.situation)}</p>${options()}`;
   else if (a.type === 'order') {
     const picked = L.picked || [], lock = L.lock || 0, by = k => a.chunks.find(c => c.k === k);
     // Dans la phrase en construction, le premier morceau reçoit sa majuscule et la ponctuation s'ajoute toute seule :
@@ -2662,8 +2662,8 @@ function activityView(step, lang) {
       ${fb ? '' : `<div class="row"><button class="primary">${t('validate')}</button>${skip}</div>`}</form>`;
     if (a.type === 'cloze-type') body = `<p class="question">${t(canBeLiteral(a.kind) || a.wide ? 'qClozeLong' : 'qClozeType')}</p>${sentence(a.cloze, lang, !!fb)}${hint}${typed}`;
     else if (a.type === 'listen-type') body = `<p class="question">${t('qListenType')}</p>${ear}${typed}${quiet}`;
-    else if (a.type === 'situation-type') body = `<p class="question">${t('qSitType')}</p><p class="situation">${esc(a.situation)}</p>${sentence(a.cloze, lang, !!fb)}${typed}`;
-    else if (a.type === 'type') body = `<p class="question">${a.ask === 'm' || a.ask === 'f' ? t(a.art ? 'qTypeArtAsk' : 'qTypeAsk', `<b class="formword">${t('ask_' + a.ask)}</b>`) : t(a.situation ? 'qSitType' : a.art ? 'qTypeArt' : a.kind === 'proverbe' ? 'qTypeProverb' : a.kind === 'expression' ? 'qTypeExpr' : a.kind === 'formule' ? 'qTypeLine' : 'qType')}</p>${a.situation ? `<p class="situation">${esc(a.situation)}</p>` : sense(card, lang, 'def big')}${typed}`;
+    else if (a.type === 'situation-type') body = `<p class="question">${t('qSitType')}</p>${qIllus()}<p class="situation">${esc(a.situation)}</p>${sentence(a.cloze, lang, !!fb)}${typed}`;
+    else if (a.type === 'type') body = `<p class="question">${a.ask === 'm' || a.ask === 'f' ? t(a.art ? 'qTypeArtAsk' : 'qTypeAsk', `<b class="formword">${t('ask_' + a.ask)}</b>`) : t(a.situation ? 'qSitType' : a.art ? 'qTypeArt' : a.kind === 'proverbe' ? 'qTypeProverb' : a.kind === 'expression' ? 'qTypeExpr' : a.kind === 'formule' ? 'qTypeLine' : 'qType')}</p>${qIllus()}${a.situation ? `<p class="situation">${esc(a.situation)}</p>` : sense(card, lang, 'def big')}${typed}`;
     else body = `<p class="question">${t('qNumber')}</p><h2 class="word" lang="${lang}">${esc(card.bare)} ${listenBtn(card)}</h2>${typed}`;
   }
   // Second essai d'une réponse écrite (classe « second ») : sur un petit écran, le bloc « Sens » se replie pour que la phrase reste visible (app.css).
@@ -2985,7 +2985,7 @@ function gapText(sc, gaps, R, from = 0, to = sc.parts.length) {
       if (r && done(j)) return `<mark class="${r.ok ? 'gapok' : 'gapko'}">${esc(p.text)}</mark>`;
       return `<span class="gap num${R.phase === 'fill' && j === R.k ? ' cur' : ''}" role="img" aria-label="${t('gapN', j + 1)}">${j + 1}</span>`;
     }
-    if (p.id && gaps.some(g => g.id === p.id) && !solved(p.id)) return `<span class="gap mute" role="img" aria-label="…">…</span>`;
+    if (p.id && !p.given && gaps.some(g => g.id === p.id) && !solved(p.id)) return `<span class="gap mute" role="img" aria-label="…">…</span>`;
     return esc(p.text);
   }).join('');
   return html.split('\n').map(x => x.trim()).filter(Boolean).map(x => `<p>${x}</p>`).join('');
@@ -3061,6 +3061,19 @@ function settleGap(ok, extra = {}) {
   R.res[R.k] = { ok, ...extra, counted }; R.fb = true; S.local = null;
   S.feedback = { gap: true, ok, ...(ok ? {} : { holdUntil: Date.now() + HOLD_MS }) };
   saveProgress(s.deck.id); sfx(ok ? 'pop' : 'steps'); render();
+}
+// Image dans une question où il faut retrouver le mot : un échafaudage qui s'efface (décision du 16 décembre 2026).
+// Une image visible pendant la recherche fait moins bien retenir quand le mot pourrait être retrouvé sans elle (van den Broek
+// et al., 2021) ; mais quand la récupération échouerait presque toujours, une aide qui s'efface peu à peu rend à l'entraînement
+// son effet (Finley et al., 2011 ; Fiechter et Benjamin, 2018). Le sens écrit n'est pas encore lisible pour tous en A1 : l'image
+// y porte le sens plus longtemps. Elle revient aussi pour un mot raté la dernière fois, et pendant une séance qui devient difficile.
+//   A1 : boîtes 1 et 2 ; A2 : boîte 1 ; B1 et au-delà : jamais d'office.
+function cueImage(card, step) {
+  const s = S.session, st = s?.progress?.[card.id], box = boxOf(st), lv = String(s?.deck?.level || '').toUpperCase();
+  if (!s || s.challenge || s.placement) return false;      // défi, aperçu, positionnement : la règle de base, sans aide
+  if (st && st.seen && st.lastOk === false) return true;      // mot raté la dernière fois : l'aide revient, puis s'efface à la réussite suivante
+  if (s.struggling) return true;
+  return lv === 'A1' ? box <= 2 : lv === 'A2' ? box <= 1 : false;
 }
 function sessionView() {
   if (S.step?.gaps) return gapsView();

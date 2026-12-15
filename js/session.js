@@ -737,7 +737,7 @@ export function gapScenes(deck, P, now = Date.now()) {
   // Chaque trou doit pouvoir compter : aucun de ses mots n'a déjà répondu aujourd'hui, aucun n'attend sa preuve « déjà su ».
   // Sinon la scène attend le lendemain : « chaque trou compte comme une question » reste vrai.
   const fresh = st => !(Number.isFinite(st.fsrs?.last_review) && st.fsrs.last_review >= today) && st.recheck !== true;
-  return (deck.sceneList || []).filter(sc => sc.ids.length && read.has(sc.id) && !done.has(sc.id) && !(Number.isFinite(at[sc.id]) && at[sc.id] >= today)
+  return (deck.sceneList || []).filter(sc => sc.gapIds?.length && read.has(sc.id) && !done.has(sc.id) && !(Number.isFinite(at[sc.id]) && at[sc.id] >= today)
     && !sc.dense && sc.ids.every(id => P[id] && boxOf(P[id]) >= 2 && fresh(P[id])));      // trop dense (un trou pour moins de 20 mots) : à lire seulement
 }
 export function markGapsDone(P, id) {
@@ -756,7 +756,7 @@ export function gapActivity(deck, card, shown) {
 // passages du même mot restent masqués tant que son trou n'est pas fait (sinon le texte donnerait la réponse).
 export function gapsOf(deck, sc) {
   const out = [], seen = new Set();
-  sc.parts.forEach((p, i) => { if (p.id && !seen.has(p.id) && deck.byId[p.id] && out.length < GAPS_MAX) { seen.add(p.id); out.push({ part: i, id: p.id, act: gapActivity(deck, deck.byId[p.id], p.text) }); } });
+  sc.parts.forEach((p, i) => { if (p.id && !p.given && !seen.has(p.id) && deck.byId[p.id] && out.length < GAPS_MAX) { seen.add(p.id); out.push({ part: i, id: p.id, act: gapActivity(deck, deck.byId[p.id], p.text) }); } });
   return out;
 }
 
@@ -906,6 +906,7 @@ export class Session {
     let tamedNow = false;
     if (item.second && P[card.id]) delete P[card.id].weak;      // redemandé : il ne le sera plus aujourd'hui
     if (!item.retry) {                                   // première réponse du jour sur cette fiche
+      this.recent = [...(this.recent || []), !!ok].slice(-5);
       this.stats.answered++;
       if (ok) this.stats.ok++; else this.stats.again.push(card.id);
       if (twoStep && item.first && ok) this.waiting.add(card.id);            // réussite 1 sur 2 : rien n'est encore acquis
@@ -961,6 +962,11 @@ export class Session {
     return true;
   }
   gapsLater(now = Date.now()) { markGapsLater(this.progress, now); }
+  // Séance difficile : deux échecs au moins sur les cinq dernières premières réponses. L'appli redonne alors l'image dans les
+  // questions (app.js, cueImage) jusqu'à ce que les réussites reviennent : un apprentissage avance le mieux quand on réussit
+  // la plupart du temps sans réussir à coup sûr (Wilson et al., 2019, environ 85 % de réussite, modèle d'apprentissage), et
+  // une aide qui s'ajuste à l'apprenant garde l'effet de la récupération quand elle échouerait sinon (Fiechter et Benjamin, 2019).
+  get struggling() { return (this.recent || []).filter(x => !x).length >= 2; }
   gapsFinished(id) { markGapsDone(this.progress, id); }
 
   get remaining() { return this.queue.length; }
