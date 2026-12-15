@@ -898,14 +898,14 @@ const rjCurve = r => `<svg class="rjsvg rjcurve" viewBox="0 -12 300 162" role="p
   </svg>
   <p class="rjlegend"><span class="it"><span class="k on"></span>${esc(r('rjCurveOn'))}</span><span class="it"><span class="k off"></span>${esc(r('rjCurveOff'))}</span></p>
   <p class="rjsrc">${esc(r('rjCurveSrc'))}</p>`;
-// « À propos » (15 décembre 2026) : l'autrice en avatar, assise sur la trompe levée de Pachy, une fiche à la main, en blanc, cheveux bruns, lunettes. Une silhouette
+// « À propos » (15 décembre 2026) : l'autrice en avatar, portée par Pachy dans sa trompe, comme un bébé, plus bas que sa tête (choix de l'autrice), en blanc, pieds nus, cheveux bruns, lunettes. Une silhouette
 // SANS visage ni traits reconnaissables, choix de l'autrice : le site est public, une photo permettrait de la reconnaître.
-// Le dessin de Pachy est celui de l'appli (âge 2), seule la trompe change : elle monte et se recourbe en siège.
+// Le dessin de Pachy est celui de l'appli (âge 2), seule la trompe change : elle l'entoure à la taille.
 // Couleurs de l'appli (le haut suit le thème clair ou sombre), décorative comme les autres illustrations.
-const RJ_SEAT = 'M98 46C108 46 114 36 114 24C114 16 119 12 132 13';
-const RJ_ME = `<g class="rjme" transform="translate(128 9.5) scale(1.3)">
+const RJ_SEAT = 'M98 46C106 50 113 58 121 61';      // la trompe descend derrière elle…
+const RJ_WRAP = '<path d="M116 69C119 77 132 77 133.5 67C134 63 131 61 129 63" fill="none" stroke="#c8bdae" stroke-width="8.5" stroke-linecap="round"/>';      // … et l'entoure par devant
+const RJ_ME = `<g class="rjme" transform="translate(125 64) scale(1.1)">
     <rect class="skin" x="-5.5" y="0" width="4.6" height="15" rx="2.3"/><rect class="skin" x="0.9" y="0" width="4.6" height="15" rx="2.3"/>
-    <ellipse class="shoe" cx="-3" cy="15.5" rx="3.2" ry="2"/><ellipse class="shoe" cx="3.4" cy="15.5" rx="3.2" ry="2"/>
     <path class="skirt" d="M-8 2C-8 -2 8 -2 8 2L9 6H-9Z"/>
     <path class="hair" d="M-6.5 -22C-8 -34 8 -34 6.5 -22L7.5 -14C3 -12 -3 -12 -7.5 -14Z"/>
     <rect class="skin" x="-2" y="-17" width="4" height="5" rx="1.5"/>
@@ -914,12 +914,10 @@ const RJ_ME = `<g class="rjme" transform="translate(128 9.5) scale(1.3)">
     <ellipse class="skin" cx="0" cy="-22" rx="5" ry="6"/>
     <path class="hair" d="M-5.2 -21.5C-6 -31 6 -31 5.2 -21.5C3 -26 -3 -26 -5.2 -21.5Z"/>
     <path class="specs" d="M-0.8 -21.8a1.9 1.9 0 1 1 -3.8 0a1.9 1.9 0 1 1 3.8 0M4.6 -21.8a1.9 1.9 0 1 1 -3.8 0a1.9 1.9 0 1 1 3.8 0M-0.8 -22.2h1.6"/>
-    <path class="armo" d="M6 -10L12 -17"/><path class="arm" d="M6 -10L12 -17"/>
-    <g transform="rotate(-10 15 -22)"><rect class="card" x="9" y="-28" width="13" height="9" rx="2"/><path class="cardl" d="M11.5 -24.5h8M11.5 -21.5h5"/></g>
-    <circle class="skin" cx="12" cy="-17.5" r="2.2"/>
   </g>`;
+const RJ_HANDS = '<g class="rjme"><circle class="skin" cx="119" cy="70" r="2.1"/><circle class="skin" cx="131" cy="71" r="2.1"/></g>';      // ses mains posées sur la trompe
 const rjAuthor = () => `<div class="rjauthor">${mascot(110, 'rjseat', 2).replace(AGES[2].trunk, RJ_SEAT)
-    .replace(/width="\d+" height="\d+" viewBox="0 0 120 100"/, 'width="192" height="173" viewBox="0 -48 160 144"').replace('</svg>', RJ_ME + '</svg>')}</div>`;
+    .replace(/width="\d+" height="\d+" viewBox="0 0 120 100"/, 'width="180" height="120" viewBox="0 0 150 100"').replace('</svg>', RJ_ME + RJ_WRAP + RJ_HANDS + '</svg>')}</div>`;
 const RJ_ART = [
   () => trunkBar(60, '', ''),
   () => `<div class="rjages">${[1, 2, 3, 4, 5].map(k => mascot(22 + 6 * k, '', k)).join('')}</div>`,
