@@ -1048,6 +1048,12 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .rjsvg .l { fill: none; stroke: var(--brand-line); stroke-width: 3; stroke-linecap: round; }
 .rjsvg .d { fill: var(--muted); opacity: .55; } .rjsvg .d.on { fill: var(--brand); opacity: 1; }
 .rjsvg .p { color: var(--brand); }
+.rjauthor { display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
+.rjauthor .rjme { width: 80px; margin: 0; }
+.rjauthor .mascot { transform: scaleX(-1); }
+.rjme .hair { fill: #5a4a50; } .rjme .skin { fill: #e3c4ab; } .rjme .top { fill: var(--brand); }
+.rjme .scarf { fill: var(--accent); } .rjme .card { fill: #fff; stroke: var(--brand-line); stroke-width: 1.2; }
+.rjme .cardl { fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; }
 .rjkeys { display: flex; justify-content: center; gap: 6px; }
 .rjkeys .key { display: grid; place-items: center; width: 40px; }
 .rjhint { margin-top: 12px; display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 6px 10px; }
