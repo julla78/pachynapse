@@ -2287,7 +2287,10 @@ function startRace(id) {
     if (!left) endRace(false);
   }, 200);
 }
-const raceGain = r => Math.max(0, r.score - r.miss / 2);
+// L'éléphant avance d'un pas par bonne réponse, et il gagne en atteignant l'objectif annoncé : la règle affichée (« Objectif : N bonnes
+// réponses ») et le compteur disent la même chose (corrigé le 16 décembre 2026 : une erreur retirait un demi-pas, invisible à l'écran).
+// Une erreur coûte déjà le temps de lire la bonne réponse : cela suffit à décourager les réponses au hasard.
+const raceGain = r => r.score;
 function endRace(won) {
   const r = S.race; if (!r || r.over) return;
   clearInterval(raceTimer); r.over = true; r.won = won;
@@ -2303,7 +2306,7 @@ function racePick(i) {
     r.score++; sfx('pop');
     if (raceGain(r) >= r.goal) return endRace(true);
     raceQuestion(r); render();
-  } else {                                  // une erreur coûte un demi-pas et le temps de lire la bonne réponse
+  } else {                                  // une erreur coûte le temps de lire la bonne réponse
     r.miss++; if (!r.missed.includes(r.card.id)) r.missed.push(r.card.id);
     r.flash = picked; sfx('steps'); render();
     setTimeout(() => { if (S.race === r && !r.over) { raceQuestion(r); render(); } }, 900);
@@ -2314,6 +2317,7 @@ function raceView() {
   if (r.over) {
     return `<div class="card done">${mascot(104, r.won ? 'joy' : 'idle', 4)}
       <h2>${t(r.won ? 'raceWon' : 'raceLost')}</h2>
+      ${r.won ? '' : `<p>${tn('raceShort', Math.max(1, r.goal - r.score))}</p>`}
       <p class="big">${t('raceScore', r.score)}</p>
       <p>${r.record ? t('raceRecord') : t('raceBestLine', Math.max(r.best, r.score))}</p>
       ${r.missed.length ? `<p><span class="label">${t('doneAgain')}</span><br>${r.missed.map(id => `<span class="chip" lang="${lang}">${esc(r.deck.byId[id].word)}</span>`).join(' ')}</p>` : ''}
