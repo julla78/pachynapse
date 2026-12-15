@@ -708,9 +708,52 @@ export function readyScenes(deck, P) {
   const read = scenesRead(P);
   return (deck.sceneList || []).filter(sc => sc.ids.length && !read.has(sc.id) && sc.ids.every(id => P[id] && !isNew(P[id])));
 }
-export function markSceneRead(P, id) {
-  const read = [...scenesRead(P)].filter(x => x !== id);
-  P._scenes = { read: [...read, id].slice(-200) };
+// _scenes : { read : scènes lues ; at : jour de lecture de chacune ; gaps : scènes déjà faites en trous ; later : jour du dernier « Plus tard » }.
+// Une scène lue avant ce lot n'a pas de date : elle a forcément été lue un jour précédent.
+export function markSceneRead(P, id, now = Date.now()) {
+  const old = P._scenes || {}, read = [...scenesRead(P)].filter(x => x !== id), keep = [...read, id].slice(-200);
+  const at = Object.fromEntries(Object.entries(old.at || {}).filter(([k]) => keep.includes(k)));
+  if (!Number.isFinite(at[id])) at[id] = now;      // relire une scène ne repousse pas sa scène à trous
+  P._scenes = { ...old, read: keep, at };
+}
+
+// ---------- Scène à trous (lot du 15 décembre 2026) ----------
+// La même scène revient, un autre jour, avec ses mots du paquet effacés. Elle revient quand elle a été lue au moins un jour
+// plus tôt (texte entier jamais affiché le jour même) et que tous ses mots ont dépassé la boîte 1 (chacun a déjà été
+// retrouvé de tête au moins une fois). Les trous viennent AVANT l'écoute : l'écoute soufflerait les réponses.
+// Elle est proposée en DÉBUT de séance, jamais imposée (« Plus tard ») : en fin de séance, ses mots viendraient d'être
+// révisés quelques minutes plus tôt, et une réussite comptée serait une réussite facile.
+// Chaque trou compte comme le premier essai du jour pour son mot, réussi ou raté, et remplace sa question du jour.
+// Il ne compte pas si le mot a déjà répondu aujourd'hui (une seule réponse par jour compte pour le calendrier), ni pour un
+// mot prouvé au positionnement qui attend sa preuve écrite à partir du sens. Le troupeau ne bouge pas : un éléphant ne
+// rejoint le troupeau que par un mot écrit à partir de son sens, jamais par un trou entouré d'une histoire qu'il a déjà lue.
+export const GAPS_MAX = 8;      // trous au plus par scène : au-delà, la scène devient une liste de mots
+const dayStart = now => new Date(now).setHours(0, 0, 0, 0);
+export const gapsDone = P => new Set(Array.isArray(P?._scenes?.gaps) ? P._scenes.gaps : []);
+export function gapScenes(deck, P, now = Date.now()) {
+  const read = scenesRead(P), done = gapsDone(P), at = P?._scenes?.at || {}, today = dayStart(now);
+  if (Number.isFinite(P?._scenes?.later) && P._scenes.later >= today) return [];      // « Plus tard » : plus proposée aujourd'hui
+  return (deck.sceneList || []).filter(sc => sc.ids.length && read.has(sc.id) && !done.has(sc.id) && !(Number.isFinite(at[sc.id]) && at[sc.id] >= today)
+    && sc.ids.every(id => P[id] && boxOf(P[id]) >= 2));
+}
+export function markGapsDone(P, id) {
+  const old = P._scenes || {}, gaps = [...gapsDone(P)].filter(x => x !== id);
+  P._scenes = { ...old, read: Array.isArray(old.read) ? old.read : [], gaps: [...gaps, id].slice(-200) };
+}
+export function markGapsLater(P, now = Date.now()) { P._scenes = { ...(P._scenes || {}), read: Array.isArray(P._scenes?.read) ? P._scenes.read : [], later: now }; }
+// Ce qu'on attend dans un trou : la forme de la scène. Le mot de la fiche (l'infinitif, le singulier) est accepté aussi ;
+// une autre forme du bon mot donne un second essai, comme dans toute phrase à trous (judge).
+export function gapActivity(deck, card, shown) {
+  const kind = kindOf(card, deck.lang), holds = takesHolder(kind) ? { lang: String(deck.lang || '').slice(0, 2), either: card.either === true, tonic: card.tonic === true } : false;
+  return { type: 'gap', cardId: card.id, answer: shown, accepted: [shown], lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [shown]),
+    shapes: { word: card.word, holds: !!holds, known: [shown, ...card.clozes.filter(x => !x.multi).map(x => x.answer)] }, kind, gender: '' };
+}
+// Les trous d'une scène : le premier passage de chaque mot du paquet, dans l'ordre du texte, GAPS_MAX au plus. Les autres
+// passages du même mot restent masqués tant que son trou n'est pas fait (sinon le texte donnerait la réponse).
+export function gapsOf(deck, sc) {
+  const out = [], seen = new Set();
+  sc.parts.forEach((p, i) => { if (p.id && !seen.has(p.id) && deck.byId[p.id] && out.length < GAPS_MAX) { seen.add(p.id); out.push({ part: i, id: p.id, act: gapActivity(deck, deck.byId[p.id], p.text) }); } });
+  return out;
 }
 
 export class Session {
@@ -762,6 +805,10 @@ export class Session {
     q.push(...reviews);
     this.queue = [...again, ...q];      // les mots à redemander d'abord : ils sont loin de leur première réponse
     this.total = this.queue.length;
+    // Scène à trous : une au plus par séance, en tête. Jamais en seconde séance (tous ses mots ont déjà répondu ce jour-là).
+    const sc = scenes && !(plan && plan.dueBy < 0) ? gapScenes(deck, progress, now)[0] : null;
+    this.gapScene = sc ? { scene: sc, gaps: gapsOf(deck, sc) } : null;
+    if (this.gapScene && !this.gapScene.gaps.length) this.gapScene = null;
   }
 
   // Prochaine étape, ou null quand la session est finie. Passé la durée choisie, on n'introduit plus rien.
@@ -771,6 +818,7 @@ export class Session {
     for (let hops = 0; ; hops++) { const step = this.take(now, hops < HOPS); if (step !== AGAIN) return step; }
   }
   take(now, canMove) {
+    if (this.gapScene && !this.gapOffered) { this.gapOffered = true; this.served++; return { item: { kind: 'gaps', id: this.gapScene.scene.id }, scene: this.gapScene.scene, gaps: this.gapScene.gaps }; }
     if (now > this.endAt) {
       const unseen = new Set(this.queue.filter(i => i.kind === 'intro').map(i => i.id));
       this.queue = this.queue.filter(i => i.retry && !i.bonus && !unseen.has(i.id));
@@ -886,6 +934,30 @@ export class Session {
     if (ok && item.retry && item.initials && activity.aided && !item.final) this.queue.push({ id: card.id, kind: 'quiz', retry: true, tries: 2, final: true, bonus: item.bonus, force: item.force || activity.type, contrast: item.contrast, gate: true });
     return P[card.id];
   }
+
+  // Un trou de la scène à trous, jugé (ok : réussi ; assisted : réussi au second essai seulement). Renvoie true si le trou a
+  // compté pour le calendrier. Ce qui compte remplace la question du jour du mot ; un trou raté ramène le mot plus loin
+  // dans la séance, comme toute réponse ratée.
+  answerGap(id, ok, now = Date.now(), { assisted = false } = {}) {
+    const P = this.progress, st = P[id], card = this.deck.byId[id];
+    if (!card || !st || isNew(st) || st.recheck === true) return false;
+    if (Number.isFinite(st.fsrs?.last_review) && st.fsrs.last_review >= dayStart(now)) return false;      // déjà répondu aujourd'hui
+    if ((this.gapCounted ||= new Set()).has(id)) return false;
+    this.gapCounted.add(id);
+    const before = boxOf(st), grade = !ok ? 'again' : assisted ? 'hard' : 'good';
+    P[id] = review(st, grade, now);
+    if (before < HERD_BOX && P[id].box >= HERD_BOX) P[id].box = HERD_BOX - 1;      // le troupeau ne bouge pas par un trou
+    if (this.planned && grade !== 'good') P[id].weak = now;
+    if (P[id].box > before) this.stats.up.push(id);
+    this.stats.answered++;
+    if (ok) this.stats.ok++; else this.stats.again.push(id);
+    this.stats.streak = ok && !assisted ? this.stats.streak + 1 : ok ? this.stats.streak : 0; this.stats.best = Math.max(this.stats.best, this.stats.streak);
+    this.queue = this.queue.filter(i => !(i.id === id && i.kind === 'quiz' && !i.retry && !i.first));      // le trou a tenu lieu de question du jour
+    if (!ok) this.queue.splice(Math.min(this.queue.length, RETRY_GAP), 0, { id, kind: 'quiz', retry: true, tries: 1, gate: true });
+    return true;
+  }
+  gapsLater(now = Date.now()) { markGapsLater(this.progress, now); }
+  gapsFinished(id) { markGapsDone(this.progress, id); }
 
   get remaining() { return this.queue.length; }
 }

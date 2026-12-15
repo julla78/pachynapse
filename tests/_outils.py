@@ -37,5 +37,7 @@ AUTO_REVEAL = """(() => { const go = () => { const b = document.querySelector('.
 #    gt_test.py vérifie les deux temps eux-mêmes.
 #    Depuis le même jour, une scène peut finir la séance (lot « Scènes ») : AUTO_WORD la passe aussi (« Continuer »).
 #    sc_test.py vérifie les scènes elles-mêmes.
-AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]') || document.querySelector('.scene [data-action=scene-next]'); if (b) b.click(); };
+#    Depuis le 16 décembre 2026, une scène lue un autre jour peut revenir en tête de séance avec des trous (lot « Scène à
+#    trous ») : AUTO_WORD la remet à plus tard. st_test.py vérifie la scène à trous elle-même.
+AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]') || document.querySelector('.scene [data-action=scene-next]') || document.querySelector('.gaps [data-action=gap-later]'); if (b) b.click(); };
   new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""

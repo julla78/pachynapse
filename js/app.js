@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
 import { summary, boxOf, hatched, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
-import { Session, Challenge, Tour, Placement, markSceneRead, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
+import { Session, Challenge, Tour, Placement, markSceneRead, judge as judgeGap, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
@@ -2334,6 +2334,7 @@ function advance() {
   if (S.stepAt && S.step && !S.session.challenge) addTime(S.measure, Date.now() - S.stepAt);
   S.step = S.session.next();
   S.stepAt = S.step ? Date.now() : 0;
+  S.gapRun = S.step?.gaps ? { phase: 'offer', k: 0, res: [], fb: false } : null;
   if (!S.step) {
     if (!S.session.challenge) saveMeasure();
     const id = S.session.deck.id;
@@ -2910,7 +2911,75 @@ function sceneView() {
     </div>`;
 }
 
+// Scène à trous (session.js, gapScenes) : la scène lue un autre jour revient, ses mots du paquet effacés. Proposée en début de
+// séance, jamais imposée (« Plus tard »). Les trous se font un par un, dans l'ordre du texte ; chacun est corrigé tout de
+// suite, et son premier essai compte pour le calendrier du mot. L'écoute de la scène vient à la fin seulement : avant les
+// trous, elle soufflerait les réponses. Un autre passage d'un mot à trouver reste masqué tant que son trou n'est pas fait.
+function gapText(sc, gaps, R) {
+  const at = new Map(gaps.map((g, j) => [g.part, j])), done = j => R.phase === 'done' || j < R.k || (j === R.k && R.fb);
+  const solved = id => gaps.some((g, j) => g.id === id && done(j));
+  const html = sc.parts.map((p, i) => {
+    if (at.has(i)) {
+      const j = at.get(i), r = R.res[j];
+      if (r && done(j)) return `<mark class="${r.ok ? 'gapok' : 'gapko'}">${esc(p.text)}</mark>`;
+      return `<span class="gap num${R.phase === 'fill' && j === R.k ? ' cur' : ''}" role="img" aria-label="${t('gapN', j + 1)}">${j + 1}</span>`;
+    }
+    if (p.id && gaps.some(g => g.id === p.id) && !solved(p.id)) return `<span class="gap mute" role="img" aria-label="…">…</span>`;
+    return esc(p.text);
+  }).join('');
+  return html.split('\n').map(x => x.trim()).filter(Boolean).map(x => `<p>${x}</p>`).join('');
+}
+function gapsView() {
+  const { session: s, step } = S, sc = step.scene, gaps = step.gaps, lang = s.deck.lang, R = S.gapRun, L = S.local || {};
+  let body = '';
+  if (R.phase === 'offer') body = `<p class="meta">${t('gapOffer', gaps.length)}</p><div class="scenetext" lang="${lang}">${gapText(sc, gaps, R)}</div>
+      <div class="row"><button class="secondary" data-action="gap-later">${t('gapLater')}</button><button class="primary" data-action="gap-start" autofocus>${t('gapStart')}</button></div>`;
+  else if (R.phase === 'fill') {
+    const g = gaps[R.k], c = s.deck.byId[g.id], r = R.res[R.k];
+    const same = x => String(x || '').trim().toLowerCase() === String(c.word || '').trim().toLowerCase();
+    const say = !R.fb ? '' : r.ok ? `<p class="gapfb ok" role="status">${t(r.assisted ? 'gapAided' : 'gapYes')}</p>`
+      : `<p class="gapfb ko" role="status">${t('gapNo', `<b lang="${lang}">${esc(g.act.answer)}</b>`)}${same(g.act.answer) ? '' : ' ' + t('gapCard', `<b lang="${lang}">${esc(c.word)}</b>`)}${r.counted ? ' ' + t('gapBack') : ''}</p>`;
+    body = `<div class="scenetext" lang="${lang}">${gapText(sc, gaps, R)}</div>
+      ${R.fb ? `${say}<div class="row">${nextBtn().replace('data-action="next"', 'data-action="gap-next"')}</div>`
+      : `<form class="typed" data-submit="gap">
+        <p class="question">${t('gapAsk', R.k + 1, gaps.length)}</p>
+        ${L.again ? `<p class="again" id="againline" role="status">${againText(L)}</p>` : ''}
+        <label>${t('answerLabel')} <input name="answer" maxlength="200" lang="${lang}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus value="${esc(L.value || '')}"></label>
+        ${keyRow(s.deck, lang)}
+        <div class="row"><button class="primary">${t('validate')}</button><button type="button" class="link" data-action="gap-skip">${t('dontKnow')}</button></div></form>`}`;
+  } else {
+    const first = R.res.filter(r => r?.ok && !r.assisted).length;
+    body = `<div class="scenetext" lang="${lang}">${gapText(sc, gaps, R)}</div>
+      <p class="meta">${t('gapDone', first, gaps.length)} ${t('gapListen')}</p>
+      <div class="row"><button class="secondary" data-action="scene-listen">${ICON.sound} ${t('sceneListen')}</button><button class="primary" data-action="gap-end" autofocus>${t('next')}</button></div>`;
+  }
+  return `<div class="bar">
+      <button class="icon" data-action="quit" aria-label="${t('quit')}" title="${t('quit')}">✕</button>
+      ${mealBar(0, 'idle', t('sessionBar'), s.today.length)}
+    </div>
+    <div class="card study scene gaps">
+      <p class="kicker">${t('gapKicker')}</p>
+      ${body}
+    </div>`;
+}
+// Un trou jugé : son premier essai (ou le second, après un écart d'une lettre) compte pour le calendrier du mot (session.js, answerGap).
+function submitGap(value) {
+  const R = S.gapRun, L = S.local || {};
+  if (!R || R.phase !== 'fill' || R.fb) return;
+  const g = S.step.gaps[R.k], r = judgeGap(value, g.act, S.session.deck, !!L.again);
+  if (r.empty) return app.querySelector('form[data-submit="gap"] input[name="answer"]')?.focus({ preventScroll: true });
+  if (r.retry) { S.local = { again: true, accent: r.accent, slip: r.slip, cap: r.cap, article: r.article, form: r.form, shape: r.shape, prep: r.prep, value }; sfx('steps'); return render(); }
+  settleGap(!!r.ok, { typed: value, assisted: !!L.again && !!r.ok });
+}
+function settleGap(ok, extra = {}) {
+  const R = S.gapRun, s = S.session, g = S.step.gaps[R.k];
+  const counted = s.answerGap(g.id, ok, Date.now(), { assisted: !!extra.assisted });
+  R.res[R.k] = { ok, ...extra, counted }; R.fb = true; S.local = null;
+  S.feedback = { gap: true, ok, ...(ok ? {} : { holdUntil: Date.now() + HOLD_MS }) };
+  saveProgress(s.deck.id); sfx(ok ? 'pop' : 'steps'); render();
+}
 function sessionView() {
+  if (S.step?.gaps) return gapsView();
   if (S.step?.scene) return sceneView();
   const { session: s, step } = S, lang = s.deck.lang;
   const done = s.served - (S.feedback || step.intro ? 0 : 1) - (step.intro ? 1 : 0);
@@ -3228,6 +3297,16 @@ app.addEventListener('click', e => {
   }
   else if (action === 'skip' && !S.feedback) { commit({ ok: false }, { typed: '', chosen: null }); sfx('steps'); render(); }
   else if (action === 'reveal') { S.gate = true; render(); }
+  else if (action === 'gap-start') { if (S.gapRun?.phase === 'offer') { S.gapRun.phase = 'fill'; render(); } }
+  else if (action === 'gap-later') { if (S.gapRun?.phase === 'offer') { S.session.gapsLater(); saveProgress(S.session.deck.id); advance(); } }
+  else if (action === 'gap-skip') { if (S.gapRun?.phase === 'fill' && !S.gapRun.fb) settleGap(false, { typed: '', skipped: true }); }
+  else if (action === 'gap-next') {
+    const R = S.gapRun; if (!R || !R.fb || held()) return;
+    R.k++; R.fb = false; S.local = null; S.feedback = null;
+    if (R.k >= S.step.gaps.length) { R.phase = 'done'; S.session.gapsFinished(S.step.scene.id); saveProgress(S.session.deck.id); }
+    render();
+  }
+  else if (action === 'gap-end') { if (S.gapRun?.phase === 'done') advance(); }
   else if (action === 'scene-word') { S.sceneOpen = S.sceneOpen === id ? null : id; render(); }
   else if (action === 'scene-listen') { if (S.step?.scene) sayText(sceneText(S.step.scene), S.session.deck.lang); }
   else if (action === 'scene-next') { if (S.step?.scene) { markSceneRead(S.session.progress, S.step.scene.id); saveProgress(S.session.deck.id); } S.sceneOpen = null; advance(); }
@@ -3351,6 +3430,7 @@ app.addEventListener('submit', e => {
     if (raw && !days) { S.notice = { bad: true, text: t('errDays', PLAN_DAYS.min, PLAN_DAYS.max) }; toast(S.notice.text); return; }
     if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
   }
+  else if (kind === 'gap' && !S.feedback) submitGap(e.target.answer.value);
   else if (kind === 'typed' && !S.feedback) submitTyped(e.target.answer2 ? [e.target.answer.value, e.target.answer2.value] : e.target.answer.value);
 });
 function applySetting(k, v) {

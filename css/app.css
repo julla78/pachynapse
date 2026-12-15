@@ -1015,3 +1015,13 @@ details.tfold.import > form { margin-top: 4px; }
 .scene .scenegloss .illus { max-height: 120px; width: auto; }
 .scene .sgword { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; font-size: 1.15rem; }
 .scenes-edit .sethint.bad { color: var(--warn); }
+
+/* Scène à trous : trous numérotés, trou en cours, autres passages masqués, réponses corrigées (couleur ET trait, pas la couleur seule). */
+.gaps .gap.num { min-width: 2.6em; text-align: center; font-size: .78em; font-weight: 700; color: var(--muted); padding: 0 .35em .1em; vertical-align: baseline; }
+.gaps .gap.cur { border-bottom-color: var(--brand); color: var(--ink); background: color-mix(in srgb, var(--brand) 16%, transparent); border-radius: 6px 6px 2px 2px; }
+.gaps .gap.mute { min-width: 1.4em; text-align: center; color: var(--muted); border-bottom-style: dotted; }
+.gaps mark.gapok { border-bottom: 2px solid var(--good); }
+.gaps mark.gapko { background: var(--soft); color: inherit; border-bottom: 2px dashed var(--warn); }
+.gaps .gapfb { margin: .4rem 0 .8rem; font-size: 1.02rem; }
+.gaps .gapfb.ok { color: var(--good-text); font-weight: 700; }
+.gaps .gapfb b { font-weight: 800; }

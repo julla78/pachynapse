@@ -3278,5 +3278,77 @@ t('scènes : marques, formes, fichier, séance (15 décembre 2026)', async () =>
   assert.deepEqual(mergeProgress({ _scenes: { read: ['sa'] } }, { _scenes: { read: ['sb'] } }, now)._scenes.read, ['sa', 'sb']);
 });
 
+t('scène à trous : retour, trous, compte au calendrier, troupeau, sauvegarde', async () => {
+  const { gapScenes, gapsOf, markSceneRead, GAPS_MAX } = await import('../js/session.js');
+  const { cleanProgress, mergeProgress } = await import('../js/backup.js');
+  const { shiftProgress, HERD_BOX } = await import('../js/scheduler.js');
+  const DAY = 86400000, d = sorted(demoDeck()), sc = d.sceneList[0], now = new Date(2026, 11, 16, 9).getTime(), P = {};
+  const seen = (box, last = now - 3 * DAY) => ({ seen: true, box, born: now - 9 * DAY, fsrs: { due: now - DAY, stability: 3, difficulty: 5, elapsed_days: 2, scheduled_days: 2, reps: 2, lapses: 0, state: 2, last_review: last } });
+  for (const x of d.sceneList) for (const id of x.ids) P[id] = seen(2);
+  assert.equal(gapScenes(d, P, now).length, 0, 'jamais lue : pas de trous');
+  markSceneRead(P, sc.id, now);
+  assert.equal(gapScenes(d, P, now).length, 0, 'lue aujourd’hui : pas de trous le même jour');
+  assert.equal(gapScenes(d, P, now + DAY).length, 1, 'lue la veille : elle revient');
+  markSceneRead(P, sc.id, now + DAY);
+  assert.equal(P._scenes.at[sc.id], now, 'relire ne repousse pas la date de lecture');
+  P[sc.ids[0]] = seen(1);
+  assert.equal(gapScenes(d, P, now + DAY).length, 0, 'un mot encore en boîte 1 : pas de trous');
+  P[sc.ids[0]] = seen(2);
+  assert.equal(gapScenes(d, { ...P, _scenes: { read: [sc.id] } }, now).length, 1, 'scène lue avant ce lot (sans date) : lue un jour précédent');
+  // les trous : premier passage de chaque mot, dans l'ordre du texte
+  const g = gapsOf(d, sc);
+  assert.deepEqual(g.map(x => x.id), [...new Set(sc.parts.filter(p => p.id).map(p => p.id))].slice(0, GAPS_MAX));
+  const cmd = g.find(x => d.byId[x.id].word.toLowerCase() === 'commander');
+  assert.equal(cmd.act.answer, 'commande');
+  assert.ok(judge('commande', cmd.act, d).ok, 'forme de la scène');
+  assert.ok(judge('commander', cmd.act, d).ok, 'mot de la fiche accepté');
+  assert.ok(judge('commandé', cmd.act, d).retry, 'autre forme du bon mot : second essai');
+  assert.ok(!judge('boire', cmd.act, d).ok, 'autre mot : faux');
+  // séance : la scène à trous vient en tête ; chaque trou compte et remplace la question du jour
+  const later = now + DAY, s = new Session(d, P, { now: later, rnd: () => 0.5, maxNew: 0, scenes: true });
+  const first = s.next(later);
+  assert.equal(first.item.kind, 'gaps', 'proposée en début de séance');
+  const [a, b] = first.gaps, inQueue = id => s.queue.some(i => i.id === id && i.kind === 'quiz' && !i.retry);
+  assert.ok(inQueue(a.id) && inQueue(b.id));
+  const boxA = P[a.id].box;
+  assert.equal(s.answerGap(a.id, true, later), true, 'réussi : compté');
+  assert.equal(P[a.id].box, boxA + 1); assert.equal(P[a.id].fsrs.last_review, later);
+  assert.ok(!inQueue(a.id), 'plus de question du jour pour ce mot');
+  assert.equal(s.answerGap(a.id, true, later), false, 'un seul compte par mot');
+  assert.equal(s.answerGap(b.id, false, later), true, 'raté : compté aussi');
+  assert.equal(P[b.id].box, 1);
+  assert.ok(s.queue.some(i => i.id === b.id && i.retry), 'raté : revient plus loin dans la séance');
+  // troupeau inchangé
+  const c = first.gaps[2]; P[c.id] = seen(HERD_BOX - 1);
+  s.answerGap(c.id, true, later);
+  assert.equal(P[c.id].box, HERD_BOX - 1, 'un trou ne fait pas entrer dans le troupeau');
+  // déjà répondu aujourd'hui, ou mot prouvé à confirmer : pas compté
+  const e = first.gaps[3], f = first.gaps[4];
+  P[e.id] = seen(2, later - 3600000); const stE = JSON.stringify(P[e.id]);
+  assert.equal(s.answerGap(e.id, false, later), false); assert.equal(JSON.stringify(P[e.id]), stE);
+  P[f.id] = { ...seen(3), recheck: true };
+  assert.equal(s.answerGap(f.id, false, later), false);
+  s.gapsFinished(sc.id);
+  assert.equal(gapScenes(d, P, later + DAY).length, 0, 'faite en trous : ne revient pas');
+  // une seule par séance, jamais en seconde séance, et « Plus tard » vaut pour la journée
+  for (const x of d.sceneList) markSceneRead(P, x.id, now);
+  const s2 = new Session(d, P, { now: later, rnd: () => 0.5, maxNew: 0, scenes: true });
+  assert.equal(s2.next(later).item.kind, 'gaps');
+  assert.notEqual(s2.next(later)?.item.kind, 'gaps', 'une seule scène à trous par séance');
+  s2.gapsLater(later);
+  assert.equal(gapScenes(d, P, later + 3600000).length, 0, '« Plus tard » : plus proposée aujourd’hui');
+  assert.equal(gapScenes(d, P, later + DAY).length, 2, 'proposée de nouveau le lendemain');
+  const s3 = new Session(d, P, { now: later + DAY, rnd: () => 0.5, maxNew: 0, scenes: true, plan: { fresh: 0, dueBy: -1, again: [] } });
+  assert.notEqual(s3.next(later + DAY)?.item.kind, 'gaps', 'jamais en seconde séance');
+  assert.notEqual(new Session(d, P, { now: later + DAY, rnd: () => 0.5, maxNew: 0 }).next(later + DAY)?.item.kind, 'gaps', 'hors séance ordinaire : rien');
+  // sauvegarde : nettoyée, fusionnée (plus ancienne date de lecture), et l'essai enseignant fait reculer les dates
+  const cl = cleanProgress({ _scenes: { read: ['sa', 'sb'], at: { sa: 5, sb: 'x', '<i>': 3, sz: 4 }, gaps: ['sb', 'sz', 9], later: 7 } }, now);
+  assert.deepEqual(cl._scenes, { read: ['sa', 'sb'], at: { sa: 5 }, gaps: ['sb'], later: 7 });
+  const m = mergeProgress({ _scenes: { read: ['sa'], at: { sa: 50 } } }, { _scenes: { read: ['sa', 'sb'], at: { sa: 20, sb: 30 }, gaps: ['sb'] } }, now)._scenes;
+  assert.deepEqual(m, { read: ['sa', 'sb'], at: { sa: 20, sb: 30 }, gaps: ['sb'] });
+  const sh = shiftProgress({ _scenes: { read: ['sa'], at: { sa: now }, later: now } }, DAY)._scenes;
+  assert.equal(sh.at.sa, now - DAY); assert.equal(sh.later, now - DAY);
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

@@ -96,6 +96,7 @@ export function shiftProgress(P, ms) {
     if (!st || typeof st !== 'object') continue;
     if (id === '_stages') out[id] = Object.fromEntries(Object.entries(st).map(([k, v]) => [k, back(v)]));
     else if (id === '_plan') out[id] = { ...st, start: back(st.start) };      // le plan personnel recule avec le reste : un jour d'avance est un jour de plan
+    else if (id === '_scenes') out[id] = { ...st, ...(st.at ? { at: Object.fromEntries(Object.entries(st.at).map(([k, v]) => [k, back(v)])) } : {}), ...('later' in st ? { later: back(st.later) } : {}) };      // les scènes lues « reculent » aussi : la scène à trous devient visible en essai
     else if (id.startsWith('_')) out[id] = { ...st };
     else {
       out[id] = { ...st };
