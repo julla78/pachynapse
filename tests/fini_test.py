@@ -43,7 +43,7 @@ def big_enough(page, sel):
         box = b.bounding_box(); assert box['width'] >= 44 and box['height'] >= 44, f'zone à toucher trop petite : {sel} {box}'
 
 def new_page(b, width, height, scheme='light'):
-    ctx = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=1, locale='fr-FR', color_scheme=scheme)
+    ctx = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=1, locale='fr-FR', color_scheme=scheme); ctx.add_init_script(__import__('_outils').AUTO_WORD)
     page = ctx.new_page()
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)

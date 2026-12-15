@@ -227,7 +227,7 @@ def play(page, right=True, shots=None, near=False, article=False):
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    page = b.new_page(viewport={'width': 420, 'height': 860})
+    page = b.new_page(viewport={'width': 420, 'height': 860}); page.add_init_script(__import__('_outils').AUTO_WORD)
     # Journal de ce que l'appli demande à la voix : sert à vérifier quel son part, et quand.
     page.add_init_script("window.__spoken = []; /* seulement les sons demandés pendant un exercice à plusieurs mots */ try { const s = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = u => { if (!window.__pachynapse?.step?.activity?.multi) return s(u); window.__spoken.push(u.text); return s(u); }; } catch (e) {}")
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -513,7 +513,7 @@ with sync_playwright() as p:
     if not page.locator('details.backup[open]').count(): page.click('details.backup summary')
     with page.expect_download() as dl: page.click('[data-action=backup]')
     bpath = out + '/_sauvegarde.json'; dl.value.save_as(bpath)
-    fresh = b.new_context(viewport={'width': 420, 'height': 860}).new_page(); fresh.on('pageerror', lambda e: errors.append(str(e)))
+    fresh = b.new_context(viewport={'width': 420, 'height': 860}).new_page(); fresh.add_init_script(__import__('_outils').AUTO_WORD); fresh.on('pageerror', lambda e: errors.append(str(e)))
     fresh.goto(student); fresh.wait_for_selector('.deck'); assert fresh.locator('.deck').count() == 1
     fresh.set_input_files('input[data-file=backup]', bpath); fresh.wait_for_selector('.bkask')       # la restauration demande une confirmation
     assert fresh.locator('.bkask li').count() >= 2 and 'nouveau paquet' in fresh.inner_text('.bkask'); fresh.screenshot(path=f'{out}/backup_ask.png', full_page=True)
@@ -548,7 +548,7 @@ with sync_playwright() as p:
     pk = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'paquets'); os.makedirs(pk, exist_ok=True)
     with open(os.path.join(pk, '_test.json'), 'w', encoding='utf-8') as f: f.write(PACKET)
     try:
-        ctx = b.new_context(viewport={'width': 420, 'height': 860}); p2 = ctx.new_page()
+        ctx = b.new_context(viewport={'width': 420, 'height': 860}); ctx.add_init_script(__import__('_outils').AUTO_WORD); p2 = ctx.new_page()
         p2.on('pageerror', lambda e: errors.append(str(e)))
         p2.goto(student + '?paquet=_test'); p2.wait_for_selector('.deck')
         assert not p2.locator('[data-action=teacher]').count(), 'interface étudiant : aucun accès à l’éditeur'

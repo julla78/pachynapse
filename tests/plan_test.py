@@ -54,7 +54,7 @@ def play(page, stop_after=0, seen=None, slow_first=False, wrong=0):
     raise AssertionError('séance sans fin')
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); ctx = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True); page = ctx.new_page()
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); ctx = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True); ctx.add_init_script(__import__('_outils').AUTO_WORD); page = ctx.new_page()
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(url); page.wait_for_selector('.deck')
     did = page.evaluate("window.__pachynapse.state.decks[0].id"); n_cards = page.evaluate("window.__pachynapse.state.decks[0].cards.length")

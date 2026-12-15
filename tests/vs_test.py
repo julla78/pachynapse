@@ -62,7 +62,7 @@ measures = {}
 with sync_playwright() as p:
     b = p.chromium.launch(); all_errs = []
     def ctx(width, height, fields):
-        c = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce', has_touch=True)
+        c = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce', has_touch=True); c.add_init_script(__import__('_outils').AUTO_WORD)
         if fields == 1:      # variante B : le même fichier, servi avec le réglage à 1
             def one_field(route):
                 r = route.fetch(); body = r.text(); assert 'export const SPLIT_FIELDS = 2;' in body, 'le réglage a changé de forme'

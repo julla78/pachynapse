@@ -34,7 +34,7 @@ JUDGE = """async ([name, word, typed]) => {
 
 with sync_playwright() as p:
     b = p.chromium.launch(); all_errs = []
-    c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce'); page = c.new_page()
+    c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce'); c.add_init_script(__import__('_outils').AUTO_WORD); page = c.new_page()
     page.on('console', lambda m: all_errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: all_errs.append(str(e)))
     judge = lambda word, typed: page.evaluate(JUDGE, ['Pronoms (B1)', word, typed])
     def home():

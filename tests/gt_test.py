@@ -1,4 +1,4 @@
-# Parcours du lot « Chercher de tête dès le premier jour » (décision du 14 décembre 2026) :
+# Parcours des lots « Chercher de tête dès le premier jour » (14 décembre 2026) et « Le sens d'abord » (15 décembre 2026) :
 #   python3 tests/gt_test.py <url de index.html> <dossier de captures>
 #   1. Après la fiche de découverte, le premier choix (« Que veut dire ce mot ? ») s'ouvre sur « Cherche d'abord le sens
 #      dans ta tête » ; les choix n'arrivent qu'après « J'ai ma réponse en tête ».
@@ -20,9 +20,18 @@ def run(lang, gate_text):
         page.evaluate(f"{S}.lang = '{lang[:2]}'")      # langue de l'interface (réglage de l'étudiant)
         page.click('.deck [data-action=place]'); page.wait_for_selector('.placelist'); page.click('[data-action=place-skip]'); page.wait_for_selector('.paces')
         page.click('[data-action=pace][data-pace=mid]'); page.wait_for_selector('.intro')
+        # 0. Fiche en deux temps (15 décembre 2026) : le sens seul, sans le mot ni l'exemple ni le son ; puis le mot.
+        word = page.evaluate("window.__pachynapse.step.card.word")
+        assert page.locator('.intro.sense-first .def').count() == 1 and not page.locator('.intro .word').count() and not page.locator('.intro .example').count(), 'le sens d’abord'
+        assert word not in page.inner_text('.intro'), 'le mot n’est pas encore écrit'
+        page.screenshot(path=f'{out}/gt-{lang}-0-sens.png')
+        page.click('[data-action=showword]'); page.wait_for_selector('.intro .word')
+        assert word in page.inner_text('.intro .word') and page.locator('.intro .def').count() == 1, 'le mot, et le sens reste'
+        page.screenshot(path=f'{out}/gt-{lang}-0-mot.png')
         # 2. Trois fiches de découverte d'affilée : des mots vus, aucun éléphanteau.
         for _ in range(3):
             if not page.locator('.intro').count(): break
+            if page.locator('[data-action=showword]').count(): page.click('[data-action=showword]')
             page.click('[data-action=next]'); page.wait_for_timeout(80)
         seen = page.evaluate(f"(() => {{ const d = {S}.decks[0], P = {S}.progress[d.id] || {{}}; return Object.keys(P).filter(k => !k.startsWith('_') && P[k].seen).length; }})()")
         assert seen >= 1 and page.evaluate(HERD) == 0, f'découverts : {seen}, aucun éléphanteau attendu'
@@ -41,6 +50,7 @@ def run(lang, gate_text):
         # 2. Pour un mot sans phrase à trous, cette réussite suffit ; sinon la phrase à trous du même mot décide : on la cherche.
         for _ in range(30):
             if page.evaluate(HERD) >= 1: break
+            if page.locator('[data-action=showword]').count(): page.click('[data-action=showword]')
             if page.locator('[data-action=felt][data-v=easy]').count(): page.click('[data-action=felt][data-v=easy]')
             elif page.locator('[data-action=next]').count(): page.click('[data-action=next]')
             page.wait_for_timeout(120)

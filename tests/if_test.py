@@ -33,7 +33,7 @@ INTRO = """word => { const S = window.__pachynapse.state, st = window.__pachynap
 CARD = f"{S}.decks[0].cards.find(c => c.word === '{WORD}')"
 
 with sync_playwright() as p:
-    b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR'); page = c.new_page()
+    b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR'); c.add_init_script(__import__('_outils').AUTO_WORD); page = c.new_page()
     errs = []; page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: errs.append(str(e)))
     page.goto(url); page.wait_for_selector('.deck')
     img1, img2 = page.evaluate(f"[{CARD}.image, {CARD}.image2]")
@@ -110,7 +110,7 @@ with sync_playwright() as p:
     assert page.evaluate(f"JSON.parse(JSON.stringify({S}.decks[0].cards.map(c => !!c.image2))).filter(Boolean).length") == 1
 
     # ---- 3. Une démonstration installée avant ce lot (sans seconde image), restée intacte : elle la reçoit à l'ouverture.
-    c2 = b.new_context(viewport={'width': 390, 'height': 844}, locale='fr-FR'); p2 = c2.new_page(); p2.on('pageerror', lambda e: errs.append(str(e)))
+    c2 = b.new_context(viewport={'width': 390, 'height': 844}, locale='fr-FR'); c2.add_init_script(__import__('_outils').AUTO_WORD); p2 = c2.new_page(); p2.on('pageerror', lambda e: errs.append(str(e)))
     p2.goto(url); p2.wait_for_selector('.deck')
     strip = "async () => { const store = await import('./js/store.js'), ds = await store.get('decks'); for (const c of ds[0].cards) delete c.image2; %s await store.set('decks', ds); return ds[0].cards.filter(c => c.image2).length; }"
     assert p2.evaluate(strip % '') == 0

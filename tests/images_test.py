@@ -59,7 +59,7 @@ def colour_ok(page, word, col, tol=14):      # tol : une planche en JPEG bave un
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    c = b.new_context(viewport={'width': 1200, 'height': 900}, locale='fr-FR', accept_downloads=True); c.grant_permissions(['clipboard-read', 'clipboard-write'])
+    c = b.new_context(viewport={'width': 1200, 'height': 900}, locale='fr-FR', accept_downloads=True); c.add_init_script(__import__('_outils').AUTO_WORD); c.grant_permissions(['clipboard-read', 'clipboard-write'])
     page = c.new_page(); errs = []
     def watch(pg): pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); pg.on('pageerror', lambda e: errs.append(str(e)))
     watch(page); tmp = tempfile.mkdtemp()

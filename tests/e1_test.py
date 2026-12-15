@@ -33,7 +33,7 @@ def gap_under_title(page):
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2); ctx.add_init_script(__import__('_outils').AUTO_WORD)
     from _outils import AUTO_REVEAL; ctx.add_init_script(AUTO_REVEAL)
     page = ctx.new_page()
     page.on('pageerror', lambda e: errors.append(str(e)))

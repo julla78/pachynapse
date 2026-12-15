@@ -31,3 +31,9 @@ Page.click = _next
 #    sur un contexte (ctx.add_init_script(AUTO_REVEAL)), touche ce bouton dès qu'il paraît. gt_test.py vérifie l'écran lui-même.
 AUTO_REVEAL = """(() => { const go = () => { const b = document.querySelector('.gate [data-action=reveal]'); if (b) b.click(); };
   new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""
+
+# 4. Depuis le 15 décembre 2026, la fiche de découverte montre le sens d'abord, puis le mot au toucher de « Voir le mot ».
+#    Les parcours écrits avant cette date visent la fiche entière : AUTO_WORD touche ce bouton dès qu'il paraît.
+#    gt_test.py vérifie les deux temps eux-mêmes.
+AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]'); if (b) b.click(); };
+  new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""

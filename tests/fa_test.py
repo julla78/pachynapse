@@ -60,7 +60,7 @@ def home(page, name):
 def friends(page): return [x for x in constats(page) if 'à confirmer' in x]
 
 with sync_playwright() as p:
-    b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR'); page = c.new_page()
+    b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='fr-FR'); c.add_init_script(__import__('_outils').AUTO_WORD); page = c.new_page()
     errs = []; page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: errs.append(str(e)))
     N = 'Mots qui ressemblent (A2)'; F = 'form[data-submit=card]'
     val = lambda name: page.input_value(f'{F} [name={name}]')

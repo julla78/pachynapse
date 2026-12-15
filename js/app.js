@@ -2317,7 +2317,7 @@ function startTour(id) {
 }
 
 function advance() {
-  dropRecording(); S.feedback = null; S.local = null; S.gate = false;
+  dropRecording(); S.feedback = null; S.local = null; S.gate = false; S.wordShown = false;
   // Mesure locale : durée de l'étape qui s'achève (découverte ou question, retour compris), dans une vraie séance seulement.
   if (S.stepAt && S.step && !S.session.challenge) addTime(S.measure, Date.now() - S.stepAt);
   S.step = S.session.next();
@@ -2328,7 +2328,7 @@ function advance() {
     if (S.session.friendly) { const st = S.session.stats, old = S.progress[id]._match || {}; S.progress[id]._match = { best: Math.max(old.best || 0, st.ok), runs: (old.runs || 0) + 1 }; }
     else if (S.session.challenge && !S.session.tour) { S.chWon = S.session.stats.answered - S.session.stats.ok <= 1; if (S.chWon) (S.progress[id]._stages ??= {})[S.chStage] = Date.now(); }
     S.view = 'done'; saveProgress(id); sfx(S.session.challenge ? 'trumpet' : 'birds');
-  } else if (S.step.intro) { saveProgress(S.session.deck.id); autoSpeak(); }
+  } else if (S.step.intro) { saveProgress(S.session.deck.id); if (!twoTimes(S.step.card)) autoSpeak(); }      // fiche en deux temps : le mot est dit quand il paraît
   render();
   if (S.step?.activity?.listen) speak(S.step.card, S.session.deck.lang, { auto: true, say: S.step.activity.say });      // exercice d'écoute : le mot est dit dès l'affichage
 }
@@ -2470,8 +2470,21 @@ function sense(card, lang, cls = 'def') {
   return `<p class="${cls}" lang="${card.definition ? lang : (h && h !== '*' ? h : '')}">${esc(meaning(card, h))}</p>${g ? `<p class="gloss"${h !== '*' ? ` lang="${h}"` : ''}>${esc(g)}</p>` : ''}`;
 }
 
+// Fiche de découverte en deux temps (décision du 15 décembre 2026) : le sens d'abord (image, définition, traduction),
+// puis le mot, son son et l'exemple, au toucher de « Voir le mot ». Rien n'est à deviner : on montre le sens avant la
+// forme parce que c'est dans ce sens-là qu'il faudra retrouver le mot pour l'écrire (Griffin et Harley, 1996), parce que
+// l'image et la définition sont ainsi vraiment regardées, et parce que le court moment où l'on connaît le sens sans le
+// mot éveille la curiosité (Kang et al., 2009). Tous les niveaux : en A1, l'image vient d'abord (texte après l'image).
+// Une fiche sans image, sans définition ni traduction n'a pas de sens à montrer seul : elle s'affiche d'un coup.
+const twoTimes = card => !!(face(card) || card.definition || gloss(card, S.session?.deck.help));
 function introView(card, lang, ex = 0) {
   const shown = card.examples[Number.isInteger(ex) ? ex : 0] ?? card.examples[0];      // la première phrase, sauf fuite vers un mot attendu (session.js)
+  if (twoTimes(card) && !S.wordShown) return `<div class="card study intro sense-first" style="--th:${hue(card.theme)}">
+    <p class="kicker">${t('newCard')}</p>
+    ${duo(card, lang)}
+    ${sense(card, lang)}
+    <button class="primary" data-action="showword" autofocus>${t('showWord')}</button>
+  </div>`;
   return `<div class="card study intro" style="--th:${hue(card.theme)}">
     <p class="kicker">${t('newCard')}</p>
     ${duo(card, lang)}
@@ -3175,6 +3188,7 @@ app.addEventListener('click', e => {
   }
   else if (action === 'skip' && !S.feedback) { commit({ ok: false }, { typed: '', chosen: null }); sfx('steps'); render(); }
   else if (action === 'reveal') { S.gate = true; render(); }
+  else if (action === 'showword') { S.wordShown = true; render(); autoSpeak(); }
   else if (action === 'remind') { download('pachynapse-rappel.ics', buildICS({ ...S.remind, days: myDays(), url: siteBase(), title: plainSp(t('remEvent')), note: plainSp(t('remNote')) }), false); toast(t('remOk')); }
   else if (action === 'race') startRace(id);
   else if (action === 'friendly') startFriendly(id);

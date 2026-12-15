@@ -38,7 +38,7 @@ HOSTILE = json.dumps({'pachynapse': 1, 'name': 'Hostile ' + BAD, 'lang': 'en', '
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ctx = b.new_context(viewport={'width': 1200, 'height': 900}, locale='fr-FR', accept_downloads=True); page = ctx.new_page()
+    ctx = b.new_context(viewport={'width': 1200, 'height': 900}, locale='fr-FR', accept_downloads=True); ctx.add_init_script(__import__('_outils').AUTO_WORD); page = ctx.new_page()
     errs = []; page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: errs.append(str(e)))
     deck = lambda name: f"{S}.decks.find(d => d.name.startsWith({json.dumps(name)}))"
     def shot(name, full=True):      # deux largeurs, taille réelle ; rien ne dépasse sur un téléphone

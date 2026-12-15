@@ -54,7 +54,7 @@ INTRO = """([word]) => { const S = window.__pachynapse.state, card = S.session.d
 with sync_playwright() as p:
     b = p.chromium.launch()
     def run(width, height, tag):
-        c = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce'); page = c.new_page()
+        c = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce'); c.add_init_script(__import__('_outils').AUTO_WORD); page = c.new_page()
         errs = []; page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: errs.append(str(e)))
         path = os.path.join(TMP, 'proverbes.json'); open(path, 'w', encoding='utf-8').write(json.dumps(PACK))
         page.goto(url); page.wait_for_selector('.deck'); page.set_input_files('[data-file=packet]', path); until(page, f"!!{S}.decks.find(d => d.name === 'Proverbes (B1)')")

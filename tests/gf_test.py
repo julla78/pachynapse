@@ -45,7 +45,7 @@ MSG = "C'est le bon mot. Il manque un petit mot."
 with sync_playwright() as p:
     b = p.chromium.launch(); all_errs = []
     def ctx(width, height):
-        c = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce'); page = c.new_page()
+        c = b.new_context(viewport={'width': width, 'height': height}, device_scale_factor=2, locale='fr-FR', reduced_motion='reduce'); c.add_init_script(__import__('_outils').AUTO_WORD); page = c.new_page()
         page.on('console', lambda m: all_errs.append(m.text) if m.type == 'error' else None); page.on('pageerror', lambda e: all_errs.append(str(e)))
         return c, page
     def give(page, pack, file):
