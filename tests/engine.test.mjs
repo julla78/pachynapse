@@ -1780,7 +1780,7 @@ t('E1 : chronomètre du premier essai écrit, à part des autres étapes', async
 const { STR: STRINGS } = await import('../js/i18n.js');
 t('E1 : règles du jeu exactes, plus de phrase d’humour après une erreur', () => {
   for (const lang of ['fr', 'en', 'es']) {
-    const R = STRINGS[lang].rulesText; assert.equal(R.length, 10);
+    const R = STRINGS[lang].rulesText; assert.equal(R.length, 8);      // lot « Mode d'emploi » (sept rubriques) puis « Les scènes »
     assert.ok(!/dix mots\b|ten words|diez palabras/i.test(JSON.stringify(R).replace(/dizaine de mots|about ten words|unas diez palabras/gi, '')), lang + ' : une étape ne fait pas toujours dix mots');
     assert.ok(STRINGS[lang].studyAgain && STRINGS[lang].eMeasure.includes('{1}'));
     assert.equal(STRINGS[lang].puns, undefined); assert.ok(STRINGS[lang].no && STRINGS[lang].resetOf.includes('{0}') && STRINGS[lang].wMeasure.includes('{1}'));
@@ -2538,7 +2538,7 @@ t('unités longues : proverbe toujours écrit, aide graduée (initiales, puis pr
     const text = Object.values(buildPrompts({ lang: l, level: 'B1', topic: 'x', count: 20 })).filter(v => typeof v === 'string').join('\n');
     assert.ok(/l'étudiant l'écrit en entier, donc ses phrases d'exemple le montrent dans une situation/.test(text) && /Une fiche "expression", "proverbe" ou "mot \+ préposition" n'a pas de mots pièges/.test(text), 'prompt ' + l);
     for (const k of ['qTypeExpr', 'qTypeProverb', 'qClozeLong', 'aidInitials', 'aidOpening']) assert.ok(STR_FU[l][k], l + ' ' + k);
-    assert.ok(/pour une expression ou un proverbe, elle n'en reprend aucun mot plein/.test(text), 'définition ' + l); assert.equal(STR_FU[l].rulesText[7][1].split('\n').length, 5, l + ' : une ligne de plus dans « Les erreurs »');
+    assert.ok(/pour une expression ou un proverbe, elle n'en reprend aucun mot plein/.test(text), 'définition ' + l); assert.equal(STR_FU[l].rulesText[3][1].split('\n').length, 5, l + ' : cinq lignes dans « Tes réponses » (ex-« Les erreurs », lot « Mode d’emploi »)');
   }
   for (const l of ['fr', 'en', 'es']) assert.equal(STR_FU[l].literalTag, undefined, l + ' : plus de légende sous l’image d’une expression (décision du 3 décembre 2026)');
 });
@@ -3330,6 +3330,16 @@ t('scène à trous : retour, trous, compte au calendrier, troupeau, sauvegarde',
   assert.equal(s.answerGap(f.id, false, later), false);
   s.gapsFinished(sc.id);
   assert.equal(gapScenes(d, P, later + DAY).length, 0, 'faite en trous : ne revient pas');
+  // un mot qui a déjà répondu aujourd'hui, ou qui attend sa preuve « déjà su » : la scène attend le lendemain (chaque trou doit compter)
+  { const Q = {}; for (const id of sc.ids) Q[id] = seen(2); markSceneRead(Q, sc.id, now);
+    assert.equal(gapScenes(d, Q, later).length, 1);
+    Q[sc.ids[1]] = seen(2, later - 60000); assert.equal(gapScenes(d, Q, later).length, 0, 'un mot a déjà répondu aujourd’hui');
+    assert.equal(gapScenes(d, Q, later + DAY).length, 1, 'le lendemain, elle revient');
+    Q[sc.ids[1]] = { ...seen(2), recheck: true }; assert.equal(gapScenes(d, Q, later).length, 0, 'un mot attend sa preuve'); }
+  // aperçu de l'enseignant : la scène à trous est montrée, rien n'est enregistré
+  { const { Tour } = await import('../js/session.js'), T = new Tour(d, {}, { rnd: () => 0.5 }); let st, g = null;
+    while ((st = T.next())) if (st.gaps) g = st;
+    assert.ok(g && g.gaps.length === 5 && T.answerGap(g.gaps[0].id, true) === false); }
   // une seule par séance, jamais en seconde séance, et « Plus tard » vaut pour la journée
   for (const x of d.sceneList) markSceneRead(P, x.id, now);
   const s2 = new Session(d, P, { now: later, rnd: () => 0.5, maxNew: 0, scenes: true });
@@ -3348,6 +3358,13 @@ t('scène à trous : retour, trous, compte au calendrier, troupeau, sauvegarde',
   assert.deepEqual(m, { read: ['sa', 'sb'], at: { sa: 20, sb: 30 }, gaps: ['sb'] });
   const sh = shiftProgress({ _scenes: { read: ['sa'], at: { sa: now }, later: now } }, DAY)._scenes;
   assert.equal(sh.at.sa, now - DAY); assert.equal(sh.later, now - DAY);
+});
+
+t('nom de l’autrice : seulement dans « À propos », une fois par langue', () => {
+  const who = String.fromCharCode(76, 97, 112, 111, 114, 116, 101), walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === '.git' || e.name === 'node_modules' ? [] : e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
+  const hits = walk('.').filter(f => !/\.(png|woff2|jpg|gif)$/.test(f) && fs.readFileSync(f, 'utf8').includes(who));
+  assert.deepEqual(hits, ['./js/i18n.js']);
+  assert.equal(fs.readFileSync('js/i18n.js', 'utf8').split(who).length - 1, 3);
 });
 
 await Promise.all(pending);

@@ -159,9 +159,9 @@ with sync_playwright() as p:
             page.screenshot(path=f'{out}/c3-9-aide-longue-320.png'); page.set_viewport_size({'width': width, 'height': height})
 
         # ---- 4. Règles du jeu et éditeur.
-        page.goto('about:blank'); page.goto(url); page.wait_for_selector('.deck'); page.click('[data-action=rules]'); page.wait_for_selector('.rulelist')
-        rules = flat(page.inner_text('#app')); assert 'Expression ou proverbe : après une erreur, une aide donne les initiales, puis les premiers mots.' in rules, rules[-400:]
-        page.locator('section.card', has_text='Les erreurs').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/c3-7-regles-{tag}.png')
+        page.goto('about:blank'); page.goto(url); page.wait_for_selector('.deck'); page.click('[data-action=rules]'); page.wait_for_selector('details.rj')
+        rules = flat(page.evaluate("document.querySelector('#app').textContent")); assert 'Pour une expression, une aide donne les initiales.' in rules, rules[-400:]      # texte du lot « Mode d'emploi »
+        page.locator('details.rj', has_text='Tes réponses').locator('summary').click(); page.screenshot(path=f'{out}/c3-7-regles-{tag}.png')
         did = page.evaluate(f"{S}.decks.find(d => d.name === 'Proverbes (B1)').id")
         page.goto('about:blank'); page.goto(teacher); page.wait_for_selector('.deck'); page.click('[data-action=teacher]'); page.wait_for_selector('.decklist [data-action=edit]')
         page.locator(f'.decklist [data-action=edit][data-id="{did}"]').click(); page.wait_for_selector('.cardlist')

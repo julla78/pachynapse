@@ -1025,3 +1025,47 @@ details.tfold.import > form { margin-top: 4px; }
 .gaps .gapfb { margin: .4rem 0 .8rem; font-size: 1.02rem; }
 .gaps .gapfb.ok { color: var(--good-text); font-weight: 700; }
 .gaps .gapfb b { font-weight: 800; }
+/* Règles du jeu : sept rubriques qui s'ouvrent au toucher ; une illustration par rubrique, sauf « À propos ». */
+.rjtop { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 12px 0 16px; }
+.rjtop .seg { align-self: flex-start; margin-left: -3px; }
+.secondary.small.rjcopy { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; font-size: .88rem; text-wrap: balance; }
+.rjcopy span { text-align: left; }
+.rjcopy.done { border-color: var(--good); color: var(--good-text); }
+.rjmanual { width: 100%; padding: 10px 12px; border: 2px solid var(--field); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-size: .9rem; resize: vertical; }
+details.card.rj { padding: 0; margin-bottom: 8px; overflow: hidden; }
+details.rj > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 22px; }
+details.rj > summary::-webkit-details-marker { display: none; }
+details.rj > summary h2 { font-size: 1.08rem; }
+details.rj > summary::after { content: ""; margin-left: auto; flex: none; width: 9px; height: 9px; border-right: 2.5px solid var(--muted); border-bottom: 2.5px solid var(--muted); border-radius: 1px; transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; }
+details.rj[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+details.rj[open] > summary h2 { color: var(--brand-text); }
+.rjbody { padding: 0 22px 18px; }
+.rjbody p + p { margin-top: 10px; }
+.rjart { margin-top: 16px; padding: 14px 12px; border-radius: 14px; background: var(--bg); }
+.rjart .trunk { margin: 0; }
+.rjages { display: flex; align-items: flex-end; justify-content: center; gap: 6px; }
+.rjsvg { display: block; width: 100%; max-width: 320px; height: auto; margin: 0 auto; }
+.rjsvg .l { fill: none; stroke: var(--brand-line); stroke-width: 3; stroke-linecap: round; }
+.rjsvg .d { fill: var(--muted); opacity: .55; } .rjsvg .d.on { fill: var(--brand); opacity: 1; }
+.rjsvg .p { color: var(--brand); }
+.rjkeys { display: flex; justify-content: center; gap: 6px; }
+.rjkeys .key { display: grid; place-items: center; width: 40px; }
+.rjhint { margin-top: 12px; display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 6px 10px; }
+.rjhint span:first-child { font-weight: 700; color: var(--brand-text); letter-spacing: .04em; }
+.rjto { color: var(--muted); }
+.rjchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.rjchip { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 14px; border-radius: 999px; border: 2px solid var(--field); background: var(--card); }
+.rjchip.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text); font-weight: 700; }
+.rjchip.on::before { content: '✓ '; white-space: pre; }
+.rjff { display: flex; align-items: center; gap: 10px; }
+.rjff .ffdot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--soft); }
+.rjff .ffico { width: 24px; height: 24px; margin: 0; }
+.rjbody .rjffline { margin: 8px 0 0 54px; font-size: .95rem; }
+@media (prefers-reduced-motion: reduce) { details.rj > summary::after { transition: none; } }
+
+/* Phrase du trou en cours, redite au-dessus du champ ; illustration « Les scènes » des Règles du jeu. */
+.gaps .gapline { font-size: 1.05rem; line-height: 1.55; margin: .2rem 0 .6rem; padding: .45rem .7rem; border-left: 4px solid var(--brand); background: color-mix(in srgb, var(--brand) 6%, transparent); border-radius: 0 10px 10px 0; }
+.rjscene { text-align: center; font-size: 1.05rem; margin: 0; }
+.rjscene u { text-decoration: underline dotted var(--brand) 2px; text-underline-offset: 4px; }
+.rjscene .gap.num { display: inline-block; min-width: 2.6em; text-align: center; font-size: .8em; font-weight: 700; color: var(--ink); border-bottom: 4px solid var(--brand); margin: 0 4px; }
+.rjdown { text-align: center; margin: 2px 0; }

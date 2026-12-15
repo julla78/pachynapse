@@ -165,13 +165,11 @@ with sync_playwright() as p:
     page.click('[data-action=home]'); page.wait_for_selector('.deck')
 
     # ---- 5. Règles du jeu.
-    page.click('[data-action=rules]'); page.wait_for_selector('.rulelist')
-    rules = page.inner_text('#app')
-    assert 'dix mots' not in rules and 'dizaine de mots' in rules and 'Quand tu les as tous découverts' in rules and 'La trompe de Pachy avance à chaque réponse' in rules
+    # Depuis le lot « Mode d'emploi », les rubriques sont repliées (regles_test.py vérifie la présentation) : on lit tout le texte.
+    page.click('[data-action=rules]'); page.wait_for_selector('details.rj')
+    rules = page.evaluate("document.querySelector('#app').textContent").replace('\u00a0', ' ')
+    assert 'dix mots' not in rules and 'dizaine de mots' in rules and 'La trompe de Pachy avance à chaque réponse' in rules
     assert 'regarde bien la fiche' in rules and 'session' not in rules.lower()
-    assert gap_under_title(page) == 16, ('le titre ne touche plus le premier encart', gap_under_title(page))
-    gaps = page.evaluate("[...document.querySelectorAll('.card > h2')].map(h => Math.round(h.nextElementSibling.getBoundingClientRect().top - h.getBoundingClientRect().bottom))"); assert gaps and min(gaps) >= 8, ('dans un encart, le titre ne touche pas le texte', gaps)
-    assert page.evaluate("[...document.querySelectorAll('.rulelist li')].every(li => Math.round(li.getBoundingClientRect().left) === Math.round(li.closest('.card').querySelector('h2').getBoundingClientRect().left))"), 'listes des règles : même bord que le titre de l’encart'
     page.screenshot(path=f'{out}/e1_regles.png', full_page=True)
 
     # ---- 6. Lettre fautive visible (aperçu des exercices, espace enseignant de la copie de test).

@@ -81,8 +81,8 @@ with sync_playwright() as p:
         page.mouse.click(5, 800); page.wait_for_timeout(60)
     page.set_viewport_size({'width': 390, 'height': 844})
     # Les règles nomment Pachy, deux fois.
-    page.click('[data-action=rules]'); page.wait_for_selector('.agelist'); rules = flat(page.inner_text('#app'))
-    assert 'Voici Pachy. Avec lui, chaque mot appris devient un éléphant de ton troupeau.' in rules and 'La trompe de Pachy avance à chaque réponse.' in rules and rules.count('Pachy') == 2
+    page.click('[data-action=rules]'); page.wait_for_selector('details.rj'); rules = flat(page.evaluate("document.querySelector('#app').textContent"))
+    assert 'La trompe de Pachy avance à chaque réponse.' in rules and rules.count('Pachy ') + rules.count('Pachy’') == 1, rules      # texte du lot « Mode d'emploi » : Pachy nommé une fois (« Pachynapse » à part)
     page.screenshot(path=f'{out}/pa-2-regles.png', full_page=True)
     assert not errs, errs; c.close()
 

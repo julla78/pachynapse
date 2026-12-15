@@ -52,7 +52,11 @@ with sync_playwright() as p:
     page.evaluate(f"(() => {{ const P = {S}.progress['{deck}']; delete P._scenes.later; }})()")
     start(page, deck); page.wait_for_selector('.gaps')
     page.click('[data-action=gap-start]'); page.wait_for_selector('form[data-submit=gap]')
-    assert page.locator('.gaps .gap.cur').count() == 1
+    assert page.locator('.gaps .scenetext .gap.cur').count() == 1 and page.locator('.gaps .gapline .gap.cur').count() == 1
+    line = page.inner_text('.gaps .gapline')
+    assert line.startswith('Il fait beau') is False and 'sont en' in line and line.rstrip().endswith('.'), line      # la phrase du trou, seule
+    box_line, box_field = page.locator('.gapline').bounding_box(), page.locator('input[name=answer]').bounding_box()
+    assert box_field['y'] - (box_line['y'] + box_line['height']) < 80, 'la phrase est juste au-dessus du champ'
     gaps = page.evaluate(f"{STEP}.gaps.map(g => ({{ id: g.id, answer: g.act.answer, word: window.__pachynapse.state.session.deck.byId[g.id].word }}))")
     page.screenshot(path=f'{out}/st-2-trou.png')
     # 3a. Trou 1 juste.

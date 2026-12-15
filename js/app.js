@@ -41,7 +41,8 @@ function uiLang() {
   const d = (S.view === 'session' || S.view === 'done') && S.session?.deck;
   return d && ['B2', 'C1', 'C2'].includes(d.level) && STR[d.lang] ? d.lang : 'fr';
 }
-const t = (k, ...a) => { let s = (STR[uiLang()] || STR.fr)[k] ?? STR.fr[k] ?? k; if (typeof s !== 'string') return s; return s.replace(/\{(\d)\}/g, (m, i) => (i < a.length ? String(a[i]) : m)); };      // une seule passe : un argument qui contient « {0} » ou « $& » reste du texte
+const tIn = (lang, k, ...a) => { let s = (STR[lang] || STR.fr)[k] ?? STR.fr[k] ?? k; if (typeof s !== 'string') return s; return s.replace(/\{(\d)\}/g, (m, i) => (i < a.length ? String(a[i]) : m)); };
+const t = (k, ...a) => tIn(uiLang(), k, ...a);      // une seule passe : un argument qui contient « {0} » ou « $& » reste du texte
 const tn = (k, n, ...a) => t(k + (n === 1 ? '_1' : '_n'), n, ...a);      // libellé qui s'accorde : « 1 nouveau », « 12 nouveaux »
 const hue = theme => parseInt(hash(theme || 'x'), 36) % 360;
 const VOICES = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES' };
@@ -861,13 +862,46 @@ function privacyView() {
       <p class="sethint">${t('pvContact')}</p></section>`;
 }
 
+// ---------- Règles du jeu : sept rubriques qui s'ouvrent au toucher, une seule à la fois ----------
+// La langue se choisit sur cette page, pour cette page seulement : un étudiant débutant lit les règles dans une langue qu'il
+// comprend sans changer la langue de toute l'appli (elle se règle dans les réglages). Le choix n'est pas enregistré.
+const rjLang = () => (Object.hasOwn(LANG_NAMES, S.rjLang) ? S.rjLang : uiLang());
+// Le texte copié : une consigne pour l'outil de traduction, puis le titre et les sept rubriques, en texte simple.
+// La langue demandée est celle de l'appareil quand l'appli ne la propose pas ; sinon « dans ma langue ».
+function rjClip(L) {
+  const r = (k, ...a) => tIn(L, k, ...a), code = String(navigator.language || '').split('-')[0].toLowerCase();
+  let name = '';
+  try { name = /^[a-z]{2,3}$/.test(code) && !Object.hasOwn(LANG_NAMES, code) ? new Intl.DisplayNames([L], { type: 'language' }).of(code) || '' : ''; } catch { name = ''; }
+  if (name === code || name.length > 40) name = '';
+  return plainSp([r('rjAsk', name ? r('rjInto', name) : r('rjMine')), r('rules'), ...r('rulesText').map(([title, text]) => title + '\n' + text)].join('\n\n'));
+}
+// Une illustration par rubrique, sauf « À propos », dessinée par l'appli avec ses propres éléments (la trompe, les éléphants, les empreintes des
+// jours, les touches d'accents, les pastilles à cocher, le signe « attention ») : elle suit le thème clair ou sombre et ne
+// vieillit pas comme une capture d'écran. Elle est décorative : le texte dit déjà tout, les lecteurs d'écran ne la lisent pas.
+const RJ_COPY = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="12" rx="3.5"/><path d="M15.5 5.2A3 3 0 0 0 13 4H7.5A3.5 3.5 0 0 0 4 7.5V14a3 3 0 0 0 1.4 2.5"/></svg>';
+const RJ_KEYS = ['é', 'è', 'ç', 'ñ', 'ü'], RJ_BACK = [0, 1, 3, 7];      // huit jours ; le mot revient les jours 1, 2, 4 et 8 : de plus en plus loin
+const rjDays = () => { const x = i => 24 + i * 36;
+  return `<svg class="rjsvg" viewBox="0 0 300 60" role="presentation"><path class="l" d="M10 48H290"/>${Array.from({ length: 8 }, (_, i) => `<circle class="d${RJ_BACK.includes(i) ? ' on' : ''}" cx="${x(i)}" cy="48" r="${RJ_BACK.includes(i) ? 4 : 3}"/>`).join('')}
+    ${RJ_BACK.map(i => `<g class="p" transform="translate(${x(i) - 11.5} 6) scale(.88)">${PRINT}</g>`).join('')}</svg>`; };
+const RJ_ART = [
+  () => trunkBar(60, '', ''),
+  () => `<div class="rjages">${[1, 2, 3, 4, 5].map(k => mascot(22 + 6 * k, '', k)).join('')}</div>`,
+  rjDays,
+  r => `<div class="rjkeys">${RJ_KEYS.map(k => `<span class="key">${k}</span>`).join('')}</div>
+    <p class="rjhint"><span>${esc(String(r('rjExPhrase')).split(' ').map(w => w[0] + '…').join(' '))}</span><span class="rjto">→</span><b>${esc(r('rjExPhrase'))}</b></p>`,
+  r => { const [a, w, z] = r('rjExScene'); return `<p class="rjscene"><span>${esc(a)}</span><u>${esc(w)}</u><span>${esc(z)}</span></p><p class="rjto rjdown">↓</p><p class="rjscene"><span>${esc(a)}</span><span class="gap num">1</span><span>${esc(z)}</span></p>`; },
+  r => `<div class="rjchips">${r('rjExWords').map((w, i) => `<span class="rjchip${i % 2 ? '' : ' on'}">${esc(w)}</span>`).join('')}</div>`,
+  r => { const F = r('rjExFriend'); return `<div class="rjff"><span class="ffdot">${warnIcon()}</span><b>${esc(r('ffCmp', F[0]))}</b></div><p class="rjffline">${esc(r('ffLine', F[1], F[2], F[3]))}</p>`; },
+];      // « À propos » : pas d'illustration
 function rulesView() {
-  const ages = t('ageNames');
-  return `<button class="link" data-action="home">← ${t('back')}</button>
-    <h1>${t('rules')}</h1>
-    ${t('rulesText').map(([title, text], i) => `<section class="card"><h2>${title}</h2>${text.includes('\n') ? `<ul class="rulelist">${text.split('\n').map(l => `<li>${l}</li>`).join('')}</ul>` : `<p>${text}</p>`}
-      ${i === 1 ? `<ol class="agelist">${ages.map((n, k) => `<li>${mascot(46, '', k + 1)}<span><b>${n}</b><br><span class="meta">${t('box', k + 1)}</span></span></li>`).join('')}</ol>` : ''}
-      ${i === 2 ? trunkBar(60, '', t('rules')) : ''}</section>`).join('')}`;
+  const L = rjLang(), r = (k, ...a) => tIn(L, k, ...a), ok = S.rjCopied === 'ok';
+  return `<div class="rjpage" lang="${L}"><button class="link" data-action="home">← ${r('back')}</button>
+    <h1>${r('rules')}</h1>
+    <div class="rjtop"><div class="seg" role="group" aria-label="${esc(r('rjLang'))}">${Object.entries(LANG_NAMES).map(([k, n]) => `<button type="button" data-action="rj-lang" data-value="${k}" lang="${k}" aria-pressed="${k === L}">${n}</button>`).join('')}</div>
+      <button type="button" class="secondary small rjcopy${ok ? ' done' : ''}" data-action="rj-copy">${RJ_COPY}<span>${r(ok ? 'rjCopied' : 'rjCopy')}</span></button>
+      ${S.rjCopied === 'fail' ? `<p class="banner" role="status">${r('rjFail')}</p><textarea class="rjmanual" data-rjmanual readonly rows="6" aria-label="${esc(r('rjManual'))}">${esc(rjClip(L))}</textarea>` : ''}</div>
+    ${r('rulesText').map(([title, text], i) => `<details class="card rj" name="rj" data-rj="${i}"${S.rjOpen === i ? ' open' : ''}><summary><h2>${title}</h2></summary><div class="rjbody">${text.split('\n').map(l => `<p>${l}</p>`).join('')}
+      ${RJ_ART[i] ? `<div class="rjart" aria-hidden="true">${RJ_ART[i](r)}</div>` : ''}</div></details>`).join('')}</div>`;
 }
 
 const opt = (v, cur, label) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${label}</option>`;
@@ -1240,7 +1274,8 @@ function tuReviewView(T) {
   const d = tuDeck(T), n = ctCounts(d);
   return `<p>${t('tuReviewLead')}</p>
     <ul class="tunums">${[['fix', 'tuNFix'], ['check', 'tuNCheck'], ['tip', 'tuNTip']].map(([k, key]) => `<li class="${k}"><b>${n[k]}</b><span>${t(key)}</span></li>`).join('')}</ul>
-    <button type="button" class="secondary" data-action="audit" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenAudit')}</button>`;
+    <button type="button" class="secondary" data-action="audit" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenAudit')}</button>
+    ${d.sceneList?.length ? `<p>${tn('tuScenes', d.sceneList.length)}</p><button type="button" class="secondary" data-action="edit-scenes" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenScenes')}</button>` : ''}`;
 }
 function tuImagesView(T) {
   const pick = (v, a, b) => `<button type="button" class="tuopt" data-action="tu-pick" data-v="${v}" aria-pressed="${T.pick === v}"><span><b>${t(a)}</b><span>${t(b)}</span></span></button>`;
@@ -1888,7 +1923,7 @@ const short = (x, n = 70) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
 
 function editView() {
   const d = editing();
-  return `<button class="link" data-action="teacher">← ${t('eBack')}</button>
+  return `${S.editBack === 'tuto' && S.tuto ? `<button class="link" data-action="tuto-open">← ${t('ctBackTuto')}</button>` : `<button class="link" data-action="teacher">← ${t('eBack')}</button>`}
     <h1>${t('eTitle')}</h1>
     ${deckTabs(d, 'edit')}
     ${banners()}
@@ -2915,10 +2950,10 @@ function sceneView() {
 // séance, jamais imposée (« Plus tard »). Les trous se font un par un, dans l'ordre du texte ; chacun est corrigé tout de
 // suite, et son premier essai compte pour le calendrier du mot. L'écoute de la scène vient à la fin seulement : avant les
 // trous, elle soufflerait les réponses. Un autre passage d'un mot à trouver reste masqué tant que son trou n'est pas fait.
-function gapText(sc, gaps, R) {
+function gapText(sc, gaps, R, from = 0, to = sc.parts.length) {
   const at = new Map(gaps.map((g, j) => [g.part, j])), done = j => R.phase === 'done' || j < R.k || (j === R.k && R.fb);
   const solved = id => gaps.some((g, j) => g.id === id && done(j));
-  const html = sc.parts.map((p, i) => {
+  const html = sc.parts.slice(from, to).map((p, i0) => { const i = i0 + from;
     if (at.has(i)) {
       const j = at.get(i), r = R.res[j];
       if (r && done(j)) return `<mark class="${r.ok ? 'gapok' : 'gapko'}">${esc(p.text)}</mark>`;
@@ -2928,6 +2963,23 @@ function gapText(sc, gaps, R) {
     return esc(p.text);
   }).join('');
   return html.split('\n').map(x => x.trim()).filter(Boolean).map(x => `<p>${x}</p>`).join('');
+}
+// La phrase du trou en cours, redite juste au-dessus du champ : sur un téléphone, le clavier cache le haut de l'écran, et le
+// trou ne doit jamais être séparé de l'endroit où l'on écrit (principe de contiguïté spatiale, Ginns 2006).
+// La phrase va du signe de fin de la phrase précédente (. ! ? … ou retour à la ligne) au signe de fin de la sienne.
+function gapSentence(sc, gaps, R) {
+  const k = gaps[R.k].part, starts = [];
+  let full = '';
+  for (const p of sc.parts) { starts.push(full.length); full += p.text; }
+  const g0 = starts[k], g1 = g0 + sc.parts[k].text.length;
+  let from = 0; for (const m of full.slice(0, g0).matchAll(/[.!?…]\s+|\n/g)) from = m.index + m[0].length;
+  const m = /[.!?…]|\n/.exec(full.slice(g1)), to = m ? g1 + m.index + (m[0] === '\n' ? 0 : 1) : full.length;
+  // Les morceaux qui touchent la phrase : un mot du paquet reste entier, un texte ordinaire est coupé aux limites de la phrase.
+  const parts = [], idx = [];
+  sc.parts.forEach((p, i) => { const s0 = starts[i], s1 = s0 + p.text.length; if (s1 <= from || s0 >= to) return;
+    parts.push(p.id ? p : { ...p, text: full.slice(Math.max(s0, from), Math.min(s1, to)) }); idx.push(i); });
+  const local = { ...sc, parts: sc.parts.map((p, i) => (idx.includes(i) ? parts[idx.indexOf(i)] : p)) };
+  return gapText(local, gaps, R, idx[0], idx[idx.length - 1] + 1).replace(/<\/?p>/g, ' ').trim();
 }
 function gapsView() {
   const { session: s, step } = S, sc = step.scene, gaps = step.gaps, lang = s.deck.lang, R = S.gapRun, L = S.local || {};
@@ -2943,6 +2995,7 @@ function gapsView() {
       ${R.fb ? `${say}<div class="row">${nextBtn().replace('data-action="next"', 'data-action="gap-next"')}</div>`
       : `<form class="typed" data-submit="gap">
         <p class="question">${t('gapAsk', R.k + 1, gaps.length)}</p>
+        <p class="gapline" lang="${lang}">${gapSentence(sc, gaps, R)}</p>
         ${L.again ? `<p class="again" id="againline" role="status">${againText(L)}</p>` : ''}
         <label>${t('answerLabel')} <input name="answer" maxlength="200" lang="${lang}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus value="${esc(L.value || '')}"></label>
         ${keyRow(s.deck, lang)}
@@ -3231,17 +3284,23 @@ app.addEventListener('click', e => {
   else if (action === 'lang-other') { S.langsOther = !S.langsOther; saveSettings(); render(); app.querySelector('[data-action=lang-other]')?.focus({ preventScroll: true }); }
   else if (action === 'lang-set') { const l = b.dataset.value; if (!S.langsAsked.includes(l)) return; S.langs = S.langs.includes(l) ? S.langs.filter(x => x !== l) : langList([...S.langs, l]); saveSettings(); render(); app.querySelector(`[data-action=lang-set][data-value="${CSS.escape(l)}"]`)?.focus({ preventScroll: true }); }
   else if (action === 'ff-add') { const box = b.closest('[data-friend]'), nxt = box?.querySelector('[data-ffblock][hidden]'); if (nxt) { nxt.hidden = false; nxt.querySelector('select')?.focus(); } if (box && !box.querySelector('[data-ffblock][hidden]')) b.hidden = true; }
-  else if (action === 'rules') { S.view = 'rules'; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'rules') { S.view = 'rules'; S.rjOpen = null; S.rjCopied = null; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'rj-lang') { if (S.view !== 'rules' || !Object.hasOwn(LANG_NAMES, b.dataset.value)) return; S.rjLang = b.dataset.value; S.rjCopied = null; render(); app.querySelector(`[data-action="rj-lang"][aria-pressed="true"]`)?.focus(); }
+  else if (action === 'rj-copy') {      // la réponse du presse-papier arrive plus tard : on ne redessine que si l'étudiant est encore sur la page
+    if (S.view !== 'rules') return; const text = rjClip(rjLang());
+    const done = how => { if (S.view !== 'rules') return; S.rjCopied = how; render(); const el = app.querySelector(how === 'fail' ? '[data-rjmanual]' : '.rjcopy'); el?.focus(); if (how === 'fail') el?.select(); };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => done('ok'), () => done('fail')); else done('fail');
+  }
   else if (action === 'privacy') { S.view = 'privacy'; S.confirmWipe = false; S.notice = null; window.scrollTo?.(0, 0); render(); }
   else if (action === 'wipe') { S.confirmWipe = true; S.armedAt = Date.now(); render(); }
   else if (action === 'wipe-no') { S.confirmWipe = false; render(); }
   else if (action === 'wipe-yes') { if (!S.confirmWipe || S.view !== 'privacy' || !armed()) return; store.wipe().then(() => location.reload()); }       // tout est effacé sur cet appareil, puis l'application repart de zéro
   else if (action === 'herd') { if (!S.decks.some(x => x.id === id) || !S.progress[id] || isDone(id)) return; S.herdId = id; S.view = 'herd'; S.confirmReset = null; window.scrollTo?.(0, 0); render(); }
   else if (action === 'share') { const st = S.session.stats; navigator.clipboard?.writeText(plainSp(t('shareText', S.session.deck.name, S.session.tamed.length, st.ok, st.answered))).then(() => toast(t('copied')), () => toast(t('downloadFail'))); }
-  else if (action === 'edit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; if (b.closest('form')) S.notice = null; window.scrollTo?.(0, 0); render(); }
+  else if (action === 'edit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.editBack = null; if (b.closest('form')) S.notice = null; window.scrollTo?.(0, 0); render(); }
   // Conseil des gros paquets : « Modifier » ouvre le paquet sur le champ des jours conseillés.
-  else if (action === 'edit-scenes') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.notice = null; render(); const f = app.querySelector('.scenes-edit'); f?.scrollIntoView?.({ block: 'start' }); f?.querySelector('h2')?.setAttribute('tabindex', '-1'); f?.querySelector('h2')?.focus({ preventScroll: true }); }
-  else if (action === 'edit-days') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.notice = null; render(); const f = app.querySelector('input[name=days]'); f?.scrollIntoView?.({ block: 'center' }); f?.focus({ preventScroll: true }); }
+  else if (action === 'edit-scenes') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.editBack = b.dataset.back === 'tuto' ? 'tuto' : null; S.notice = null; render(); const f = app.querySelector('.scenes-edit'); f?.scrollIntoView?.({ block: 'start' }); f?.querySelector('h2')?.setAttribute('tabindex', '-1'); f?.querySelector('h2')?.focus({ preventScroll: true }); }
+  else if (action === 'edit-days') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.editBack = null; S.notice = null; render(); const f = app.querySelector('input[name=days]'); f?.scrollIntoView?.({ block: 'center' }); f?.focus({ preventScroll: true }); }
   // « J'ai compris » : le conseil des gros paquets se replie pour ce paquet ; il revient si le nombre de mots, les jours
   // conseillés ou « mots déjà vus en classe » changent (l'estimation n'est alors plus la même).
   else if (action === 'ack-load') { const dk = S.decks.find(x => x.id === id); if (!TEACHER || !dk) return; dk.loadSeen = loadSig(dk); saveDecks(); render(); }
@@ -3406,6 +3465,10 @@ app.addEventListener('click', e => {
   else if (action === 'copy') navigator.clipboard?.writeText(MODELS[model].csv).then(() => toast(t('copied')), () => toast(t('downloadFail')));
   else if (action === 'try') addDeck(MODELS[model].csv, MODELS[model].name, MODELS[model].lang, false, MODELS[model].level || 'A2');
 });
+// Règles du jeu : une seule rubrique ouverte à la fois. Les navigateurs récents le font seuls (attribut « name ») ; les autres
+// passent par ici. La rubrique ouverte est retenue, pour rester ouverte quand la page se redessine (langue, copie).
+app.addEventListener('toggle', e => { const d = e.target; if (S.view !== 'rules' || !d?.matches?.('details.rj')) return; const i = +d.dataset.rj;
+  if (d.open) { S.rjOpen = i; for (const o of app.querySelectorAll('details.rj[open]')) if (o !== d) o.open = false; } else if (S.rjOpen === i) S.rjOpen = null; }, true);
 app.addEventListener('submit', e => {
   e.preventDefault();
   const kind = e.target.dataset.submit;

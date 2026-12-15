@@ -81,10 +81,10 @@ with sync_playwright() as p:
     r = page.evaluate(DROP('dragover', 'Déposé (A2)')); assert r == {'stopped': True, 'over': True}, r
     r = page.evaluate(DROP('drop', 'Déposé (A2)')); assert r['stopped'] is True and r['over'] is False, r
     until(page, f"!!{S}.decks.find(d => d.name === 'Déposé (A2)')"); page.wait_for_selector('.banner'); assert flat(page.inner_text('.banner')) == 'Paquet importé !'
-    page.click('[data-action=rules]'); page.wait_for_selector('.agelist')
+    page.click('[data-action=rules]'); page.wait_for_selector('details.rj')
     r = page.evaluate(DROP('dragover', 'Ailleurs (A2)')); assert r == {'stopped': True, 'over': False}, r
     r = page.evaluate(DROP('drop', 'Ailleurs (A2)')); assert r['stopped'] is True, r
-    page.wait_for_timeout(500); assert page.evaluate(f"!{S}.decks.find(d => d.name === 'Ailleurs (A2)')") and page.is_visible('.agelist') and page.url.startswith(url.split('#')[0])
+    page.wait_for_timeout(500); assert page.evaluate(f"!{S}.decks.find(d => d.name === 'Ailleurs (A2)')") and page.is_visible('details.rj') and page.url.startswith(url.split('#')[0])
     # Planches d'images : six planches de 256 millions de points sont ignorées sans être décodées (l'onglet tenait dix secondes puis tombait).
     import zipfile
     page.click('[data-action=home]'); page.wait_for_selector('.dropzone')

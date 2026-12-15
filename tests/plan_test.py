@@ -189,7 +189,7 @@ with sync_playwright() as p:
 
     # 6. Interface étudiant : le plan y est, l'espace enseignant n'y est pas.
     page.goto(student); page.wait_for_selector('.deck .rest'); assert page.locator('.planline').count() == 1 and not page.locator('[data-action=teacher]').count()
-    page.click('[data-action=rules]'); rules = page.inner_text('#app'); assert 'Trois pattes, trois rythmes' in rules.replace('\u00a0', ' ') and 'Le dernier jour, tu revois tout' in rules and 'peut revenir le jour même' in rules and page.locator('.rulelist li').count() == 10 and 'Touche ton troupeau pour revoir tes mots.' in rules and 'Touche les empreintes pour changer ton pas, tes jours ou ton heure.' in rules; page.click('[data-action=home]')
+    page.click('[data-action=rules]'); page.wait_for_selector('details.rj'); rules = page.evaluate("document.querySelector('#app').textContent").replace('\u00a0', ' '); assert 'Fais une séance chaque jour.' in rules and 'Choisis ton rythme avec les trois pattes.' in rules and 'Touche ton troupeau pour voir tes mots.' in rules and page.locator('details.rj').count() == 8, rules[:300]; page.click('[data-action=home]')      # texte du lot « Mode d'emploi », plus « Les scènes »
     page.click('[data-action=privacy]'); assert 'Ta vitesse et tes réussites' in page.inner_text('#app')
 
     # 7. Le temps avance (mode essai de l'enseignant). Jour 2 : « Tout revoir » à la demande et séances courtes proposées.
