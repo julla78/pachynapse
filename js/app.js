@@ -934,7 +934,7 @@ function rulesView() {
     <div class="rjtop"><div class="seg" role="group" aria-label="${esc(r('rjLang'))}">${Object.entries(LANG_NAMES).map(([k, n]) => `<button type="button" data-action="rj-lang" data-value="${k}" lang="${k}" aria-pressed="${k === L}">${n}</button>`).join('')}</div>
       <button type="button" class="secondary small rjcopy${ok ? ' done' : ''}" data-action="rj-copy">${RJ_COPY}<span>${r(ok ? 'rjCopied' : 'rjCopy')}</span></button>
       ${S.rjCopied === 'fail' ? `<p class="banner" role="status">${r('rjFail')}</p><textarea class="rjmanual" data-rjmanual readonly rows="6" aria-label="${esc(r('rjManual'))}">${esc(rjClip(L))}</textarea>` : ''}</div>
-    ${r('rulesText').map(([title, text], i) => `<details class="card rj" name="rj" data-rj="${i}"${S.rjOpen === i ? ' open' : ''}><summary><h2>${title}</h2></summary><div class="rjbody">${text.split('\n').map(l => `<p>${l}</p>`).join('')}
+    ${r('rulesText').map(([title, text], i) => `<details class="card rj" name="rj" data-rj="${i}"${S.rjOpen === i ? ' open' : ''}><summary><h2>${title}</h2></summary><div class="rjbody${RJ_ART[i] === rjAuthor ? ' rjside' : ''}"><div class="rjtext">${text.split('\n').map(l => `<p>${l}</p>`).join('')}</div>
       ${RJ_ART[i] ? `<div class="rjart" aria-hidden="true">${RJ_ART[i](r)}</div>` : ''}</div></details>`).join('')}</div>`;
 }
 

@@ -1049,6 +1049,11 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .rjsvg .d { fill: var(--muted); opacity: .55; } .rjsvg .d.on { fill: var(--brand); opacity: 1; }
 .rjsvg .p { color: var(--brand); }
 .rjauthor { display: flex; justify-content: center; }
+/* « À propos » : l'avatar à gauche du texte (choix de l'autrice, 15 décembre 2026) */
+.rjside { display: flex; align-items: center; gap: 14px; }
+.rjside .rjart { order: -1; flex: 0 0 128px; margin-top: 0; padding: 0; background: none; }
+.rjside .rjtext { flex: 1; min-width: 0; }
+.rjside .rjauthor .mascot { width: 120px; }
 .rjauthor .mascot { width: 200px; height: auto; max-width: 100%; }
 .rjme .hair { fill: #7a5640; } .rjme .skin { fill: #edd3bf; } .rjme .skin2 { fill: #dcbfa9; }
 .rjme .dress { fill: #fbf6ef; } .rjme .blush { fill: #f0a08c; opacity: .45; }
