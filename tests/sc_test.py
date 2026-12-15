@@ -42,13 +42,13 @@ with sync_playwright() as p:
         page.wait_for_timeout(100)
     assert seen_scene, 'la scène n’est pas venue'
     # 1. C'est bien la première scène, ses cinq mots sont des boutons.
-    assert page.locator('.scene .sw').count() == 5 and 'Léa et Tom' in page.inner_text('.scene .scenetext')
+    assert page.locator('.scene .sw').count() == 5 and 'Léa et Tom' in page.inner_text('.scene .scenetext') and page.locator('.scene img.sceneimg').count() == 1
     assert page.locator('.scene .sw[aria-expanded=true]').count() == 0 and not page.locator('.scenegloss').count()
     page.screenshot(path=f'{out}/sc-1-scene.png')
     # 2. Un mot ouvre son sens ; le retoucher le referme.
     w = page.locator('.scene .sw').nth(1); txt = w.inner_text(); w.click(); page.wait_for_selector('.scenegloss')
     g = page.inner_text('.scenegloss')
-    assert 'Avoir soif' in g and page.locator('.scenegloss .def').count() == 1 and page.locator('.scene .sw[aria-expanded=true]').count() == 1, g
+    assert 'Une terrasse' in g and page.locator('.scenegloss .def').count() == 1 and page.locator('.scene .sw[aria-expanded=true]').count() == 1, g
     assert page.get_attribute('.scenegloss', 'role') == 'region'
     page.screenshot(path=f'{out}/sc-2-glose.png')
     page.locator('.scene .sw').nth(1).click(); page.wait_for_timeout(60); assert not page.locator('.scenegloss').count()

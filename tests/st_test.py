@@ -37,7 +37,7 @@ with sync_playwright() as p:
     start(page, deck)
     page.wait_for_selector('.gaps')
     # 1. En tête de séance, cinq trous numérotés, rien à écouter avant la fin.
-    assert page.locator('.gaps .gap.num').count() == 5, page.inner_text('.gaps')
+    assert page.locator('.gaps .gap.num').count() == 5 and page.locator('.gaps img.sceneimg').count() == 1, page.inner_text('.gaps')
     assert page.locator('[data-action=scene-listen]').count() == 0
     assert 'Retrouve ses 5 mots' in page.inner_text('.gaps').replace('\u00a0', ' ')
     page.screenshot(path=f'{out}/st-1-proposition.png')
@@ -54,7 +54,7 @@ with sync_playwright() as p:
     page.click('[data-action=gap-start]'); page.wait_for_selector('form[data-submit=gap]')
     assert page.locator('.gaps .scenetext .gap.cur').count() == 1 and page.locator('.gaps .gapline .gap.cur').count() == 1
     line = page.inner_text('.gaps .gapline')
-    assert line.startswith('Il fait beau') is False and 'sont en' in line and line.rstrip().endswith('.'), line      # la phrase du trou, seule
+    assert 'enlève sa veste' in line and not line.startswith('C’est samedi') and line.rstrip().endswith('.'), line      # la phrase du trou, seule
     box_line, box_field = page.locator('.gapline').bounding_box(), page.locator('input[name=answer]').bounding_box()
     assert box_field['y'] - (box_line['y'] + box_line['height']) < 80, 'la phrase est juste au-dessus du champ'
     gaps = page.evaluate(f"{STEP}.gaps.map(g => ({{ id: g.id, answer: g.act.answer, word: window.__pachynapse.state.session.deck.byId[g.id].word }}))")

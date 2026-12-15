@@ -5,6 +5,7 @@ import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answer
 import { kindOf, isVerb, takesHolder, choosable, longUnit } from './kinds.js';
 export { kindOf };
 import { spec, LIMITS } from './levels.js';
+import { SCENE_GAPS_MAX } from './deck.js';
 
 const shuffle = (a, rnd) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = (a, rnd) => a[Math.floor(rnd() * a.length)];
@@ -727,7 +728,7 @@ export function markSceneRead(P, id, now = Date.now()) {
 // Il ne compte pas si le mot a déjà répondu aujourd'hui (une seule réponse par jour compte pour le calendrier), ni pour un
 // mot prouvé au positionnement qui attend sa preuve écrite à partir du sens. Le troupeau ne bouge pas : un éléphant ne
 // rejoint le troupeau que par un mot écrit à partir de son sens, jamais par un trou entouré d'une histoire qu'il a déjà lue.
-export const GAPS_MAX = 8;      // trous au plus par scène : au-delà, la scène devient une liste de mots
+export const GAPS_MAX = SCENE_GAPS_MAX;      // trous au plus par scène : au-delà, la scène devient une liste de mots
 const dayStart = now => new Date(now).setHours(0, 0, 0, 0);
 export const gapsDone = P => new Set(Array.isArray(P?._scenes?.gaps) ? P._scenes.gaps : []);
 export function gapScenes(deck, P, now = Date.now()) {
@@ -737,7 +738,7 @@ export function gapScenes(deck, P, now = Date.now()) {
   // Sinon la scène attend le lendemain : « chaque trou compte comme une question » reste vrai.
   const fresh = st => !(Number.isFinite(st.fsrs?.last_review) && st.fsrs.last_review >= today) && st.recheck !== true;
   return (deck.sceneList || []).filter(sc => sc.ids.length && read.has(sc.id) && !done.has(sc.id) && !(Number.isFinite(at[sc.id]) && at[sc.id] >= today)
-    && sc.ids.every(id => P[id] && boxOf(P[id]) >= 2 && fresh(P[id])));
+    && !sc.dense && sc.ids.every(id => P[id] && boxOf(P[id]) >= 2 && fresh(P[id])));      // trop dense (un trou pour moins de 20 mots) : à lire seulement
 }
 export function markGapsDone(P, id) {
   const old = P._scenes || {}, gaps = [...gapsDone(P)].filter(x => x !== id);

@@ -1,12 +1,12 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
-import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
+import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, DEMO_SCENE_IMAGES, SCENE_GAP_WORDS, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
 import { summary, boxOf, hatched, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
 import { Session, Challenge, Tour, Placement, markSceneRead, judge as judgeGap, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
-import { buildPrompts, buildSheets, sheetCount, GRIDS, gridOf } from './prompts.js';
+import { buildPrompts, buildSheets, sheetCount, GRIDS, gridOf, sceneImagePrompt } from './prompts.js';
 import { gridCells } from './sheets.js';
 import { openSqlite } from './sqlite.js';
 import { buildICS, WEEK, remDays, toggleDay } from './remind.js';
@@ -1725,7 +1725,7 @@ function auditPage() {
   // Au-delà de huit lignes, les suivantes sont repliées ; au-delà de trois cents, la recherche prend le relais (la page reste légère).
   const list = (rows, k, cls = 'ctrows') => `<ul class="${cls}">${rows.slice(0, 8).join('')}</ul>${rows.length > 8 ? `<details class="more" data-k="${esc('ct-' + k)}"><summary>${t('ctMore', rows.length - 8)}</summary><ul class="${cls}">${rows.slice(8, 308).join('')}</ul>${rows.length > 308 ? `<p class="ctnone">${t('ctCapped', rows.length - 308)}</p>` : ''}</details>` : ''}`;
   const done = (c, at) => `<span class="ctdone">${t('ctSolved')}</span>${ctOpenBtn(c, at, 'ctReview', 'link')}`;
-  const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'], auLoad: ['edit-days', 'edit'], auLoadMax: ['edit-days', 'edit'], auLoadFree: ['edit-days', 'edit'], auLoadFreeMax: ['edit-days', 'edit'], auSceneLost: ['edit-scenes', 'scOpen'], auNoScene: ['edit-scenes', 'scOpen'], auNoScenes: ['edit-scenes', 'scOpen'] };
+  const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'], auLoad: ['edit-days', 'edit'], auLoadMax: ['edit-days', 'edit'], auLoadFree: ['edit-days', 'edit'], auLoadFreeMax: ['edit-days', 'edit'], auSceneLost: ['edit-scenes', 'scOpen'], auSceneDense: ['edit-scenes', 'scOpen'], auNoScene: ['edit-scenes', 'scOpen'], auNoScenes: ['edit-scenes', 'scOpen'] };
   const todo = f => (Object.hasOwn(STR.fr, f.key + 'Do') ? `<p>${t(f.key + 'Do', ...(f.args || []))}</p>` : '');      // jamais de constat sans action
   // Un constat ordinaire : son titre, ce qu'il faut faire, puis une ligne par fiche.
   const plain = f => {
@@ -1734,7 +1734,7 @@ function auditPage() {
       return `<li class="ctrow${ok ? ' solved' : ''}" data-row="${esc(at)}" tabindex="-1"><b lang="${lang}">${esc(c.word)}</b>${ok ? done(c, at) : ctOpenBtn(c, at)}</li>`; });
     const title = Object.hasOwn(STR.fr, 'ctT_' + f.key) ? t('ctT_' + f.key) + (f.cards.length ? ` · ${tn('ctCards', f.cards.length)}` : '') :      /* tout est réglé : le titre seul, sans « 0 fiche » */ t(f.key, ...(f.args || [f.cards.length, d.cards.length, d.level]));
     return `<div class="ctblock"><h3 data-fh="${esc(f.key)}" tabindex="-1">${title}</h3>${todo(f)}
-      ${f.lines?.length && !f.pairs ? `<ul class="aulines" lang="${lang}">${f.lines.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
+      ${f.lines?.length && !f.pairs ? `<ul class="aulines" lang="${lang}">${f.lines.slice(0, 8).map(x => `<li>${Array.isArray(x) ? t('auSceneDenseLine', ...x.map(v => +v || 0)) : esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
       ${list(rows, f.key)}
       ${go[f.key] || f.ack ? `<p class="row">${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}${f.ack ? `<button type="button" class="link" data-action="ack-load" data-id="${esc(d.id)}">${t('auGotIt')}</button>` : ''}</p>` : ''}</div>`;
   };
@@ -1953,8 +1953,13 @@ function editView() {
 // scène. Sous chaque scène : les mots du paquet qu'elle reprend, et ce qui ne désigne aucune fiche (à corriger).
 function scenesEditor(d) {
   const all = new Set((d.sceneList || []).flatMap(sc => sc.ids)), none = d.cards.filter(c => !all.has(c.id));
-  const box = (sc, i) => `<div class="scedit"><label>${t('scLabel', i + 1)} <textarea name="scene" rows="4" lang="${d.lang}" maxlength="${SCENE_LIMITS.text}">${esc(sc ? sc.text : '')}</textarea></label>
-      ${sc ? `<p class="sethint">${sc.ids.length ? t('scWords', esc(sc.ids.map(id => d.byId[id]?.bare || d.byId[id]?.word).filter(Boolean).join(', '))) : t('scNoWord')}</p>${sc.lost.length ? `<p class="sethint bad">${t('scLost', esc(sc.lost.join(', ')))}</p>` : ''}` : ''}</div>`;
+  const box = (sc, i) => `<div class="scedit"><label>${t('scLabel', i + 1)} <textarea name="scene" data-i="${sc ? i : -1}" rows="5" lang="${d.lang}" maxlength="${SCENE_LIMITS.text}">${esc(sc ? sc.text : '')}</textarea></label>
+      ${sc ? `<p class="sethint">${sc.ids.length ? t('scWords', esc(sc.ids.map(id => d.byId[id]?.bare || d.byId[id]?.word).filter(Boolean).join(', '))) : t('scNoWord')}</p>${sc.lost.length ? `<p class="sethint bad">${t('scLost', esc(sc.lost.join(', ')))}</p>` : ''}
+      <p class="sethint${sc.dense ? ' bad' : ''}">${t(sc.dense ? 'scDense' : 'scLength', sc.words, Math.min(sc.ids.length, 8) * SCENE_GAP_WORDS)}</p>
+      <div class="scimg">${sc.image ? `<img class="sceneimg" src="${esc(sc.image)}" alt="${esc(t('scImgAlt', i + 1))}">` : `<p class="sethint">${t('scNoImg')}</p>`}
+        <div class="row"><button type="button" class="secondary small" data-action="scene-img-ask" data-i="${i}">${t('scImgAsk')}</button>
+        <label class="secondary small filebtn">${t(sc.image ? 'scImgChange' : 'scImgAdd')}<input type="file" class="vh" accept="image/*" data-file="sceneimg" data-i="${i}"></label>
+        ${sc.image ? `<button type="button" class="link danger" data-action="scene-img-del" data-i="${i}">${t('scImgDel')}</button>` : ''}</div></div>` : ''}</div>`;
   return `<section class="card import scenes-edit"><h2>${t('scTitle')}</h2><p class="sethint">${t('scHint')}</p>
     <form data-submit="scenes">${(d.sceneList || []).map(box).join('')}${(d.sceneList || []).length < SCENE_LIMITS.scenes ? box(null, (d.sceneList || []).length) : ''}
       ${d.sceneList?.length && none.length ? `<p class="sethint">${t('scMissing', none.length)}</p>` : ''}
@@ -2083,19 +2088,20 @@ const canvasToDataURL = (cv, clear = false) => { const webp = cv.toDataURL('imag
 const loadImage = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('image')); im.src = src; });
 // Bornes, vérifiées AVANT de dessiner (c'est le dessin qui décode l'image) : 60 millions de points par image, et, pendant
 // un import, une réserve commune à toutes les images du fichier (« room »). Au-delà, l'image est écartée.
-async function redraw(src, vector, room) {
+async function redraw(src, vector, room, side = 640) {
   const im = await loadImage(src); let w = im.naturalWidth, h = im.naturalHeight;
   if (!(w > 0 && h > 0)) { w = 480; h = 480; }      // dessin vectoriel sans taille déclarée
   if (w * h > 60e6 || (room && (room.left -= w * h) < 0)) throw new Error('image-big');
-  const k = vector ? 640 / Math.max(w, h) : Math.min(1, 640 / Math.max(w, h)), cv = document.createElement('canvas');
+  const k = vector ? side / Math.max(w, h) : Math.min(1, side / Math.max(w, h)), cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
   cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
   return canvasToDataURL(cv, vector);      // un dessin que le navigateur refuse de relire (canevas verrouillé) lève une erreur : il est écarté
 }
-const viaBlob = async (blob, vector, room) => { const u = URL.createObjectURL(blob); try { return await redraw(u, vector, room); } finally { URL.revokeObjectURL(u); } };
+const viaBlob = async (blob, vector, room, side) => { const u = URL.createObjectURL(blob); try { return await redraw(u, vector, room, side); } finally { URL.revokeObjectURL(u); } };
+const SCENE_SIDE = 960;      // image de scène : toute la largeur du texte, nette sur un écran de téléphone
 // Images intégrées à un fichier reçu (paquet, lien de partage, sauvegarde) : chacune est redessinée ; les dessins de la démonstration,
 // écrits dans l'appli elle-même, restent tels quels. Rend le nombre d'images écartées.
-const OWN_ART = new Set([...Object.values(DEMO_IMAGES), ...Object.values(DEMO_IMAGES2)]);
+const OWN_ART = new Set([...Object.values(DEMO_IMAGES), ...Object.values(DEMO_IMAGES2), ...DEMO_SCENE_IMAGES]);
 async function hardenImages(deck, room = { left: 2000e6 }) {
   let lost = 0;
   for (const c of deck.cards) for (const k of ['image', 'image2']) {
@@ -2103,12 +2109,19 @@ async function hardenImages(deck, room = { left: 2000e6 }) {
     let out = ''; try { out = safeUrl(await redraw(u, /^data:image\/svg\+xml/i.test(u), room)); } catch { /* illisible, ou refusée par le navigateur */ }
     if (out) c[k] = out; else { delete c[k]; lost++; }
   }
+  // Images de scène : redessinées comme les autres ; une image illisible est retirée, la scène reste.
+  if (Array.isArray(deck.sceneImages)) for (let i = 0; i < deck.sceneImages.length; i++) {
+    const u = deck.sceneImages[i]; if (typeof u !== 'string' || !u || OWN_ART.has(u)) continue;
+    let out = ''; try { out = safeUrl(await redraw(u, /^data:image\/svg\+xml/i.test(u), room, SCENE_SIDE)); } catch { /* illisible */ }
+    if (out) deck.sceneImages[i] = out; else { deck.sceneImages[i] = ''; lost++; }
+  }
+  if (Array.isArray(deck.sceneImages)) buildScenes(deck);
   return lost;
 }
-async function imageToDataURL(file, room) {
+async function imageToDataURL(file, room, side) {
   const vector = (file.type || '') === 'image/svg+xml';
-  try { return await viaBlob(file, vector, room); }
-  catch (e) { if (vector || file.type || e?.message === 'image-big') throw e; return viaBlob(new Blob([file], { type: 'image/svg+xml' }), true, room); }      // fichier sans type annoncé (archive) : essayé comme dessin vectoriel, sinon écarté
+  try { return await viaBlob(file, vector, room, side); }
+  catch (e) { if (vector || file.type || e?.message === 'image-big') throw e; return viaBlob(new Blob([file], { type: 'image/svg+xml' }), true, room, side); }      // fichier sans type annoncé (archive) : essayé comme dessin vectoriel, sinon écarté
 }
 
 async function attach(input) {
@@ -2117,6 +2130,13 @@ async function attach(input) {
   if (kind === 'loose') return addLoose([...input.files]);
   if (kind === 'imsheet') { const n = +input.dataset.n; input.value = ''; return imSheet(n, file); }      // pas à pas : une planche, à sa place
   if (kind === 'imown') { const all = [...input.files]; input.value = ''; return imOwnAdd(all); }
+  if (kind === 'sceneimg') {
+    const d = editing(), i = +input.dataset.i; input.value = '';
+    if (!TEACHER || !d || !Number.isInteger(i) || i < 0 || i >= (d.scenes || []).length) return;
+    let u = ''; try { u = safeUrl(await imageToDataURL(file, undefined, SCENE_SIDE)); } catch { u = ''; }
+    if (!u) return toast(t('errEmpty'));
+    d.sceneImages = d.scenes.map((_, k) => (k === i ? u : (d.sceneImages || [])[k] || '')); buildScenes(d); d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); return;
+  }
   if (kind === 'packet') return importPacket({ files: [...input.files], home: true });
   if (kind === 'backup') return restoreBackup(file);
   try {
@@ -2940,6 +2960,7 @@ function sceneView() {
     <div class="card study scene">
       <p class="kicker">${t('sceneKicker')}</p>
       <p class="meta">${t('sceneLead')}</p>
+      ${sceneImg(sc)}
       <div class="scenetext" lang="${lang}">${html}</div>
       ${c ? `<div class="scenegloss" role="region" aria-live="polite" aria-label="${esc(c.word)}">${pic(c)}<p class="sgword"><b lang="${lang}">${esc(c.word)}</b> ${listenBtn(c)}</p>${sense(c, lang)}</div>` : ''}
       <div class="row"><button class="secondary" data-action="scene-listen">${ICON.sound} ${t('sceneListen')}</button><button class="primary" data-action="scene-next" autofocus>${t('next')}</button></div>
@@ -2981,6 +3002,9 @@ function gapSentence(sc, gaps, R) {
   const local = { ...sc, parts: sc.parts.map((p, i) => (idx.includes(i) ? parts[idx.indexOf(i)] : p)) };
   return gapText(local, gaps, R, idx[0], idx[idx.length - 1] + 1).replace(/<\/?p>/g, ' ').trim();
 }
+// Image de la scène, sur toute la largeur du texte (décision du 16 décembre 2026) : à la lecture et pendant les trous. Elle aide à
+// comprendre l'histoire et à deviner les mots. Décorative pour un lecteur d'écran : le texte dit tout.
+const sceneImg = sc => (sc?.image ? `<img class="sceneimg" src="${esc(sc.image)}" alt="">` : '');
 function gapsView() {
   const { session: s, step } = S, sc = step.scene, gaps = step.gaps, lang = s.deck.lang, R = S.gapRun, L = S.local || {};
   let body = '';
@@ -3012,6 +3036,7 @@ function gapsView() {
     </div>
     <div class="card study scene gaps">
       <p class="kicker">${t('gapKicker')}</p>
+      ${sceneImg(sc)}
       ${body}
     </div>`;
 }
@@ -3356,6 +3381,13 @@ app.addEventListener('click', e => {
   }
   else if (action === 'skip' && !S.feedback) { commit({ ok: false }, { typed: '', chosen: null }); sfx('steps'); render(); }
   else if (action === 'reveal') { S.gate = true; render(); }
+  else if (action === 'scene-img-del') { const d = editing(), i = +b.dataset.i; if (!TEACHER || !d || !d.sceneImages?.[i]) return; d.sceneImages[i] = ''; buildScenes(d); saveDecks(); S.notice = { text: t('saved') }; render(); }
+  else if (action === 'scene-img-ask') {
+    const d = editing(), sc = d?.sceneList?.[+b.dataset.i]; if (!TEACHER || !sc) return;
+    const text = sceneImagePrompt({ lang: d.lang, text: sc.parts.map(p => p.text).join('') });
+    const done = ok => { if (ok) toast(t('scImgCopied')); else { S.notice = { text: t('scImgCopyFail') }; render(); } };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); else done(false);
+  }
   else if (action === 'gap-start') { if (S.gapRun?.phase === 'offer') { S.gapRun.phase = 'fill'; render(); } }
   else if (action === 'gap-later') { if (S.gapRun?.phase === 'offer') { S.session.gapsLater(); saveProgress(S.session.deck.id); advance(); } }
   else if (action === 'gap-skip') { if (S.gapRun?.phase === 'fill' && !S.gapRun.fb) settleGap(false, { typed: '', skipped: true }); }
@@ -3484,7 +3516,8 @@ app.addEventListener('submit', e => {
   else if (kind === 'card') { if (TEACHER && editing()) saveCard(e.target); }
   else if (kind === 'scenes') {
     if (!TEACHER || !editing()) return; const d = editing();
-    d.scenes = [...e.target.querySelectorAll('textarea[name=scene]')].map(x => x.value);
+    const areas = [...e.target.querySelectorAll('textarea[name=scene]')], old = d.sceneImages || [];
+    d.scenes = areas.map(x => x.value); d.sceneImages = areas.map(x => old[+x.dataset.i] || '');      // chaque image reste avec sa scène
     buildScenes(d); d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render();
   }
   else if (kind === 'rename') {

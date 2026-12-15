@@ -94,6 +94,10 @@ export function decode(text) {
 const TEXTS = ['word', 'definition', 'situation', 'theme', 'register', 'family', 'ipa', 'pos', 'gender', 'doubt', 'draw'];
 // Plafonds : un paquet démesuré ralentirait chaque ouverture de l'application sur un téléphone.
 export const SCENE_LIMITS = { scenes: 40, text: 1500, marks: 20 };
+// Scène à trous (décision du 16 décembre 2026) : un trou pour 20 mots au moins. Il faut connaître 95 % des mots d'un texte pour le
+// comprendre de façon acceptable (Hu et Nation, 2000) : au-delà d'un trou pour 20 mots, le contexte ne permet plus de deviner.
+// Huit trous au plus par scène. Une scène plus dense reste à lire, sans trous, et le contrôle du paquet demande de l'allonger.
+export const SCENE_GAP_WORDS = 20, SCENE_GAPS_MAX = 8;
 export const DECK_LIMITS = { cards: 2000, word: 200, definition: 500, situation: 400, theme: 80, register: 40, family: 80, ipa: 80, pos: 40, gender: 20, doubt: 300, draw: 200, example: 300, examples: 6, trap: 80, traps: 6 };
 // Genre d'un nom, tel que le paquet l'écrit (« m », « masculin », « f », « féminin », « mf » pour un nom qui a les deux).
 export const normGender = v => { const g = plain(String(v || '')).trim(); return /^(mf|m\s*\/\s*f|m et f|epicene|les deux|both|ambos)/.test(g) ? 'mf' : /^m/.test(g) ? 'm' : /^f/.test(g) ? 'f' : ''; };
@@ -475,23 +479,34 @@ export function sceneParts(text, by) {
   if (at < text.length) parts.push({ text: text.slice(at) });
   return parts;
 }
-// Scènes reçues d'un fichier : du texte seulement, borné ; on garde l'ordre et l'on écarte les doublons.
-export function normScenes(v) {
-  const out = [], seen = new Set();
-  for (const x of Array.isArray(v) ? v : []) {
+// Scènes reçues d'un fichier : du texte borné, et une image facultative par scène (« sceneImages », dans le même ordre, ou
+// { text, image }). On garde l'ordre et l'on écarte les doublons. Une image n'est gardée que si elle est intégrée au paquet
+// (data:image) ; à l'import, l'appli la redessine en pixels comme toute image (app.js, hardenImages).
+const sceneImg = u => { const v = safeUrl(u); return /^data:image\//i.test(v) ? v : ''; };
+export function scenePairs(v, imgs) {
+  const out = [], seen = new Set(), im = Array.isArray(imgs) ? imgs : [];
+  (Array.isArray(v) ? v : []).forEach((x, i) => {
+    if (out.length >= SCENE_LIMITS.scenes) return;
     const t = typeof x === 'string' ? x : x && typeof x === 'object' && typeof x.text === 'string' ? x.text : '';
     const text = t.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, SCENE_LIMITS.text);
-    if (text && !seen.has(text)) { seen.add(text); out.push(text); }
-    if (out.length >= SCENE_LIMITS.scenes) break;
-  }
+    if (text && !seen.has(text)) { seen.add(text); out.push({ text, image: sceneImg(x && typeof x === 'object' ? x.image : im[i]) }); }
+  });
   return out;
 }
+export const normScenes = v => scenePairs(v).map(x => x.text);
+// Nombre de mots d'une scène, marques comprises (« [un café] » compte deux mots).
+export const sceneWordCount = parts => parts.map(p => p.text).join('').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
 
 // Scènes du paquet, découpées : à refaire chaque fois que les scènes ou les fiches changent.
 export function buildScenes(deck) {
-  deck.scenes = normScenes(deck.scenes);
+  const pairs = scenePairs(deck.scenes, deck.sceneImages);
+  deck.scenes = pairs.map(x => x.text);
+  if (pairs.some(x => x.image)) deck.sceneImages = pairs.map(x => x.image); else delete deck.sceneImages;
   const by = sceneIndex(deck.cards);
-  deck.sceneList = deck.scenes.map(text => { const parts = sceneParts(text, by); return { id: sceneId(text), text, parts, ids: [...new Set(parts.filter(p => p.id).map(p => p.id))], lost: parts.filter(p => p.lost).map(p => p.lost) }; });
+  deck.sceneList = pairs.map(({ text, image }) => {
+    const parts = sceneParts(text, by), ids = [...new Set(parts.filter(p => p.id).map(p => p.id))], words = sceneWordCount(parts);
+    return { id: sceneId(text), text, image, parts, ids, words, dense: Math.min(ids.length, SCENE_GAPS_MAX) * SCENE_GAP_WORDS > words, lost: parts.filter(p => p.lost).map(p => p.lost) };
+  });
   return deck;
 }
 
@@ -722,6 +737,9 @@ export function audit(deck) {
   // glose. Des mots absents de toute scène ne sont qu'un conseil : l'étudiant les apprend quand même, sans les lire en contexte.
   { const L = deck.sceneList || [], lost = L.flatMap(sc => sc.lost);
     if (lost.length) out.push({ key: 'auSceneLost', cards: [], warn: true, lines: [...new Set(lost)], group: 'fix', args: [lost.length] });
+    // Scène trop dense pour devenir une scène à trous : elle reste à lire, mais ses trous ne seront jamais proposés.
+    const dense = L.map((sc, i) => [sc, i]).filter(([sc]) => sc.ids.length && sc.dense);
+    if (dense.length) out.push({ key: 'auSceneDense', cards: [], warn: true, lines: dense.map(([sc, i]) => [i + 1, sc.words, Math.min(sc.ids.length, SCENE_GAPS_MAX) * SCENE_GAP_WORDS]), group: 'fix', args: [dense.length] });
     const inSome = new Set(L.flatMap(sc => sc.ids));
     if (L.length) add('auNoScene', deck.cards.filter(c => !inSome.has(c.id)), false);
     else if (deck.cards.length >= 8) out.push({ key: 'auNoScenes', cards: [], warn: false, group: 'tip', args: [] }); }
@@ -743,6 +761,7 @@ export function serialize(deck) {
     cards: deck.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c),   // helpLangs, byId et twins sont recalculés
     trash: deck.trash?.length ? deck.trash.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c) : undefined,
     scenes: deck.scenes?.length ? [...deck.scenes] : undefined,
+    sceneImages: deck.scenes?.length && deck.sceneImages?.some(Boolean) ? deck.scenes.map((_, i) => deck.sceneImages[i] || '') : undefined,
   };
 }
 
@@ -785,7 +804,7 @@ export function deckFromJSON(text, name, level, confirmed = false, min = 3) {
     if (!x || !Array.isArray(x.cards)) continue;
     const fresh = x.cards.filter(c => !seen.has(wordId(c)));
     for (const c of x.cards) seen.add(wordId(c));
-    if (d) { d.cards.push(...fresh); if (Array.isArray(x.scenes)) d.scenes = [...(Array.isArray(d.scenes) ? d.scenes : []), ...x.scenes]; } else d = x;
+    if (d) { d.cards.push(...fresh); if (Array.isArray(x.scenes)) { const pad = (s, im) => (Array.isArray(s) ? s : []).map((_, i) => (Array.isArray(im) ? im[i] : '') || ''); d.sceneImages = [...pad(d.scenes, d.sceneImages), ...pad(x.scenes, x.sceneImages)]; d.scenes = [...(Array.isArray(d.scenes) ? d.scenes : []), ...x.scenes]; } } else d = x;
   }
   if (!d) throw new Error('bad-json');
   if (!d || !Array.isArray(d.cards)) throw new Error('empty');
@@ -801,7 +820,7 @@ export function deckFromJSON(text, name, level, confirmed = false, min = 3) {
   })).filter(c => c.definition || Object.keys(c.translations).length);
   if (cards.length < Math.max(1, min)) throw new Error('too-few');
   const nm = nameOf(name || str(d.name) || 'Paquet');
-  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [], scenes: normScenes(d.scenes ?? d.scènes) });
+  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [], scenes: d.scenes ?? d.scènes, sceneImages: d.sceneImages });
 }
 // La suite d'un paquet, collée après coup : ses fiches s'ajoutent à la fin, dans l'ordre, sans doublon (même mot). Le paquet
 // garde son nom, sa langue, son niveau et tout ce que l'enseignant y a déjà réglé. Renvoie le paquet et le nombre de fiches ajoutées.
@@ -810,7 +829,8 @@ export function appendCards(deck, text) {
   const fresh = more.cards.filter(c => !have.has(wordId(c))).map(({ clozes, neighbours, bare, key, echoes, ...c }) => (ids.has(c.id) ? { ...c, id: undefined } : c));
   if (!fresh.length && !more.scenes.length) return { deck, added: 0 };
   const { cards, ...rest } = serialize(deck);
-  return { deck: prepare({ ...rest, cards: [...cards, ...fresh], scenes: [...(rest.scenes || []), ...more.scenes] }), added: fresh.length };
+  const pad = (s, im) => (s || []).map((_, i) => (im || [])[i] || '');
+  return { deck: prepare({ ...rest, cards: [...cards, ...fresh], scenes: [...(rest.scenes || []), ...more.scenes], sceneImages: [...pad(rest.scenes, rest.sceneImages), ...pad(more.scenes, more.sceneImages)] }), added: fresh.length };
 }
 
 // Paquet de démonstration, écrit pour Pachynapse.
@@ -858,17 +878,26 @@ export const DEMO_IMAGES2 = {
   'Un serveur / une serveuse': svg('<rect width="200" height="140" rx="16" fill="#fdebd8"/><path d="M64 40a20 20 0 0 1 40 0v17a5 5 0 0 1-10 0V40H74v17a5 5 0 0 1-10 0z" fill="#5a4a3c"/><circle cx="84" cy="40" r="18" fill="#e8c3a0"/><path d="M66 40a18 18 0 0 1 36 0q-4-9-14-11q-12 3-22 11z" fill="#5a4a3c"/><path d="M56 124V88a22 22 0 0 1 22-22h12a22 22 0 0 1 22 22v36z" fill="#3d3a4a"/><path d="M71 80h26v44H71z" fill="#fff"/><path d="M108 80l40-12" stroke="#3d3a4a" stroke-width="12" stroke-linecap="round"/><ellipse cx="152" cy="60" rx="30" ry="6" fill="#b9bcc6"/><path d="M140 34h10l-2 22h-6z" fill="#8fd0f0"/><path d="M158 40h12v10a6 6 0 0 1-12 0z" fill="#fff"/><path d="M164 34c-3 3 3 4 0 7" fill="none" stroke="#b9bcc6" stroke-width="2"/>'),
 };
 export const DEMO_DAYS = 6;      // jours conseillés de la démonstration (décision du 27 novembre 2026)
-// Trois scènes de la démonstration : chacune reprend quelques mots du paquet, dans une situation suivie (Léa et Tom au café).
+// Trois scènes de la démonstration (réécrites le 16 décembre 2026) : une centaine de mots chacune, cinq mots du paquet au plus,
+// soit un trou pour 20 mots au moins ; le contexte de chaque mot permet de le deviner. « La note » n'y est pas : synonyme de
+// « l'addition », son trou aurait deux réponses justes.
 export const DEMO_SCENES = [
-  'Il fait beau. Léa et Tom sont en [terrasse]. Tom [a soif|avoir soif]. Il [commande|commander] [un thé]. Léa prend [un café].',
-  'Le [serveur] arrive. Léa [a faim|avoir faim]\u00a0: elle [commande|commander] un croissant. Tom [a chaud|avoir chaud]. Il veut [boire] de l’eau.',
-  'Tom demande [l’addition]. Ce n’est pas [cher]\u00a0: huit euros. Léa [paie|payer] et donne [un pourboire] au serveur. Samedi, ils vont [réserver] une table au restaurant.',
+  'C’est samedi, il est midi et il fait beau. Léa et Tom marchent dans la ville depuis une heure. Le soleil est fort. Tom enlève sa veste : il [a chaud|avoir chaud]. Devant un petit restaurant, il y a des tables dehors, au soleil et à l’ombre. Léa demande : « On s’assoit en [terrasse] ? » Tom est d’accord et il choisit une table à l’ombre. Il n’a rien bu depuis ce matin : il [a soif|avoir soif]. Il veut [boire] quelque chose de froid. Léa, elle, n’aime pas les boissons froides, même en plein été. Elle regarde la carte et elle choisit [un thé] à la menthe.',
+  'Un jeune homme arrive avec un carnet et un stylo. C’est le [serveur]. Il sourit et demande : « Vous avez choisi ? » Tom [commande|commander] une limonade bien froide, et Léa son thé à la menthe. Le jeune homme écrit tout dans son carnet, puis il repart vers la cuisine. Puis Léa regarde les gâteaux près de la caisse. Elle n’a rien mangé ce matin : elle [a faim|avoir faim]. Elle prend une tarte aux pommes. Tom lit les prix sur la carte : la tarte coûte neuf euros ! « C’est [cher] ! », dit-il. Léa rit. Après sa tarte, elle prend encore [un café] noir, sans sucre, pour bien se réveiller.',
+  'Une heure plus tard, Tom lève la main et il appelle le serveur : « [L’addition|l’addition], s’il vous plaît ! » Le serveur apporte un petit papier avec les prix. Il y a vingt-deux euros en tout. Tom sort sa carte bancaire. Il demande : « Je peux [payer] par carte ? » Le serveur répond : « Oui, bien sûr. » Léa trouve le serveur très gentil. Elle laisse deux euros sur la table pour lui, en plus du prix : c’est [un pourboire]. Avant de partir, Tom dit : « Cet endroit est super. On revient samedi prochain avec nos amis ? » Léa appelle le restaurant et elle [réserve|réserver] une table pour six personnes.',
+];
+// Une image par scène (décision du 16 décembre 2026) : la scène entière, en largeur, dans le style des dessins du paquet. Aucun mot écrit.
+const svgW = body => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">${body}</svg>`);
+export const DEMO_SCENE_IMAGES = [
+  svgW('<rect width="320" height="180" rx="16" fill="#dff1fb"/><circle cx="40" cy="34" r="16" fill="#ffd98a"/><rect y="140" width="320" height="40" fill="#efe3d0"/><rect x="196" y="40" width="110" height="100" rx="8" fill="#fdebd8"/><rect x="214" y="62" width="34" height="40" rx="6" fill="#cfe7f5"/><rect x="258" y="62" width="34" height="78" rx="6" fill="#b08d6a"/><path d="M150 46l46 22H104z" fill="#f4b6a0"/><path d="M150 46l14 22H136z" fill="#fde0d4"/><path d="M150 66v74" stroke="#a08a72" stroke-width="4"/><ellipse cx="150" cy="140" rx="70" ry="6" fill="#e3d3bb"/><path d="M106 120h24" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M108 120v22M128 120v22" stroke="#c9a27a" stroke-width="4"/><path d="M106 120v-26" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M101 96h12v22h-12z" fill="#7fae8a" rx="3"/><path d="M109.65 93.9V92a14.35 14.35 0 0 1 28.7 0v1.9h-6V90.1h-16.7v3.8z" fill="#2f2a2a"/><path d="M109.75 135.7V120.5a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999-13.299999999999999h1.9a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999 13.299999999999999v15.2z" fill="#9cc9a6"/><circle cx="124" cy="92" r="12.35" fill="#a9714b"/><path d="M111.65 91a12.35 12.35 0 0 1 24.7 0q-6-7-14-7q-8 1-10.7 7z" fill="#2f2a2a"/><circle cx="127.8" cy="93" r="1.71" fill="#3d3a4a"/><circle cx="132.55" cy="97.7" r="2.8499999999999996" fill="#f4a9a0"/><path d="M172 120h24" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M174 120v22M194 120v22" stroke="#c9a27a" stroke-width="4"/><path d="M172 120v-26" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><rect x="120.0" y="112" width="60" height="7" rx="3" fill="#b08d6a"/><path d="M150 118v26" stroke="#b08d6a" stroke-width="5"/><ellipse cx="150" cy="145" rx="16" ry="3" fill="#b08d6a"/><path d="M159 105h14v6a7 7 0 0 1-14 0z" fill="#fff"/><path d="M173 107h3a3 3 0 0 1 0 6h-3" fill="none" stroke="#fff" stroke-width="2"/><path d="M169.65 105.3V92a14.35 14.35 0 0 1 28.7 0v13.299999999999999h-6V90.1h-16.7v15.2z" fill="#7a4b2a"/><path d="M169.75 135.7V120.5a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999-13.299999999999999h1.9a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999 13.299999999999999v15.2z" fill="#c9a3d6"/><circle cx="184" cy="92" r="12.35" fill="#e8c3a0"/><path d="M171.65 91a12.35 12.35 0 0 1 24.7 0q-6-7-14-7q-8 1-10.7 7z" fill="#7a4b2a"/><circle cx="180.2" cy="93" r="1.71" fill="#3d3a4a"/><circle cx="175.45" cy="97.7" r="2.8499999999999996" fill="#f4a9a0"/><ellipse cx="150" cy="146" rx="60" ry="4" fill="#000" opacity=".07"/>'),
+  svgW('<rect width="320" height="180" rx="16" fill="#fdebd8"/><rect y="140" width="320" height="40" fill="#efd9c0"/><rect x="228" y="70" width="80" height="70" rx="8" fill="#f6d2b8"/><path d="M240 70v-12a6 6 0 0 1 6-6h44a6 6 0 0 1 6 6v12" fill="#e7f3ec"/><circle cx="256" cy="64" r="7" fill="#e7a86b"/><circle cx="276" cy="64" r="7" fill="#d98c5f"/><ellipse cx="70" cy="144" rx="26" ry="4" fill="#000" opacity=".07"/><path d="M64 116V140M76 116V140" stroke="#5a5566" stroke-width="7" stroke-linecap="round"/><path d="M54.35 72.1V70a15.65 15.65 0 0 1 31.3 0v2.1h-6V67.9h-19.3v4.2z" fill="#c78b4f"/><path d="M54.25 118.30000000000001V101.5a14.700000000000001 14.700000000000001 0 0 1 14.700000000000001-14.700000000000001h2.1a14.700000000000001 14.700000000000001 0 0 1 14.700000000000001 14.700000000000001v16.8z" fill="#3d3a4a"/><circle cx="70" cy="70" r="13.65" fill="#f1cfae"/><path d="M56.35 69a13.65 13.65 0 0 1 27.3 0q-6-7-14-7q-8 1-13.3 7z" fill="#c78b4f"/><circle cx="74.2" cy="71" r="1.8900000000000001" fill="#3d3a4a"/><circle cx="79.45" cy="76.3" r="3.1500000000000004" fill="#f4a9a0"/><rect x="50" y="88" width="40" height="34" rx="4" fill="#fff" opacity=".0"/><rect x="88" y="92" width="16" height="20" rx="3" fill="#fff"/><path d="M104 96l8-8" stroke="#6b6878" stroke-width="3" stroke-linecap="round"/><rect x="120.0" y="116" width="80" height="7" rx="3" fill="#b08d6a"/><path d="M160 122v26" stroke="#b08d6a" stroke-width="5"/><ellipse cx="160" cy="149" rx="16" ry="3" fill="#b08d6a"/><path d="M116 120h24" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M118 120v22M138 120v22" stroke="#c9a27a" stroke-width="4"/><path d="M116 120v-26" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M182 120h24" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M184 120v22M204 120v22" stroke="#c9a27a" stroke-width="4"/><path d="M182 120v-26" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M117.65 105.3V92a14.35 14.35 0 0 1 28.7 0v13.299999999999999h-6V90.1h-16.7v15.2z" fill="#7a4b2a"/><path d="M117.75 135.7V120.5a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999-13.299999999999999h1.9a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999 13.299999999999999v15.2z" fill="#c9a3d6"/><circle cx="132" cy="92" r="12.35" fill="#e8c3a0"/><path d="M119.65 91a12.35 12.35 0 0 1 24.7 0q-6-7-14-7q-8 1-10.7 7z" fill="#7a4b2a"/><circle cx="135.8" cy="93" r="1.71" fill="#3d3a4a"/><circle cx="140.55" cy="97.7" r="2.8499999999999996" fill="#f4a9a0"/><path d="M175.65 93.9V92a14.35 14.35 0 0 1 28.7 0v1.9h-6V90.1h-16.7v3.8z" fill="#2f2a2a"/><path d="M175.75 135.7V120.5a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999-13.299999999999999h1.9a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999 13.299999999999999v15.2z" fill="#9cc9a6"/><circle cx="190" cy="92" r="12.35" fill="#a9714b"/><path d="M177.65 91a12.35 12.35 0 0 1 24.7 0q-6-7-14-7q-8 1-10.7 7z" fill="#2f2a2a"/><circle cx="186.2" cy="93" r="1.71" fill="#3d3a4a"/><circle cx="181.45" cy="97.7" r="2.8499999999999996" fill="#f4a9a0"/><ellipse cx="162" cy="150" rx="56" ry="4" fill="#000" opacity=".07"/><path d="M146 109l14-8 14 8z" fill="#e7a86b"/><path d="M148 109h24" stroke="#d98c5f" stroke-width="3"/><path d="M171 104h14v6a7 7 0 0 1-14 0z" fill="#fff"/><path d="M185 106h3a3 3 0 0 1 0 6h-3" fill="none" stroke="#fff" stroke-width="2"/><path d="M196 103h8v10h-8z" fill="#fff6a8"/>'),
+  svgW('<rect width="320" height="180" rx="16" fill="#e7f3ec"/><rect y="140" width="320" height="40" fill="#d6e6d9"/><rect x="107.0" y="112" width="86" height="7" rx="3" fill="#b08d6a"/><path d="M150 118v26" stroke="#b08d6a" stroke-width="5"/><ellipse cx="150" cy="145" rx="16" ry="3" fill="#b08d6a"/><path d="M100 120h24" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M102 120v22M122 120v22" stroke="#c9a27a" stroke-width="4"/><path d="M100 120v-26" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M178 120h24" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M180 120v22M200 120v22" stroke="#c9a27a" stroke-width="4"/><path d="M178 120v-26" stroke="#c9a27a" stroke-width="5" stroke-linecap="round"/><path d="M101.65 93.9V92a14.35 14.35 0 0 1 28.7 0v1.9h-6V90.1h-16.7v3.8z" fill="#2f2a2a"/><path d="M101.75 135.7V120.5a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999-13.299999999999999h1.9a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999 13.299999999999999v15.2z" fill="#9cc9a6"/><circle cx="116" cy="92" r="12.35" fill="#a9714b"/><path d="M103.65 91a12.35 12.35 0 0 1 24.7 0q-6-7-14-7q-8 1-10.7 7z" fill="#2f2a2a"/><circle cx="119.8" cy="93" r="1.71" fill="#3d3a4a"/><circle cx="124.55" cy="97.7" r="2.8499999999999996" fill="#f4a9a0"/><path d="M106 112l-14-32" stroke="#a9714b" stroke-width="7" stroke-linecap="round"/><circle cx="91" cy="78" r="5" fill="#a9714b"/><path d="M171.65 105.3V92a14.35 14.35 0 0 1 28.7 0v13.299999999999999h-6V90.1h-16.7v15.2z" fill="#7a4b2a"/><path d="M171.75 135.7V120.5a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999-13.299999999999999h1.9a13.299999999999999 13.299999999999999 0 0 1 13.299999999999999 13.299999999999999v15.2z" fill="#c9a3d6"/><circle cx="186" cy="92" r="12.35" fill="#e8c3a0"/><path d="M173.65 91a12.35 12.35 0 0 1 24.7 0q-6-7-14-7q-8 1-10.7 7z" fill="#7a4b2a"/><circle cx="182.2" cy="93" r="1.71" fill="#3d3a4a"/><circle cx="177.45" cy="97.7" r="2.8499999999999996" fill="#f4a9a0"/><ellipse cx="150" cy="150" rx="60" ry="4" fill="#000" opacity=".07"/><rect x="132" y="98" width="22" height="14" rx="3" fill="#fff"/><path d="M136 103h14M136 107h9" stroke="#c9c3d6" stroke-width="2"/><rect x="158" y="100" width="18" height="12" rx="2" fill="#7fb3d9"/><rect x="158" y="103" width="18" height="3" fill="#3d3a4a"/><circle cx="168" cy="109" r="4" fill="#e8c35a"/><circle cx="176" cy="109" r="4" fill="#d9b04a"/><ellipse cx="266" cy="144" rx="26" ry="4" fill="#000" opacity=".07"/><path d="M260 118V140M272 118V140" stroke="#5a5566" stroke-width="7" stroke-linecap="round"/><path d="M251.0 74.0V72a15.0 15.0 0 0 1 30.0 0v2.0h-6V70.0h-18.0v4.0z" fill="#c78b4f"/><path d="M251.0 118.0V102.0a14.0 14.0 0 0 1 14.0-14.0h2.0a14.0 14.0 0 0 1 14.0 14.0v16.0z" fill="#3d3a4a"/><circle cx="266" cy="72" r="13.0" fill="#f1cfae"/><path d="M253.0 71a13.0 13.0 0 0 1 26.0 0q-6-7-14-7q-8 1-12.0 7z" fill="#c78b4f"/><circle cx="262.0" cy="73" r="1.8" fill="#3d3a4a"/><circle cx="257.0" cy="78.0" r="3.0" fill="#f4a9a0"/>'),
 ];
 export function demoDeck() {
   const d = deckFromCSV(DEMO_CSV, 'Au café (A1)', 'fr');
   d.demo = true; d.days = DEMO_DAYS;
   for (const c of d.cards) { if (DEMO_IMAGES[c.word]) c.image = DEMO_IMAGES[c.word]; if (DEMO_IMAGES2[c.word]) c.image2 = DEMO_IMAGES2[c.word]; }
-  d.scenes = DEMO_SCENES;
+  d.scenes = DEMO_SCENES; d.sceneImages = DEMO_SCENE_IMAGES;
   return buildScenes(d);
 }
 

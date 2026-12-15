@@ -16,6 +16,22 @@ const SOLO_HEAD = `DEMANDE AUTONOME : tout ce qu'il te faut est dans ce message.
 // dans deck.js) et l'éléphanteau de l'accueil. Décision du 29 novembre 2026 : le même style doux pour tous les paquets.
 const IMG_STYLE = `Style de Pachynapse, identique pour toutes les images : dessin à plat, doux et simple. Formes pleines et arrondies, sans contour noir, sans dégradé, sans texture, sans relief. Un seul sujet, centré, posé sur une petite ombre ovale. Fond uni pastel aux coins arrondis (pêche clair, vert d'eau, bleu pâle ou lilas clair) ; l'ombre a la couleur du fond, en un peu plus foncé. Trois ou quatre couleurs par image : du blanc et des tons chauds et doux (beige, caramel, brun, vert sauge, rose poudré), jamais de couleur vive. Un animal ou une personne : formes rondes, petit œil noir, joue rose, air calme ; quand plusieurs personnes apparaissent dans le paquet, varie les âges, les couleurs de peau et les silhouettes. Rien de violent ni d'effrayant. N'imite le style d'aucune marque ni d'aucune application connue.`;
 
+// Image d'une scène (décision du 16 décembre 2026) : une seule image, en largeur, qui montre toute la scène. L'enseignant la
+// demande à son IA, une scène à la fois, ou dépose sa propre image. Le texte de la scène vient du paquet : ramené à une ligne.
+export function sceneImagePrompt({ lang = 'fr', text = '' }) {
+  const t = String(text ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
+  const L = lang === 'en' ? 'anglais' : lang === 'es' ? 'espagnol' : 'français';
+  return `${SOLO_HEAD}
+
+Dessine UNE image, au format paysage (16:9), qui illustre la scène ci-dessous, écrite en ${L} pour des étudiants qui apprennent cette langue. L'image montre le lieu, les personnages et l'action principale de toute la scène, pour aider à comprendre l'histoire.
+Aucun mot, aucune lettre, aucun chiffre dans l'image : ni enseigne, ni menu, ni prix, ni bulle.
+Les mêmes personnages ont la même apparence d'une scène à l'autre : si tu as déjà dessiné des scènes de cette histoire dans cette conversation, garde leurs visages, leurs coiffures et leurs vêtements.
+${IMG_STYLE.replace('Un seul sujet, centré, posé sur une petite ombre ovale.', 'Une scène simple, avec peu d\'éléments, lisible sur un écran de téléphone.')}
+
+La scène :
+${t}`;
+}
+
 // Demande 2 (décision du 12 décembre 2026) : elle se suffit à elle-même. L'enseignant peut la coller dans une conversation neuve,
 // ou dans une autre IA que celle qui a écrit les fiches. Pachynapse l'écrit d'après les mots que l'enseignant a cochés : `items`
 // est la liste des cases, dans l'ordre, chacune avec son mot et, s'il existe, ce que l'on doit voir sur le dessin.
@@ -250,14 +266,20 @@ Rédige directement le paquet, sans tableau préalable et sans attendre d'accord
   // Un texte n'est compris sans aide que si l'on en connaît presque tous les mots (Hu et Nation, 2000) : hors du paquet,
   // seulement des mots très courants. Les marques relient chaque mot à sa fiche (deck.js, sceneParts).
   const SM = lang === 'en' ? { a: '« [a coffee] »', b: '« [orders|to order] », « [coffees|a coffee] »' } : lang === 'es' ? { a: '« [un café] »', b: '« [pide|pedir] », « [los cafés|un café] »' } : { a: '« [un café] »', b: '« [commande|commander] », « [les cafés|un café] »' };
-  const nScenes = Math.max(1, Math.round(n / 5)), short = ['A1', 'A2'].includes(level);
+  // Décision du 16 décembre 2026 : des scènes plus longues, un mot du paquet pour 20 mots au moins. La même scène revient un autre
+  // jour avec des trous à la place de ces mots : il faut assez de texte autour pour comprendre, et pour deviner le mot (Hu et Nation,
+  // 2000 ; un contexte riche en indices fait mieux retenir le sens, Webb, 2008). Longueurs et nombre de mots par niveau : choix pratique.
+  const SL = level === 'A1' ? [90, 120, 4, 5] : level === 'A2' ? [100, 140, 5, 6] : [120, 170, 6, 8];
+  const nScenes = Math.max(1, Math.ceil(n / SL[3])), short = ['A1', 'A2'].includes(level);
   const SCENES = `SCÈNES ("scenes")
-Après la dernière fiche, écris "scenes" : environ ${nScenes} courtes scènes en ${target}, où reviennent les mots du paquet. L'étudiant lit une scène une fois qu'il a découvert tous ses mots, et touche un mot pour revoir sa fiche.
-1. Chaque scène reprend 4 à 6 mots du paquet. Chaque mot du paquet apparaît dans au moins une scène.
-2. ${short ? '3 à 6 phrases courtes' : '4 à 8 phrases'}, aux temps du niveau ${level}.
+Après la dernière fiche, écris "scenes" : environ ${nScenes} scènes en ${target}, où reviennent les mots du paquet. L'étudiant lit une scène une fois qu'il a découvert tous ses mots, et touche un mot pour revoir sa fiche. Un autre jour, la même scène revient avec des trous à la place des mots du paquet : il doit pouvoir les retrouver grâce au texte.
+1. Chaque scène fait ${SL[0]} à ${SL[1]} mots et reprend ${SL[2]} à ${SL[3]} mots du paquet : au plus UN mot du paquet pour 20 mots de texte. Chaque mot du paquet apparaît dans au moins une scène.
+2. ${short ? 'Des phrases courtes' : 'Des phrases de longueur variée'}, aux temps du niveau ${level}.
+2b. Autour de chaque mot du paquet, la phrase ou la phrase voisine donne un indice clair (une cause, une conséquence, un contraire, un geste, un lieu), pour qu'un lecteur puisse deviner le mot s'il était effacé. Un seul mot du paquet par phrase.
+2c. Un mot du paquet n'apparaît qu'une fois dans sa scène, entre crochets : jamais une deuxième fois sans crochets, ni sous une forme de la même famille. Dans une même scène, jamais deux mots du paquet de même sens.
 3. En dehors des mots du paquet, seulement des mots très courants qu'un étudiant de niveau ${level} connaît déjà : il doit comprendre presque tout sans aide (au moins 95 mots sur 100). Pas de mot rare.
 4. Une petite histoire suivie, tirée de la vie d'étudiants : les mêmes deux ou trois personnages d'une scène à l'autre, avec des prénoms courts. Chaque phrase est celle qu'un locuteur natif dirait vraiment, grammaticalement irréprochable.
-5. Le contexte aide à comprendre chaque mot du paquet.
+5. Une vraie petite histoire, avec des actions : ni liste de mots, ni phrases sans lien entre elles.
 6. Marques : entoure chaque mot du paquet de crochets, tel qu'il apparaît dans la scène, avec son article s'il en a un : ${SM.a}. Si la forme n'est pas exactement le "word" de sa fiche (verbe conjugué, pluriel, féminin, autre article), écris la forme, une barre verticale, puis le "word" EXACT de la fiche : ${SM.b}. Ne mets entre crochets que des mots du paquet.
 7. Chaque scène est une seule chaîne de texte, sans retour à la ligne et sans guillemet droit.
 Si le paquet est livré en plusieurs blocs, écris "scenes" dans le DERNIER bloc seulement ; dans les autres, écris "scenes":[].`;

@@ -1069,3 +1069,8 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .rjscene u { text-decoration: underline dotted var(--brand) 2px; text-underline-offset: 4px; }
 .rjscene .gap.num { display: inline-block; min-width: 2.6em; text-align: center; font-size: .8em; font-weight: 700; color: var(--ink); border-bottom: 4px solid var(--brand); margin: 0 4px; }
 .rjdown { text-align: center; margin: 2px 0; }
+
+/* Image de la scène : toute la largeur du texte, coins arrondis, jamais plus haute qu'un tiers d'écran. */
+.scene .sceneimg, .scimg .sceneimg { display: block; width: 100%; height: auto; max-height: 34vh; object-fit: contain; border-radius: 14px; margin: .4rem 0 .9rem; background: var(--bg); }
+.scimg { margin: .3rem 0 1rem; }
+.scimg .row { flex-wrap: wrap; gap: 8px; align-items: center; }
