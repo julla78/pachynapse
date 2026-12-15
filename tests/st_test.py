@@ -37,7 +37,7 @@ with sync_playwright() as p:
     start(page, deck)
     page.wait_for_selector('.gaps')
     # 1. En tête de séance, cinq trous numérotés, rien à écouter avant la fin.
-    assert page.locator('.gaps .gap.num').count() == 5 and page.locator('.gaps img.sceneimg').count() == 1, page.inner_text('.gaps')
+    assert page.locator('.gaps .gap.num').count() == 5 and page.locator('.gaps img.sceneimg').count() == 0, page.inner_text('.gaps')      # pas d'image avant les trous : elle soufflerait les mots
     assert page.locator('[data-action=scene-listen]').count() == 0
     assert 'Retrouve ses 5 mots' in page.inner_text('.gaps').replace('\u00a0', ' ')
     page.screenshot(path=f'{out}/st-1-proposition.png')
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     page.evaluate(f"(() => {{ const P = {S}.progress['{deck}']; delete P._scenes.later; }})()")
     start(page, deck); page.wait_for_selector('.gaps')
     page.click('[data-action=gap-start]'); page.wait_for_selector('form[data-submit=gap]')
-    assert page.locator('.gaps .scenetext .gap.cur').count() == 1 and page.locator('.gaps .gapline .gap.cur').count() == 1
+    assert page.locator('.gaps .scenetext .gap.cur').count() == 1 and page.locator('.gaps img.sceneimg').count() == 0 and page.locator('.gaps .gapline .gap.cur').count() == 1
     line = page.inner_text('.gaps .gapline')
     assert 'enlève sa veste' in line and not line.startswith('C’est samedi') and line.rstrip().endswith('.'), line      # la phrase du trou, seule
     box_line, box_field = page.locator('.gapline').bounding_box(), page.locator('input[name=answer]').bounding_box()
@@ -87,7 +87,7 @@ with sync_playwright() as p:
     t = page.inner_text('.gaps')
     assert 'du premier coup : 3 sur 5' in t.replace(' ', ' '), t
     assert page.locator('.gaps mark.gapok').count() == 4 and page.locator('.gaps mark.gapko').count() == 1
-    assert page.locator('[data-action=scene-listen]').count() == 1
+    assert page.locator('[data-action=scene-listen]').count() == 1 and page.locator('.gaps img.sceneimg').count() == 1, 'l’image revient à la fin, avec le texte entier'
     page.screenshot(path=f'{out}/st-5-fin.png')
     # 4. Calendrier : les cinq mots révisés aujourd'hui ; mot raté en boîte 1, revenu dans la file ; personne dans le troupeau.
     st = page.evaluate(f"""(() => {{ const s = {S}.session, P = s.progress, t0 = new Date().setHours(0,0,0,0);

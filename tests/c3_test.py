@@ -88,8 +88,8 @@ with sync_playwright() as p:
         got = page.evaluate(FORCE, ['Tomber dans les pommes', 'type', 3, None]); assert got['type'] == 'type', got
         assert page.locator('.card.study .def').count() >= 1, 'le sens reste affiché'
         page.screenshot(path=f'{out}/c3-3-question-sans-image-{tag}.png')
-        # Contre-épreuve : une image ordinaire reste dans la question.
-        page.evaluate(FORCE, ['Un bateau', 'type', 3, None]); assert page.locator('.card.study img.illus').count() == 1, 'une image ordinaire reste visible'
+        # Depuis le 16 décembre 2026, aucune image dans une question où il faut retrouver le mot (ni_test.py) : une image ordinaire non plus.
+        page.evaluate(FORCE, ['Un bateau', 'type', 3, None]); assert page.locator('.card.study img.illus').count() == 0, 'pas d’image pendant la recherche du mot'
         # Après une réponse fausse, la fiche du retour remontre l'image littérale.
         page.evaluate(FORCE, ['Tomber dans les pommes', 'type', 3, None])
         page.fill('form.typed input[name=answer]', 'tomber dans les poires'); page.click('form.typed button.primary'); until(page, f"!!{S}.feedback")

@@ -56,7 +56,7 @@ with sync_playwright() as p:
 
     # ---- La question : l'image de la forme demandée.
     assert page.evaluate(FORCE, [WORD, 'f']) == 'f'; page.wait_for_selector('.question .formword')
-    assert page.get_attribute('.card img.illus', 'src') == img2, 'au féminin : la serveuse'
+    assert page.locator('.card.study img').count() == 0, 'pas d’image pendant la recherche du mot (16 décembre 2026) : la forme est demandée par écrit'
     assert page.locator('.card .twoforms').count() == 0
     page.screenshot(path=f'{out}/if-1-question-au-feminin.png')
     # Le retour après une erreur : la même image, à côté du mot.
@@ -65,7 +65,9 @@ with sync_playwright() as p:
     assert page.get_attribute('.feedback .recapimg', 'src') == img2, 'retour : l’image de la forme demandée'
     page.screenshot(path=f'{out}/if-1-retour-au-feminin.png')
     assert page.evaluate(FORCE, [WORD, 'm']) == 'm'; page.wait_for_selector('.question .formword')
-    assert page.get_attribute('.card img.illus', 'src') == img1, 'au masculin : le serveur'
+    page.fill('input[data-typed], .typed input, input[type=text]', 'une table'); page.keyboard.press('Enter')
+    page.wait_for_function(f"!!{S}.feedback"); page.wait_for_selector('.feedback .recapimg')
+    assert page.get_attribute('.feedback .recapimg', 'src') == img1, 'retour au masculin : le serveur'
     page.screenshot(path=f'{out}/if-1-question-au-masculin.png')
 
     # ---- 2. Enseignant : la seconde image dans la fiche.
