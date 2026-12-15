@@ -1074,3 +1074,17 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .scene .sceneimg, .scimg .sceneimg { display: block; width: 100%; height: auto; max-height: 34vh; object-fit: contain; border-radius: 14px; margin: .4rem 0 .9rem; background: var(--bg); }
 .scimg { margin: .3rem 0 1rem; }
 .scimg .row { flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* « À faire » sur le titre de « Ma progression » : sauvegarde en retard, ou Safari sur iPhone. */
+.duetag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; font-size: .78rem; font-weight: 700; background: var(--soft); color: var(--soft-ink); }
+
+/* Courbe de l'oubli (Règles du jeu, « Pourquoi cette méthode ») : couleurs de l'appli, texte lisible en thème clair et sombre. */
+.rjcurve .ax { fill: none; stroke: var(--line); stroke-width: 2; }
+.rjcurve .off { fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-dasharray: 5 5; stroke-linecap: round; }
+.rjcurve .on { fill: none; stroke: var(--brand); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.rjcurve .lb { font: 600 10px Nunito, sans-serif; fill: var(--muted); }
+.rjlegend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; justify-content: center; margin: 8px 0 0; font-size: .9rem; }
+.rjlegend .it { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rjlegend .k { display: inline-block; width: 22px; height: 0; border-top: 3.5px solid var(--brand); border-radius: 2px; }
+.rjlegend .k.off { border-top: 2.5px dashed var(--muted); }
+.rjsrc { margin: 6px 0 0; font-size: .8rem; color: var(--muted); text-align: center; }

@@ -886,14 +886,22 @@ function rjClip(L) {
 // jours, les touches d'accents, les pastilles à cocher, le signe « attention ») : elle suit le thème clair ou sombre et ne
 // vieillit pas comme une capture d'écran. Elle est décorative : le texte dit déjà tout, les lecteurs d'écran ne la lisent pas.
 const RJ_COPY = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="12" rx="3.5"/><path d="M15.5 5.2A3 3 0 0 0 13 4H7.5A3.5 3.5 0 0 0 4 7.5V14a3 3 0 0 0 1.4 2.5"/></svg>';
-const RJ_KEYS = ['é', 'è', 'ç', 'ñ', 'ü'], RJ_BACK = [0, 1, 3, 7];      // huit jours ; le mot revient les jours 1, 2, 4 et 8 : de plus en plus loin
-const rjDays = () => { const x = i => 24 + i * 36;
-  return `<svg class="rjsvg" viewBox="0 0 300 60" role="presentation"><path class="l" d="M10 48H290"/>${Array.from({ length: 8 }, (_, i) => `<circle class="d${RJ_BACK.includes(i) ? ' on' : ''}" cx="${x(i)}" cy="48" r="${RJ_BACK.includes(i) ? 4 : 3}"/>`).join('')}
-    ${RJ_BACK.map(i => `<g class="p" transform="translate(${x(i) - 11.5} 6) scale(.88)">${PRINT}</g>`).join('')}</svg>`; };
+const RJ_KEYS = ['é', 'è', 'ç', 'ñ', 'ü'];
+// « Pourquoi cette méthode » (16 décembre 2026) : la courbe de l'oubli, sans révision et avec des révisions espacées (jours 1, 2, 4
+// et 8, comme les empreintes). C'est un SCHÉMA, pas des données : sa forme suit la courbe d'Ebbinghaus (1885), reproduite par
+// Murre et Dros (2015), et l'effet des révisions espacées (méta-analyse de Cepeda et al., 2006). La référence est écrite dessous.
+const RJ_CURVE = { off: 'M40.0 16.0 L42.5 24.3 L45.0 31.7 L47.4 38.3 L49.9 44.2 L52.4 49.6 L54.9 54.3 L57.4 58.6 L59.8 62.4 L62.3 65.8 L64.8 68.8 L67.3 71.5 L69.8 74.0 L72.2 76.2 L74.7 78.1 L77.2 79.9 L79.7 81.4 L82.2 82.8 L84.6 84.1 L87.1 85.2 L89.6 86.2 L92.1 87.1 L94.6 87.9 L97.0 88.6 L99.5 89.3 L102.0 89.8 L104.5 90.3 L107.0 90.8 L109.4 91.2 L111.9 91.6 L114.4 91.9 L116.9 92.2 L119.4 92.5 L121.8 92.7 L124.3 92.9 L126.8 93.1 L129.3 93.3 L131.8 93.4 L134.2 93.6 L136.7 93.7 L139.2 93.8 L141.7 93.9 L144.2 94.0 L146.6 94.1 L149.1 94.1 L151.6 94.2 L154.1 94.2 L156.6 94.3 L159.0 94.3 L161.5 94.4 L164.0 94.4 L166.5 94.4 L169.0 94.5 L171.4 94.5 L173.9 94.5 L176.4 94.5 L178.9 94.6 L181.4 94.6 L183.8 94.6 L186.3 94.6 L188.8 94.6 L191.3 94.6 L193.8 94.6 L196.2 94.6 L198.7 94.7 L201.2 94.7 L203.7 94.7 L206.2 94.7 L208.6 94.7 L211.1 94.7 L213.6 94.7 L216.1 94.7 L218.6 94.7 L221.0 94.7 L223.5 94.7 L226.0 94.7 L228.5 94.7 L231.0 94.7 L233.4 94.7 L235.9 94.7 L238.4 94.7 L240.9 94.7 L243.4 94.7 L245.8 94.7 L248.3 94.7 L250.8 94.7 L253.3 94.7 L255.8 94.7 L258.2 94.7 L260.7 94.7 L263.2 94.7 L265.7 94.7 L268.2 94.7 L270.6 94.7 L273.1 94.7 L275.6 94.7 L278.1 94.7 L280.6 94.7 L283.0 94.7 L285.5 94.7 L288.0 94.7', on: 'M40.0 16.0 L40.6 17.6 L41.2 19.1 L41.9 20.7 L42.5 22.2 L43.1 23.7 L43.7 25.1 L44.3 26.6 L45.0 28.0 L45.6 29.4 L46.2 30.7 L46.8 32.1 L47.4 33.4 L48.1 34.7 L48.7 36.0 L49.3 37.2 L49.9 38.5 L50.5 39.7 L51.2 40.9 L51.8 42.1 L52.4 43.2 L53.0 44.3 L53.6 45.5 L54.3 46.6 L54.9 47.6 L55.5 48.7 L56.1 49.8 L56.7 50.8 L57.4 51.8 L58.0 52.8 L58.6 53.8 L59.2 54.7 L59.8 55.7 L60.5 56.6 L61.1 57.5 L61.7 58.4 L62.3 59.3 L62.9 60.2 L63.6 61.0 L64.2 61.9 L64.8 62.7 L64.8 16.0 L64.8 16.0 L65.4 16.8 L66.0 17.6 L66.7 18.4 L67.3 19.1 L67.9 19.9 L68.5 20.7 L69.1 21.4 L69.8 22.2 L70.4 22.9 L71.0 23.7 L71.6 24.4 L72.2 25.1 L72.9 25.9 L73.5 26.6 L74.1 27.3 L74.7 28.0 L75.3 28.7 L76.0 29.4 L76.6 30.1 L77.2 30.7 L77.8 31.4 L78.4 32.1 L79.1 32.7 L79.7 33.4 L80.3 34.1 L80.9 34.7 L81.5 35.3 L82.2 36.0 L82.8 36.6 L83.4 37.2 L84.0 37.9 L84.6 38.5 L85.3 39.1 L85.9 39.7 L86.5 40.3 L87.1 40.9 L87.7 41.5 L88.4 42.1 L89.0 42.6 L89.6 43.2 L89.6 16.0 L89.6 16.0 L90.8 16.8 L92.1 17.6 L93.3 18.4 L94.6 19.1 L95.8 19.9 L97.0 20.7 L98.3 21.4 L99.5 22.2 L100.8 22.9 L102.0 23.7 L103.2 24.4 L104.5 25.1 L105.7 25.9 L107.0 26.6 L108.2 27.3 L109.4 28.0 L110.7 28.7 L111.9 29.4 L113.2 30.1 L114.4 30.7 L115.6 31.4 L116.9 32.1 L118.1 32.7 L119.4 33.4 L120.6 34.1 L121.8 34.7 L123.1 35.3 L124.3 36.0 L125.6 36.6 L126.8 37.2 L128.0 37.9 L129.3 38.5 L130.5 39.1 L131.8 39.7 L133.0 40.3 L134.2 40.9 L135.5 41.5 L136.7 42.1 L138.0 42.6 L139.2 43.2 L139.2 16.0 L139.2 16.0 L141.7 16.8 L144.2 17.6 L146.6 18.4 L149.1 19.1 L151.6 19.9 L154.1 20.7 L156.6 21.4 L159.0 22.2 L161.5 22.9 L164.0 23.7 L166.5 24.4 L169.0 25.1 L171.4 25.9 L173.9 26.6 L176.4 27.3 L178.9 28.0 L181.4 28.7 L183.8 29.4 L186.3 30.1 L188.8 30.7 L191.3 31.4 L193.8 32.1 L196.2 32.7 L198.7 33.4 L201.2 34.1 L203.7 34.7 L206.2 35.3 L208.6 36.0 L211.1 36.6 L213.6 37.2 L216.1 37.9 L218.6 38.5 L221.0 39.1 L223.5 39.7 L226.0 40.3 L228.5 40.9 L231.0 41.5 L233.4 42.1 L235.9 42.6 L238.4 43.2 L238.4 16.0 L238.4 16.0 L239.6 16.2 L240.9 16.4 L242.1 16.6 L243.4 16.8 L244.6 17.0 L245.8 17.2 L247.1 17.4 L248.3 17.6 L249.6 17.8 L250.8 18.0 L252.0 18.2 L253.3 18.4 L254.5 18.6 L255.8 18.8 L257.0 19.0 L258.2 19.1 L259.5 19.3 L260.7 19.5 L262.0 19.7 L263.2 19.9 L264.4 20.1 L265.7 20.3 L266.9 20.5 L268.2 20.7 L269.4 20.9 L270.6 21.1 L271.9 21.3 L273.1 21.4 L274.4 21.6 L275.6 21.8 L276.8 22.0 L278.1 22.2 L279.3 22.4 L280.6 22.6 L281.8 22.8 L283.0 22.9 L284.3 23.1 L285.5 23.3 L286.8 23.5 L288.0 23.7', rev: [64.8, 89.6, 139.2, 238.4] };
+const rjCurve = r => `<svg class="rjsvg rjcurve" viewBox="0 -12 300 162" role="presentation">
+    <path class="ax" d="M40 12V112H292"/><text class="lb" x="36" y="-2" text-anchor="start">${esc(r('rjCurveY'))}</text><text class="lb" x="292" y="128" text-anchor="end">${esc(r('rjCurveX'))}</text>
+    <path class="off" d="${RJ_CURVE.off}"/><path class="on" d="${RJ_CURVE.on}"/>
+    ${RJ_CURVE.rev.map(x => `<g class="p" transform="translate(${x - 8} 120) scale(.62)">${PRINT}</g>`).join('')}
+  </svg>
+  <p class="rjlegend"><span class="it"><span class="k on"></span>${esc(r('rjCurveOn'))}</span><span class="it"><span class="k off"></span>${esc(r('rjCurveOff'))}</span></p>
+  <p class="rjsrc">${esc(r('rjCurveSrc'))}</p>`;
 const RJ_ART = [
   () => trunkBar(60, '', ''),
   () => `<div class="rjages">${[1, 2, 3, 4, 5].map(k => mascot(22 + 6 * k, '', k)).join('')}</div>`,
-  rjDays,
+  rjCurve,
   r => `<div class="rjkeys">${RJ_KEYS.map(k => `<span class="key">${k}</span>`).join('')}</div>
     <p class="rjhint"><span>${esc(String(r('rjExPhrase')).split(' ').map(w => w[0] + '…').join(' '))}</span><span class="rjto">→</span><b>${esc(r('rjExPhrase'))}</b></p>`,
   r => { const [a, w, z] = r('rjExScene'); return `<p class="rjscene"><span>${esc(a)}</span><u>${esc(w)}</u><span>${esc(z)}</span></p><p class="rjto rjdown">↓</p><p class="rjscene"><span>${esc(a)}</span><span class="gap num">1</span><span>${esc(z)}</span></p>`; },
@@ -2254,7 +2262,10 @@ async function applyBackup() {
 function backupView() {
   if (S.sandbox) return `<p class="toolrow sethint">${ICON.save} ${t('sbNoBackup')}</p>`;
   const days = S.savedAt ? Math.floor((Date.now() - S.savedAt) / 86400000) : -1, late = hasProgress() && (days < 0 || days >= 14);
-  return `<details class="card settings backup" data-k="bk"${late || iosSafari() || S.pendingBackup ? ' open' : ''}><summary>${ICON.save} ${t('bkTitle')}</summary>
+  // Fermé par défaut (décision du 16 décembre 2026) : une sauvegarde en retard, ou Safari sur iPhone (qui peut effacer les données d'un
+  // site inutilisé), ne l'ouvrent plus ; une mention « À faire » sur le titre suffit à le signaler.
+  const due = late || iosSafari();
+  return `<details class="card settings backup" data-k="bk"${S.pendingBackup ? ' open' : ''}><summary>${ICON.save} ${t('bkTitle')}${due ? ` <span class="duetag">${t('bkDue')}</span>` : ''}</summary>
       <p class="sethint">${t('bkIntro')}</p>
       ${iosSafari() ? `<p class="banner warn">${t('bkIos')}</p>` : ''}
       ${late ? `<p class="banner warn">${days < 0 ? t('bkNever') : t('bkLate', days)}</p>` : days >= 0 ? `<p class="sethint">${t('bkWhen', days)}</p>` : ''}
