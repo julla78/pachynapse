@@ -144,7 +144,7 @@ t('activités : une forme par boîte, du choix à la réponse écrite', () => {
       assert.ok(a.chunks.length >= 3 && a.chunks.length <= 4, 'niveau A : quatre morceaux au plus');
     }
     if (a.type === 'situation-type') { assert.equal(a.cloze.text, c.examples[0].replace(/’/g, "'")); assert.equal(a.situation, c.situation); }
-    assert.equal(a.gated, box === 2 && !odd, 'rappel de tête avant les choix en boîte 2');
+    assert.equal(a.gated, box <= 2 && !odd, 'rappel de tête avant les choix, dès la boîte 1 (14 décembre 2026)');
   }
   const b1 = deckFromCSV(DEMO_CSV, 'Démo', 'fr', 'B1');
   assert.equal(buildActivity(b1, b1.cards[0], 1, rnd).options.length, 4, 'quatre options à partir de B1');
@@ -1510,7 +1510,7 @@ t('15b : tous les mots vus dans le temps imparti, quel que soit le pas et malgr�
 t('15b : niveau A1, mots vus en classe, choisir le mot puis l’écrire avec aide ; à partir de A2, écrire tout de suite', () => {
   const a1 = planDeck({ level: 'A1' }), P = { _plan: startPlan('mid', 6, T0) }, s = new Session(a1, P, { now: T0, rnd: () => 0.5, plan: { fresh: 3, dueBy: dayEnd(T0) } });
   assert.equal(s.ease, true); assert.ok(s.queue.every(i => i.first && i.force === 'qcm-rev'));
-  const step = s.next(T0); assert.ok(step.activity.options && step.activity.type !== 'type' && !step.activity.gated, 'premier temps : un choix, sans écran de découverte');
+  const step = s.next(T0); assert.ok(step.activity.options && step.activity.type !== 'type' && step.activity.gated, 'premier temps : chercher le mot de tête, puis un choix, sans écran de découverte');
   s.answer(step, true, T0 + 4000); assert.equal(P[step.card.id], undefined, 'le choix réussi ne prouve encore rien : le mot n’est pas né');
   const bonus = s.queue.find(i => i.bonus && i.id === step.card.id); assert.ok(bonus && bonus.force === 'type' && bonus.help === true);
   let b; do { b = s.next(T0 + 9000); if (b.item !== bonus) s.answer(b, true, T0 + 9000); } while (b.item !== bonus);
@@ -1761,7 +1761,7 @@ t('E1 : un mot raté est redemandé de tête, quelques mots plus tard', () => {
   if (rev.type === 'qcm-rev') assert.equal(rev.gated, true, 'rattrapage d’un choix : rappel de tête d’abord');
   const plain = buildActivity(d, c, 2, () => 0.5, { force: 'qcm-rev', contrast: { text: other.bare, id: other.id } });
   if (plain.type === 'qcm-rev') assert.equal(plain.gated, false, 'sans la consigne du rattrapage, rien ne change');
-  const q = buildActivity(d, c, 1, () => 0.5, { force: 'qcm', gate: true }); assert.equal(q.gated, false, 'reconnaître le sens d’un mot affiché : rien à chercher de tête');
+  const q = buildActivity(d, c, 1, () => 0.5, { force: 'qcm', gate: true }); assert.equal(q.gated, true, 'sens d’un mot affiché : on cherche le sens de tête avant les choix (14 décembre 2026)');
 });
 
 t('E1 : chronomètre du premier essai écrit, à part des autres étapes', async () => {
@@ -3195,6 +3195,36 @@ t('relecture de sécurité du lot Simplification : listes bornées, grille born�
   for (const bad of ['data:image/png;BASE64,AAAA" onerror="x', 'data:image/png; base64,AAAA" x', 'data:image/png;' + 'a'.repeat(90) + ';base64,AAAA" x', 'data:image/png,AAAA" onerror="x', 'data:image/svg+xml,<svg onload=x>', 'data:image/png;base64,AAAA\nBBBB', 'data:image/png,AA AA']) assert.equal(safeUrl(bad), '', bad.slice(0, 50));
   assert.equal(safeUrl('data:image/svg+xml,%3Csvg%3E%3C/svg%3E'), 'data:image/svg+xml,%3Csvg%3E%3C/svg%3E'); assert.equal(safeUrl('data:image/PNG;Base64,AAAA'), 'data:image/PNG;Base64,AAAA'); assert.equal(safeUrl('data:audio/webm;codecs=opus;base64,AAAA'), 'data:audio/webm;codecs=opus;base64,AAAA');
   assert.ok(demoDeck().cards.every(c => !c.image || safeUrl(c.image) === c.image) && demoDeck().cards.filter(c => c.image).length >= 10, 'les dessins de la démonstration passent tous');
+});
+
+t('éléphanteau : il naît à la première réussite, pas à la découverte, et ne disparaît plus (14 décembre 2026)', () => {
+  const d = sorted(demoDeck()), [a, b, c] = d.cards, P = {}, now = Date.UTC(2026, 11, 14, 9);
+  const s = new Session(d, P, { now, rnd: () => 0.5, maxNew: 3 });
+  let step; do { step = s.next(now); } while (step && !step.intro);
+  assert.ok(step && P[step.card.id]?.seen, 'la fiche de découverte enregistre le mot comme vu');
+  assert.equal(summary(d, P, now).animals.length, 0, 'découvert, pas encore d’éléphanteau');
+  P[a.id] = { seen: true, box: 1, born: now }; P[b.id] = { seen: true, box: 1, born: now }; P[c.id] = { seen: true, box: 1, born: now };
+  P[a.id] = review(P[a.id], 'good', now); P[b.id] = review(P[b.id], 'again', now); P[c.id] = review(P[c.id], 'hard', now);
+  const ids = summary(d, P, now).animals.map(x => x.id);
+  assert.ok(ids.includes(a.id) && ids.includes(c.id), 'réussi, même avec aide : il naît');
+  assert.ok(!ids.includes(b.id), 'raté : pas encore né');
+  P[a.id] = review(review(P[a.id], 'again', now + 86400000), 'again', now + 2 * 86400000);
+  assert.equal(P[a.id].box, 1); assert.ok(summary(d, P, now).animals.some(x => x.id === a.id && x.box === 1), 'oublié : il rajeunit, il ne disparaît pas');
+  assert.equal(cleanState15(P[a.id], now + 3 * 86400000).hatched, true, 'le drapeau passe la sauvegarde');
+  assert.equal(cleanState15({ seen: false, hatched: true }, now).hatched, undefined, 'jamais sur une fiche non vue');
+  assert.ok(summary(d, { [a.id]: { seen: true, box: 3, born: now } }, now).animals.length === 1, 'ancienne progression : boîte 2 ou plus vaut naissance');
+});
+t('premier jour : la phrase à trous qui suit le premier choix commence aussi par une recherche de tête', () => {
+  const d = sorted(demoDeck()), P = {}, now = Date.UTC(2026, 11, 14, 9);
+  const s = new Session(d, P, { now, rnd: () => 0.5, maxNew: 3 });
+  let step, seen = 0;
+  while ((step = s.next(now)) && seen < 40) {
+    seen++;
+    if (step.intro) continue;
+    if (step.item.kind === 'quiz' && step.activity.options && !step.item.contrast && !step.activity.listen) assert.equal(step.activity.gated, true, `${step.activity.type} de « ${step.card.word} » : de tête d’abord`);
+    if (step.item.kind === 'quiz') s.answer(step, true, now, {}); else break;
+  }
+  assert.ok(seen > 5);
 });
 
 await Promise.all(pending);

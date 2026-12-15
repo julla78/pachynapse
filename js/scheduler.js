@@ -37,6 +37,9 @@ export function review(state, grade, now = Date.now()) {
     fsrs: { ...card, due: card.due.getTime(), last_review: card.last_review ? card.last_review.getTime() : now },
     lastOk: grade !== 'again',
   };
+  // L'éléphanteau naît à la première réussite (décision du 14 décembre 2026) : la fiche de découverte ne fait naître
+  // personne, c'est le premier effort de mémoire réussi qui compte. Une fois né, il ne disparaît plus : il rajeunit.
+  if (grade !== 'again' || state?.hatched === true) out.hatched = true;
   // Confirmation d'un mot prouvé au positionnement (recheck), ou mot déjà su réussi de nouveau : trente-cinq jours au moins.
   if ((state?.known === true || state?.recheck === true) && grade === 'good') { out.known = true; out.box = Math.max(out.box, HERD_BOX); out.fsrs.due = Math.max(out.fsrs.due, now + KNOWN_DAYS * DAY); }
   // Mot prouvé redemandé (recheck) et réussi seulement avec une aide ou une hésitation : il redevient un mot ordinaire et
@@ -49,6 +52,9 @@ export const isNew = st => !st || !st.seen;
 export const isDue = (st, now = Date.now()) => !!st?.seen && (!st.fsrs || st.fsrs.due <= now);
 export const inHerd = st => !!st?.seen && (st.box ?? 1) >= HERD_BOX;
 export const boxOf = st => (isNew(st) ? 0 : st.box ?? 1);
+// Le mot a-t-il son éléphanteau ? Né à la première réussite. Une fiche en boîte 2 ou plus a forcément réussi une fois
+// (une progression enregistrée avant le 14 décembre 2026 n'a pas le drapeau).
+export const hatched = st => !isNew(st) && (st.hatched === true || (st.box ?? 1) >= 2);
 export const dueInDays = (st, now = Date.now()) => (st?.fsrs ? Math.max(0, Math.round((st.fsrs.due - now) / DAY)) : 0);
 
 // Un grand paquet est découpé en étapes d'une dizaine de mots, pour que l'objectif visible reste proche.
@@ -72,7 +78,7 @@ export function summary(deck, progress, now = Date.now()) {
   for (const c of deck.cards) {
     const st = progress[c.id], b = boxOf(st);
     boxes[b]++; sum += b;
-    if (b > 0) animals.push({ id: c.id, word: c.word, box: b });
+    if (hatched(st)) animals.push({ id: c.id, word: c.word, box: b });
     if (isDue(st, now)) due++;
     if (inHerd(st)) herd++;
     else if (b > 0 && (!closest || b > closest.box)) closest = { word: c.word, box: b };

@@ -23,6 +23,7 @@ export function cleanState(st, now = Date.now()) {
   if (!st || typeof st !== 'object') return null;
   const out = { seen: !!st.seen, box: Math.round(num(st.box, 1, 5, 1)), lastOk: !!st.lastOk };
   if (Number.isFinite(+st.born)) out.born = Math.max(0, Math.min(+st.born, now));
+  if (st.hatched === true && out.seen) out.hatched = true;      // éléphanteau né (première réussite)
   if (st.fsrs && typeof st.fsrs === 'object') {
     out.fsrs = {};
     for (const [k, v] of Object.entries(st.fsrs)) if (KEY.test(k) && !BAD.includes(k) && Number.isFinite(+v) && typeof v !== 'boolean' && v !== null && v !== '') out.fsrs[k] = +v;

@@ -1,7 +1,7 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
 import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
-import { summary, boxOf, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
+import { summary, boxOf, hatched, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
 import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
@@ -480,7 +480,7 @@ function helpFor(deck) {
 
 // ---------- Accueil ----------
 
-// Le troupeau : un éléphanteau naît à chaque mot découvert et grandit de la boîte 1 à la boîte 5.
+// Le troupeau : un éléphanteau naît à la première réussite sur un mot (pas à sa découverte) et grandit de la boîte 1 à la boîte 5.
 // La prairie montre les éléphants de l'étape en cours : dix au plus, assez grands pour qu'on voie leur âge.
 function prairie(d, s, hop = [], sleeping = false, link = false) {
   const [from, to] = s.stage.bounds[s.stage.index - 1], ids = new Set(d.cards.slice(from, to).map(c => c.id));
@@ -837,10 +837,10 @@ function deckCard(d) {
 function herdView() {
   const d = S.decks.find(x => x.id === S.herdId), P = S.progress[d.id], s = summary(d, P), ages = t('ageNames');
   const stages = s.stage.bounds.map(([a, b], i) => {
-    const cards = d.cards.slice(a, b), seen = cards.filter(c => boxOf(P[c.id]) > 0);
+    const cards = d.cards.slice(a, b), seen = cards.filter(c => hatched(P[c.id]));
     if (!seen.length && i > s.stage.index - 1) return '';
     return `<section class="card"><h2>${t('stageN', i + 1)} ${(P._stages || {})[i + 1] ? tusks(26) : ''}</h2><ul class="herdlist">${seen.map(c => `<li>${mascot(54, 'idle', boxOf(P[c.id]))}<b lang="${d.lang}">${esc(c.bare)}</b><span class="vh">${ages[boxOf(P[c.id]) - 1]}</span></li>`).join('')}</ul>
-      ${cards.length > seen.length ? `<p class="meta">${t('toDiscover', cards.length - seen.length)}</p>` : ''}</section>`;
+      ${cards.length > seen.length ? `<p class="meta">${t('notHatched', cards.length - seen.length)}</p>` : ''}</section>`;
   }).join('');
   return `<button class="link" data-action="home">← ${t('back')}</button>
     <h1>${t('herdView')}</h1><p class="lead" lang="${d.lang}">${esc(d.name)}</p>
@@ -2503,7 +2503,8 @@ function activityView(step, lang) {
   const selfRow = `<p class="askline">${t(a.type === 'speak' ? 'selfSpeak' : a.type === 'recall' ? 'selfRecall' : 'selfSentence')}</p><div class="row felt"><button class="primary" data-action="self" data-v="good">${t('selfGood')}</button><button class="secondary" data-action="self" data-v="again">${t('selfAgain')}</button></div>
     ${a.type === 'recall' ? '' : `<button type="button" class="link" data-action="self-retry">${t(a.type === 'speak' ? 'speakRetry' : 'sentenceRetry')}</button>`}`;
   // Rappel de tête : l'étudiant cherche d'abord sa réponse, les choix n'arrivent qu'ensuite pour la vérifier.
-  const gate = () => `<div class="gate"><p>${t('gateWord')}</p>
+  // Choisir le sens d'un mot montré (qcm) : c'est le sens qu'on cherche de tête, pas le mot.
+  const gate = () => `<div class="gate"><p>${t(a.type === 'qcm' ? 'gateSense' : 'gateWord')}</p>
     <div class="row"><button class="primary" data-action="reveal" autofocus>${t('reveal')}</button>${skip}</div></div>`;
   const choice = () => (a.gated && !S.gate && !fb ? gate() : options());
   // veil : image littérale, jamais dans le corps d'une question (qIllus, qPic : les images d'une question). Après la réponse,
@@ -2511,7 +2512,7 @@ function activityView(step, lang) {
   const veil = literal(card), qIllus = () => (veil ? '' : illus(card, a)), qPic = () => (veil ? '' : pic(card, a));
   const hint = `<div class="hint"><span class="tag">${t('hint')}</span>${face(card, a) && !veil ? `<img class="hintimg" src="${esc(face(card, a))}" alt="">` : ''}${sense(card, lang, 'hintdef')}</div>`;
   let body;
-  if (a.type === 'qcm') body = `<p class="question">${t('qMeaning')}</p><h2 class="word" lang="${lang}">${esc(card.bare)} ${listenBtn(card)}</h2>${options()}`;
+  if (a.type === 'qcm') body = `<p class="question">${t('qMeaning')}</p><h2 class="word" lang="${lang}">${esc(card.bare)} ${listenBtn(card)}</h2>${choice()}`;
   else if (a.type === 'listen') body = `<p class="question">${t('qListen')}</p>${ear}${fb ? `<h2 class="word" lang="${lang}">${esc(card.bare)}</h2>` : ''}${options()}${quiet}`;
   else if (a.type === 'speak') {
     // Oral : l'étudiant dit la phrase entière, qu'il a sous les yeux ; il écoute ensuite le modèle, compare avec sa voix,

@@ -25,3 +25,9 @@ def _next(self, selector, **kw):
         except Exception: pass
     return _click(self, selector, **kw)
 Page.click = _next
+
+# 3. Depuis le 14 décembre 2026, le premier choix d'un mot commence lui aussi par « cherche d'abord de tête » (bouton
+#    « J'ai ma réponse en tête »). Les parcours écrits avant cette date visent ce qui suit cet écran : AUTO_REVEAL, posé
+#    sur un contexte (ctx.add_init_script(AUTO_REVEAL)), touche ce bouton dès qu'il paraît. gt_test.py vérifie l'écran lui-même.
+AUTO_REVEAL = """(() => { const go = () => { const b = document.querySelector('.gate [data-action=reveal]'); if (b) b.click(); };
+  new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""

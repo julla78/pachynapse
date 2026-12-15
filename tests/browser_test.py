@@ -246,7 +246,12 @@ with sync_playwright() as p:
 
     # la progression survit à un rechargement
     page.reload(); page.wait_for_selector('.deck')
-    assert page.locator('.deck').first.locator('.prairie .ele').count() == 3, 'trois éléphanteaux attendus après la première session'
+    # Depuis le 14 décembre 2026, un éléphanteau naît à la première réussite, pas à la découverte : autant d'éléphanteaux
+    # que de mots réussis au moins une fois. Cette première session est jouée tout en erreurs (play(right=False)) : trois
+    # mots découverts, aucun éléphanteau, et la prairie dit quand naît le premier.
+    seen = page.evaluate("(() => { const S = window.__pachynapse.state, d = S.decks[0], P = S.progress[d.id] || {}; return d.cards.filter(c => P[c.id]?.seen).length; })()")
+    assert seen == 3 and page.locator('.deck').first.locator('.prairie .ele').count() == 0, f'mots vus : {seen} (3 attendus), aucun éléphanteau'
+    assert 'première bonne réponse' in page.inner_text('.deck .prairie').replace('\u00a0', ' ')
 
     # espace enseignant : tutoriel, modèles, import du CSV réel
     page.click('[data-action=teacher]'); page.wait_for_selector('[data-action=tuto-start]')
@@ -436,6 +441,9 @@ with sync_playwright() as p:
     for _ in range(3): page.click('[data-action=next]')
     assert page.evaluate("window.__pachynapse.step.activity.options.length") == 4, 'B1 : quatre options'
     ans = page.evaluate("window.__pachynapse.step.activity.answer"); cid = page.evaluate("window.__pachynapse.step.card.id")
+    # Depuis le 14 décembre 2026, ce premier choix commence par « cherche d'abord le sens dans ta tête ».
+    assert page.locator('.gate [data-action=reveal]').count() == 1 and not page.locator('.option').count(), 'premier choix : de tête d’abord'
+    page.click('.gate [data-action=reveal]')
     page.locator('.option', has_text=ans).click(); page.screenshot(path=f'{out}/felt.png', full_page=True)
     assert page.locator('[data-action=felt]').count() == 3
     page.click('[data-action=felt][data-v=lucky]')

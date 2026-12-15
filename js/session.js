@@ -652,7 +652,10 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     const a = type && make[type]?.();
     if (!a) continue;
     // gated : l'étudiant cherche d'abord la réponse de tête, les choix n'apparaissent qu'ensuite.
-    const gated = !!a.options && type !== 'qcm' && type !== 'situation' && type !== 'listen' && (gate || (!contrast && box >= 2 && !force));
+    // Dès la boîte 1 (décision du 14 décembre 2026) : le premier choix après la fiche de découverte commence lui aussi par
+    // une recherche de tête. Choisir parmi des propositions ne sollicite que la reconnaissance ; chercher d'abord dans sa
+    // mémoire en fait un vrai rappel, sans rien écrire ni ajouter d'échec visible.
+    const gated = !!a.options && type !== 'situation' && type !== 'listen' && (gate || (!contrast && !force));
     return { type, cardId: card.id, gated, rank, ...a, ...(a.accepted && byInitials(a.accepted[0]) ? { aided: true, aid: opening ? 'opening' : 'initials' } : {}), ...nthOf(type, a), ...left(type, a) };
   }
   // Aucune forme de l'échelle n'est possible en respectant la règle des catégories (fiche seule de sa catégorie) :
@@ -736,7 +739,7 @@ export class Session {
     // au moins deux autres étapes séparent chaque mot de sa première question.
     // Mots déjà vus en classe : la leçon a tenu lieu de découverte. La première question est donc un rappel écrit, à
     // distance de la rencontre du mot ; si la fiche ne peut pas être écrite, l'échelle habituelle la remplace.
-    const intros = this.noIntro ? [] : fresh.map(c => ({ id: c.id, kind: 'intro' })), firsts = fresh.map(c => ({ id: c.id, kind: 'quiz', first: true, ...(this.noIntro ? { force: this.ease ? 'qcm-rev' : 'type' } : {}) }));
+    const intros = this.noIntro ? [] : fresh.map(c => ({ id: c.id, kind: 'intro' })), firsts = fresh.map(c => ({ id: c.id, kind: 'quiz', first: true, ...(this.noIntro ? { force: this.ease ? 'qcm-rev' : 'type', ...(this.ease ? { gate: true } : {}) } : {}) }));
     const news = intros.splice(0, 3);
     while (intros.length) news.push(firsts.shift(), intros.shift());
     news.push(...firsts);
@@ -843,7 +846,7 @@ export class Session {
     this.stats.streak = ok ? this.stats.streak + (activity.aided ? 0 : 1) : 0;
     this.stats.best = Math.max(this.stats.best, this.stats.streak);
     if (ok && this.today.includes(card.id) && !this.tamed.includes(card.id)) {
-      if (item.first && twoStep) this.queue.splice(Math.min(this.queue.length, 3), 0, { id: card.id, kind: 'quiz', retry: true, bonus: true, ...(this.ease ? { force: 'type', help: true } : { force: 'cloze-choice' }) });
+      if (item.first && twoStep) this.queue.splice(Math.min(this.queue.length, 3), 0, { id: card.id, kind: 'quiz', retry: true, bonus: true, ...(this.ease ? { force: 'type', help: true } : { force: 'cloze-choice', gate: true }) });
       else if (!this.waiting.has(card.id) && P[card.id].lastOk) { this.tamed.push(card.id); tamedNow = true; }
     }
     this.lastTamed = tamedNow;
@@ -981,7 +984,7 @@ export class Tour {
     if (item.kind === 'match') return { item, ...matchStep(this.deck, item.ids, this.rnd) };
     if (item.kind === 'bank') return { item, ...bankStep(this.deck, item.ids, this.deck.cards, this.rnd) };
     const card = this.deck.byId[item.id];
-    return { item, card, activity: buildActivity(this.deck, card, item.box, this.rnd, { force: item.force, gate: item.box >= 2 }) };
+    return { item, card, activity: buildActivity(this.deck, card, item.box, this.rnd, { force: item.force, gate: true }) };
   }
   answer(step, ok) { this.stats.answered++; if (ok) this.stats.ok++; return this.progress[step.card.id]; }
   get remaining() { return this.queue.length; }
