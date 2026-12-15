@@ -1003,3 +1003,15 @@ details.tfold.import > form { margin-top: 4px; }
   .imcards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .imcard img { height: 130px; }
 }
+
+/* Scène (15 décembre 2026) : texte suivi, mots du paquet soulignés en pointillé ; le sens s'ouvre dessous. */
+.scene .scenetext p { font-size: 1.1rem; line-height: 1.6; margin: 0 0 .6rem; }
+.scene .nw { white-space: nowrap; }
+.scene .sw { font: inherit; color: inherit; background: none; border: 0; padding: 0 1px; margin: 0; cursor: pointer;
+  text-decoration: underline dotted var(--brand) 2px; text-underline-offset: 4px; border-radius: 4px; }
+.scene .sw[aria-expanded="true"] { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.scene .sw:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.scene .scenegloss { border-left: 4px solid var(--brand); padding: .5rem .75rem; margin: .5rem 0 1rem; background: color-mix(in srgb, var(--brand) 6%, transparent); border-radius: 0 10px 10px 0; }
+.scene .scenegloss .illus { max-height: 120px; width: auto; }
+.scene .sgword { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; font-size: 1.15rem; }
+.scenes-edit .sethint.bad { color: var(--warn); }

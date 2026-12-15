@@ -93,6 +93,7 @@ export function decode(text) {
 }
 const TEXTS = ['word', 'definition', 'situation', 'theme', 'register', 'family', 'ipa', 'pos', 'gender', 'doubt', 'draw'];
 // Plafonds : un paquet démesuré ralentirait chaque ouverture de l'application sur un téléphone.
+export const SCENE_LIMITS = { scenes: 40, text: 1500, marks: 20 };
 export const DECK_LIMITS = { cards: 2000, word: 200, definition: 500, situation: 400, theme: 80, register: 40, family: 80, ipa: 80, pos: 40, gender: 20, doubt: 300, draw: 200, example: 300, examples: 6, trap: 80, traps: 6 };
 // Genre d'un nom, tel que le paquet l'écrit (« m », « masculin », « f », « féminin », « mf » pour un nom qui a les deux).
 export const normGender = v => { const g = plain(String(v || '')).trim(); return /^(mf|m\s*\/\s*f|m et f|epicene|les deux|both|ambos)/.test(g) ? 'mf' : /^m/.test(g) ? 'm' : /^f/.test(g) ? 'f' : ''; };
@@ -446,6 +447,54 @@ export const OK_MAX = 400;
 export const PAIRS_MAX = 600;
 const OK_KEY = /^(?:tr|def|fam|trap):[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}$/;
 export const okKey = (kind, a, b) => `${kind}:${a}:${b}`;
+// Scènes (décision du 15 décembre 2026) : de courts textes où reviennent les mots du paquet, lus APRÈS la découverte de
+// ces mots. Lire un texte après avoir appris ses mots fait mieux apprendre que lire seul (Pellicer-Sánchez, Conklin et
+// Vilkaitė-Lozdienė, 2021) ; lire sans cette préparation apprend peu de mots par rencontre (Webb, Uchihara et Yanagisawa,
+// 2023), et un texte n'est compris que si l'on en connaît presque tous les mots (Hu et Nation, 2000). Un mot du paquet
+// est entouré de crochets : « Je prends [un café]. », ou « [cafés|un café] » quand le texte l'emploie sous une autre forme
+// que celle de la fiche. Au toucher, il ouvre le sens de sa fiche (glose). Ce qui n'est pas une scène lisible est écarté.
+const ARTICLE = /^(?:(?:le|la|les|un|une|des|du|de la|de l'|l'|the|an?|to|el|los|las|unos|unas|lo)\s+|l'|de l')/;
+const sceneKey = w => noAcc(norm(String(w || '').replace(/[’`´]/g, "'"))).replace(ARTICLE, '').trim();
+export const sceneId = text => 's' + hash(String(text));
+// Fiches désignées par une marque : le mot de la fiche, chacune de ses formes (« un serveur / une serveuse »), avec ou sans article.
+function sceneIndex(cards) {
+  const by = new Map();
+  for (const c of cards) for (const f of [c.word, ...String(c.word).split(/\s*\/\s*/)]) for (const k of [noAcc(norm(f)), sceneKey(f)]) if (k && !by.has(k)) by.set(k, c.id);
+  return by;
+}
+// Découpe d'une scène en morceaux : texte simple, ou mot du paquet ({ word, id }). Une marque qui ne désigne aucune fiche
+// reste du texte (le contrôle du paquet la signale), comme des crochets vides ou trop longs.
+export function sceneParts(text, by) {
+  const parts = [], re = /\[([^\[\]|]{1,80})(?:\|([^\[\]|]{1,80}))?\]/g; let at = 0, m, marks = 0;
+  while ((m = re.exec(text))) {
+    const shown = m[1].trim(), id = by.get(noAcc(norm(m[2] || m[1]))) || by.get(sceneKey(m[2] || m[1]));
+    if (m.index > at) parts.push({ text: text.slice(at, m.index) });
+    if (id && shown && marks < SCENE_LIMITS.marks) { parts.push({ text: shown, id }); marks++; } else parts.push({ text: shown, lost: !id ? (m[2] || m[1]).trim() : undefined });
+    at = re.lastIndex;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at) });
+  return parts;
+}
+// Scènes reçues d'un fichier : du texte seulement, borné ; on garde l'ordre et l'on écarte les doublons.
+export function normScenes(v) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(v) ? v : []) {
+    const t = typeof x === 'string' ? x : x && typeof x === 'object' && typeof x.text === 'string' ? x.text : '';
+    const text = t.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, SCENE_LIMITS.text);
+    if (text && !seen.has(text)) { seen.add(text); out.push(text); }
+    if (out.length >= SCENE_LIMITS.scenes) break;
+  }
+  return out;
+}
+
+// Scènes du paquet, découpées : à refaire chaque fois que les scènes ou les fiches changent.
+export function buildScenes(deck) {
+  deck.scenes = normScenes(deck.scenes);
+  const by = sceneIndex(deck.cards);
+  deck.sceneList = deck.scenes.map(text => { const parts = sceneParts(text, by); return { id: sceneId(text), text, parts, ids: [...new Set(parts.filter(p => p.id).map(p => p.id))], lost: parts.filter(p => p.lost).map(p => p.lost) }; });
+  return deck;
+}
+
 export function prepare(deck) {
   deck.name = nameOf(deck.name) || 'Paquet';
   // Niveau absent : on le lit dans le nom (« Logement (A2) ») ; sinon A2 par défaut, et l'import demande de le choisir.
@@ -574,7 +623,7 @@ export function prepare(deck) {
   deck.doubtsSeen = Number.isInteger(deck.doubtsSeen) && deck.doubtsSeen > 0 && deck.doubtsSeen <= DECK_LIMITS.cards ? deck.doubtsSeen : undefined;
   // Table sans prototype : un identifiant forgé (« __proto__ », « constructor ») n'y trouve jamais rien.
   deck.byId = Object.assign(Object.create(null), Object.fromEntries(deck.cards.map(c => [c.id, c])));
-  return deck;
+  return buildScenes(deck);
 }
 
 // Contrôle d'un paquet : ce qu'une machine peut vérifier. La justesse et le naturel des phrases restent à relire.
@@ -669,6 +718,13 @@ export function audit(deck) {
   { const longs = deck.cards.filter(c => !!c.pos && longUnit(kindOf(c))); add('auManyLong', longs.length > 4 && longs.length * 5 > deck.cards.length ? longs : [], false); }
   // Une fiche toujours écrite (expression, mot + préposition) n'a pas besoin de mots pièges : pas de conseil sans action possible.
   add('auNoTraps', deck.cards.filter(c => !(c.distractors || []).length && !(c.pos && !choosable(kindOf(c)))), false);
+  // Scènes (15 décembre 2026). Une marque qui ne désigne aucune fiche est à corriger : le mot reste du texte simple, sans
+  // glose. Des mots absents de toute scène ne sont qu'un conseil : l'étudiant les apprend quand même, sans les lire en contexte.
+  { const L = deck.sceneList || [], lost = L.flatMap(sc => sc.lost);
+    if (lost.length) out.push({ key: 'auSceneLost', cards: [], warn: true, lines: [...new Set(lost)], group: 'fix', args: [lost.length] });
+    const inSome = new Set(L.flatMap(sc => sc.ids));
+    if (L.length) add('auNoScene', deck.cards.filter(c => !inSome.has(c.id)), false);
+    else if (deck.cards.length >= 8) out.push({ key: 'auNoScenes', cards: [], warn: false, group: 'tip', args: [] }); }
   return out;
 }
 
@@ -676,7 +732,7 @@ export function audit(deck) {
 // Un conseil fait de paires compte une fois par paire non écartée ; un autre conseil compte une fois.
 export function auditCounts(deck, items = audit(deck)) {
   const cardsOf = g => new Set(items.filter(a => a.group === g).flatMap(a => a.cards.map(c => c.id))).size;
-  return { fix: cardsOf('fix'), check: cardsOf('check'), tip: items.filter(a => a.group === 'tip').reduce((n, a) => n + (a.pairs ? a.pairs.filter(p => !p.ok).length : a.cards.length ? 1 : 0), 0) };
+  return { fix: cardsOf('fix') + items.filter(a => a.group === 'fix' && !a.cards.length && a.lines?.length).length, check: cardsOf('check'), tip: items.filter(a => a.group === 'tip').reduce((n, a) => n + (a.pairs ? a.pairs.filter(p => !p.ok).length : a.cards.length || a.key === 'auNoScenes' ? 1 : 0), 0) };
 }
 
 // Forme enregistrable d'un paquet (sans les champs calculés).
@@ -686,6 +742,7 @@ export function serialize(deck) {
     id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, doubtsSeen: deck.doubtsSeen, ok: deck.ok, fields: deck.fields, demo: deck.demo,
     cards: deck.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c),   // helpLangs, byId et twins sont recalculés
     trash: deck.trash?.length ? deck.trash.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c) : undefined,
+    scenes: deck.scenes?.length ? [...deck.scenes] : undefined,
   };
 }
 
@@ -728,7 +785,7 @@ export function deckFromJSON(text, name, level, confirmed = false, min = 3) {
     if (!x || !Array.isArray(x.cards)) continue;
     const fresh = x.cards.filter(c => !seen.has(wordId(c)));
     for (const c of x.cards) seen.add(wordId(c));
-    if (d) d.cards.push(...fresh); else d = x;
+    if (d) { d.cards.push(...fresh); if (Array.isArray(x.scenes)) d.scenes = [...(Array.isArray(d.scenes) ? d.scenes : []), ...x.scenes]; } else d = x;
   }
   if (!d) throw new Error('bad-json');
   if (!d || !Array.isArray(d.cards)) throw new Error('empty');
@@ -744,16 +801,16 @@ export function deckFromJSON(text, name, level, confirmed = false, min = 3) {
   })).filter(c => c.definition || Object.keys(c.translations).length);
   if (cards.length < Math.max(1, min)) throw new Error('too-few');
   const nm = nameOf(name || str(d.name) || 'Paquet');
-  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [] });
+  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [], scenes: normScenes(d.scenes ?? d.scènes) });
 }
 // La suite d'un paquet, collée après coup : ses fiches s'ajoutent à la fin, dans l'ordre, sans doublon (même mot). Le paquet
 // garde son nom, sa langue, son niveau et tout ce que l'enseignant y a déjà réglé. Renvoie le paquet et le nombre de fiches ajoutées.
 export function appendCards(deck, text) {
   const more = deckFromJSON(text, deck.name, deck.level, false, 1), have = new Set(deck.cards.map(wordId)), ids = new Set(deck.cards.map(c => c.id));
   const fresh = more.cards.filter(c => !have.has(wordId(c))).map(({ clozes, neighbours, bare, key, echoes, ...c }) => (ids.has(c.id) ? { ...c, id: undefined } : c));
-  if (!fresh.length) return { deck, added: 0 };
+  if (!fresh.length && !more.scenes.length) return { deck, added: 0 };
   const { cards, ...rest } = serialize(deck);
-  return { deck: prepare({ ...rest, cards: [...cards, ...fresh] }), added: fresh.length };
+  return { deck: prepare({ ...rest, cards: [...cards, ...fresh], scenes: [...(rest.scenes || []), ...more.scenes] }), added: fresh.length };
 }
 
 // Paquet de démonstration, écrit pour Pachynapse.
@@ -801,11 +858,18 @@ export const DEMO_IMAGES2 = {
   'Un serveur / une serveuse': svg('<rect width="200" height="140" rx="16" fill="#fdebd8"/><path d="M64 40a20 20 0 0 1 40 0v17a5 5 0 0 1-10 0V40H74v17a5 5 0 0 1-10 0z" fill="#5a4a3c"/><circle cx="84" cy="40" r="18" fill="#e8c3a0"/><path d="M66 40a18 18 0 0 1 36 0q-4-9-14-11q-12 3-22 11z" fill="#5a4a3c"/><path d="M56 124V88a22 22 0 0 1 22-22h12a22 22 0 0 1 22 22v36z" fill="#3d3a4a"/><path d="M71 80h26v44H71z" fill="#fff"/><path d="M108 80l40-12" stroke="#3d3a4a" stroke-width="12" stroke-linecap="round"/><ellipse cx="152" cy="60" rx="30" ry="6" fill="#b9bcc6"/><path d="M140 34h10l-2 22h-6z" fill="#8fd0f0"/><path d="M158 40h12v10a6 6 0 0 1-12 0z" fill="#fff"/><path d="M164 34c-3 3 3 4 0 7" fill="none" stroke="#b9bcc6" stroke-width="2"/>'),
 };
 export const DEMO_DAYS = 6;      // jours conseillés de la démonstration (décision du 27 novembre 2026)
+// Trois scènes de la démonstration : chacune reprend quelques mots du paquet, dans une situation suivie (Léa et Tom au café).
+export const DEMO_SCENES = [
+  'Il fait beau. Léa et Tom sont en [terrasse]. Tom [a soif|avoir soif]. Il [commande|commander] [un thé]. Léa prend [un café].',
+  'Le [serveur] arrive. Léa [a faim|avoir faim]\u00a0: elle [commande|commander] un croissant. Tom [a chaud|avoir chaud]. Il veut [boire] de l’eau.',
+  'Tom demande [l’addition]. Ce n’est pas [cher]\u00a0: huit euros. Léa [paie|payer] et donne [un pourboire] au serveur. Samedi, ils vont [réserver] une table au restaurant.',
+];
 export function demoDeck() {
   const d = deckFromCSV(DEMO_CSV, 'Au café (A1)', 'fr');
   d.demo = true; d.days = DEMO_DAYS;
   for (const c of d.cards) { if (DEMO_IMAGES[c.word]) c.image = DEMO_IMAGES[c.word]; if (DEMO_IMAGES2[c.word]) c.image2 = DEMO_IMAGES2[c.word]; }
-  return d;
+  d.scenes = DEMO_SCENES;
+  return buildScenes(d);
 }
 
 // Modèles de fichiers pour les enseignants : un par situation d'enseignement.

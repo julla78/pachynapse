@@ -1,8 +1,8 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
-import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs } from './deck.js';
+import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
 import { summary, boxOf, hatched, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
-import { Session, Challenge, Tour, Placement, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
+import { Session, Challenge, Tour, Placement, markSceneRead, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
@@ -1690,7 +1690,7 @@ function auditPage() {
   // Au-delà de huit lignes, les suivantes sont repliées ; au-delà de trois cents, la recherche prend le relais (la page reste légère).
   const list = (rows, k, cls = 'ctrows') => `<ul class="${cls}">${rows.slice(0, 8).join('')}</ul>${rows.length > 8 ? `<details class="more" data-k="${esc('ct-' + k)}"><summary>${t('ctMore', rows.length - 8)}</summary><ul class="${cls}">${rows.slice(8, 308).join('')}</ul>${rows.length > 308 ? `<p class="ctnone">${t('ctCapped', rows.length - 308)}</p>` : ''}</details>` : ''}`;
   const done = (c, at) => `<span class="ctdone">${t('ctSolved')}</span>${ctOpenBtn(c, at, 'ctReview', 'link')}`;
-  const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'], auLoad: ['edit-days', 'edit'], auLoadMax: ['edit-days', 'edit'], auLoadFree: ['edit-days', 'edit'], auLoadFreeMax: ['edit-days', 'edit'] };
+  const go = { auNoImage: ['images', 'imgBtn'], auNoKind: ['sort', 'sortBtn'], auNoGender: ['sort', 'sortBtn'], auKindLang: ['sort', 'sortBtn'], auLoad: ['edit-days', 'edit'], auLoadMax: ['edit-days', 'edit'], auLoadFree: ['edit-days', 'edit'], auLoadFreeMax: ['edit-days', 'edit'], auSceneLost: ['edit-scenes', 'scOpen'], auNoScene: ['edit-scenes', 'scOpen'], auNoScenes: ['edit-scenes', 'scOpen'] };
   const todo = f => (Object.hasOwn(STR.fr, f.key + 'Do') ? `<p>${t(f.key + 'Do', ...(f.args || []))}</p>` : '');      // jamais de constat sans action
   // Un constat ordinaire : son titre, ce qu'il faut faire, puis une ligne par fiche.
   const plain = f => {
@@ -1911,7 +1911,19 @@ function editView() {
         <span><b lang="${d.lang}">${esc(c.word)}</b><br><span class="meta">${esc(short(meaning(c)))}</span></span>
         <span class="marks">${c.audio ? '🔊' : ''}</span></button></li>`).join('')}</ul>
       ${d.trash?.length ? `<details class="more trash"><summary>${t('trashTitle', d.trash.length)}</summary><p class="sethint">${t('trashHint')}</p>
-        <ul class="trashlist">${d.trash.map((c, i) => `<li><span lang="${d.lang}">${esc(c.word)}</span><button type="button" class="link" data-action="undel-card" data-i="${i}">${t('trashBack')}</button></li>`).join('')}</ul></details>` : ''}</section>`;
+        <ul class="trashlist">${d.trash.map((c, i) => `<li><span lang="${d.lang}">${esc(c.word)}</span><button type="button" class="link" data-action="undel-card" data-i="${i}">${t('trashBack')}</button></li>`).join('')}</ul></details>` : ''}</section>
+    ${scenesEditor(d)}`;
+}
+// Scènes du paquet (15 décembre 2026) : un champ par scène, et un champ vide pour en ajouter une. Vider un champ retire la
+// scène. Sous chaque scène : les mots du paquet qu'elle reprend, et ce qui ne désigne aucune fiche (à corriger).
+function scenesEditor(d) {
+  const all = new Set((d.sceneList || []).flatMap(sc => sc.ids)), none = d.cards.filter(c => !all.has(c.id));
+  const box = (sc, i) => `<div class="scedit"><label>${t('scLabel', i + 1)} <textarea name="scene" rows="4" lang="${d.lang}" maxlength="${SCENE_LIMITS.text}">${esc(sc ? sc.text : '')}</textarea></label>
+      ${sc ? `<p class="sethint">${sc.ids.length ? t('scWords', esc(sc.ids.map(id => d.byId[id]?.bare || d.byId[id]?.word).filter(Boolean).join(', '))) : t('scNoWord')}</p>${sc.lost.length ? `<p class="sethint bad">${t('scLost', esc(sc.lost.join(', ')))}</p>` : ''}` : ''}</div>`;
+  return `<section class="card import scenes-edit"><h2>${t('scTitle')}</h2><p class="sethint">${t('scHint')}</p>
+    <form data-submit="scenes">${(d.sceneList || []).map(box).join('')}${(d.sceneList || []).length < SCENE_LIMITS.scenes ? box(null, (d.sceneList || []).length) : ''}
+      ${d.sceneList?.length && none.length ? `<p class="sethint">${t('scMissing', none.length)}</p>` : ''}
+      <button class="primary">${t('save')}</button></form></section>`;
 }
 
 // Faux ami et mots à ne pas confondre : une note par langue, quatre au plus. Enregistrer la fiche confirme ce qu'une IA a
@@ -2290,7 +2302,7 @@ function startSession(id, force = false, mode = '', asked = false) {
   }
   S.stageBefore = summary(deck, S.progress[id]).stage;
   // Mode essai : ni frein sur les nouveaux mots, ni fin de session à l'heure (l'enseignant examine chaque écran à son rythme).
-  S.session = new Session(deck, S.progress[id], { minutes: S.sandbox ? 600 : S.minutes, maxNew: newFor(id), force: force || S.sandbox, audio: canListen(deck), plan });
+  S.session = new Session(deck, S.progress[id], { minutes: S.sandbox ? 600 : S.minutes, maxNew: newFor(id), force: force || S.sandbox, audio: canListen(deck), plan, scenes: true });
   S.view = 'session'; S.notice = null; S.stepAt = 0;
   advance();
   store.keep();                            // demande au navigateur de ne pas effacer la progression s'il manque de place
@@ -2317,7 +2329,7 @@ function startTour(id) {
 }
 
 function advance() {
-  dropRecording(); S.feedback = null; S.local = null; S.gate = false; S.wordShown = false;
+  dropRecording(); S.feedback = null; S.local = null; S.gate = false; S.wordShown = false; S.sceneOpen = null;
   // Mesure locale : durée de l'étape qui s'achève (découverte ou question, retour compris), dans une vraie séance seulement.
   if (S.stepAt && S.step && !S.session.challenge) addTime(S.measure, Date.now() - S.stepAt);
   S.step = S.session.next();
@@ -2872,7 +2884,34 @@ function dropChunk(k, x, y) {
   render();
 }
 
+// Scène : un court texte où reviennent des mots déjà découverts (deck.js, scènes). Chaque mot du paquet est un bouton
+// qui ouvre, sous le texte, le sens de sa fiche (image, mot, son, définition) : une glose, pas une question. L'écoute de
+// toute la scène est proposée, jamais imposée. La scène ne compte pas dans le calendrier des fiches.
+// La ponctuation qui suit un mot reste collée à lui (« terrasse. ») : un bouton ne doit pas laisser le point seul en début de ligne.
+const sceneLine = (sc, open) => sc.parts.map((p, i, all) => {
+  if (!p.id) return esc(i && all[i - 1].id ? p.text.replace(/^[\u00a0\u202f]?[.,;:!?…»)\]]+/u, '') : p.text);
+  const tail = (all[i + 1] && !all[i + 1].id && all[i + 1].text.match(/^[\u00a0\u202f]?[.,;:!?…»)\]]+/u)?.[0]) || '';
+  return `<span class="nw"><button type="button" class="sw" data-action="scene-word" data-id="${esc(p.id)}" aria-expanded="${open === p.id}">${esc(p.text)}</button>${esc(tail)}</span>`;
+}).join('');
+const sceneText = sc => sc.parts.map(p => p.text).join('');
+function sceneView() {
+  const { session: s, step } = S, sc = step.scene, lang = s.deck.lang, open = S.sceneOpen && s.deck.byId[S.sceneOpen] ? S.sceneOpen : '', c = open ? s.deck.byId[open] : null;
+  const html = sceneLine(sc, open).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<p>${x}</p>`).join('');
+  return `<div class="bar">
+      <button class="icon" data-action="quit" aria-label="${t('quit')}" title="${t('quit')}">✕</button>
+      ${mealBar(100, 'idle', t('sessionBar'), s.today.length)}
+    </div>
+    <div class="card study scene">
+      <p class="kicker">${t('sceneKicker')}</p>
+      <p class="meta">${t('sceneLead')}</p>
+      <div class="scenetext" lang="${lang}">${html}</div>
+      ${c ? `<div class="scenegloss" role="region" aria-live="polite" aria-label="${esc(c.word)}">${pic(c)}<p class="sgword"><b lang="${lang}">${esc(c.word)}</b> ${listenBtn(c)}</p>${sense(c, lang)}</div>` : ''}
+      <div class="row"><button class="secondary" data-action="scene-listen">${ICON.sound} ${t('sceneListen')}</button><button class="primary" data-action="scene-next" autofocus>${t('next')}</button></div>
+    </div>`;
+}
+
 function sessionView() {
+  if (S.step?.scene) return sceneView();
   const { session: s, step } = S, lang = s.deck.lang;
   const done = s.served - (S.feedback || step.intro ? 0 : 1) - (step.intro ? 1 : 0);
   const pct = Math.min(100, Math.round(100 * Math.max(0, done) / Math.max(1, s.served + s.remaining)));
@@ -3132,6 +3171,7 @@ app.addEventListener('click', e => {
   else if (action === 'share') { const st = S.session.stats; navigator.clipboard?.writeText(plainSp(t('shareText', S.session.deck.name, S.session.tamed.length, st.ok, st.answered))).then(() => toast(t('copied')), () => toast(t('downloadFail'))); }
   else if (action === 'edit') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; if (b.closest('form')) S.notice = null; window.scrollTo?.(0, 0); render(); }
   // Conseil des gros paquets : « Modifier » ouvre le paquet sur le champ des jours conseillés.
+  else if (action === 'edit-scenes') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.notice = null; render(); const f = app.querySelector('.scenes-edit'); f?.scrollIntoView?.({ block: 'start' }); f?.querySelector('h2')?.setAttribute('tabindex', '-1'); f?.querySelector('h2')?.focus({ preventScroll: true }); }
   else if (action === 'edit-days') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.editId = id; S.view = 'edit'; S.notice = null; render(); const f = app.querySelector('input[name=days]'); f?.scrollIntoView?.({ block: 'center' }); f?.focus({ preventScroll: true }); }
   // « J'ai compris » : le conseil des gros paquets se replie pour ce paquet ; il revient si le nombre de mots, les jours
   // conseillés ou « mots déjà vus en classe » changent (l'estimation n'est alors plus la même).
@@ -3188,6 +3228,9 @@ app.addEventListener('click', e => {
   }
   else if (action === 'skip' && !S.feedback) { commit({ ok: false }, { typed: '', chosen: null }); sfx('steps'); render(); }
   else if (action === 'reveal') { S.gate = true; render(); }
+  else if (action === 'scene-word') { S.sceneOpen = S.sceneOpen === id ? null : id; render(); }
+  else if (action === 'scene-listen') { if (S.step?.scene) sayText(sceneText(S.step.scene), S.session.deck.lang); }
+  else if (action === 'scene-next') { if (S.step?.scene) { markSceneRead(S.session.progress, S.step.scene.id); saveProgress(S.session.deck.id); } S.sceneOpen = null; advance(); }
   else if (action === 'showword') { S.wordShown = true; render(); autoSpeak(); }
   else if (action === 'remind') { download('pachynapse-rappel.ics', buildICS({ ...S.remind, days: myDays(), url: siteBase(), title: plainSp(t('remEvent')), note: plainSp(t('remNote')) }), false); toast(t('remOk')); }
   else if (action === 'race') startRace(id);
@@ -3297,6 +3340,11 @@ app.addEventListener('submit', e => {
     importPacket({ files: [...f.files.files], text: f.text.value, name: f.name.value.trim(), lang: f.lang.value, level: f.level.value, days: adviseDays(raw), seen: f.seen.checked });
   }
   else if (kind === 'card') { if (TEACHER && editing()) saveCard(e.target); }
+  else if (kind === 'scenes') {
+    if (!TEACHER || !editing()) return; const d = editing();
+    d.scenes = [...e.target.querySelectorAll('textarea[name=scene]')].map(x => x.value);
+    buildScenes(d); d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render();
+  }
   else if (kind === 'rename') {
     if (!TEACHER || !editing()) return; const d = editing(), f = e.target, n = f.name.value.trim(), raw = f.days.value.trim(), days = adviseDays(raw);
     // Jours conseillés : un nombre de 4 à 60, ou rien. Une valeur refusée n'est jamais enregistrée en silence : le message dit quoi écrire.

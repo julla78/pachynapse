@@ -3227,5 +3227,56 @@ t('premier jour : la phrase à trous qui suit le premier choix commence aussi pa
   assert.ok(seen > 5);
 });
 
+t('scènes : marques, formes, fichier, séance (15 décembre 2026)', async () => {
+  const { readyScenes, markSceneRead, SCENES_PER_SESSION } = await import('../js/session.js');
+  const { normScenes, SCENE_LIMITS, appendCards } = await import('../js/deck.js');
+  const { cleanProgress, mergeProgress } = await import('../js/backup.js');
+  const d = demoDeck();
+  assert.equal(d.sceneList.length, 3); assert.ok(d.sceneList.every(sc => sc.ids.length === 5 && !sc.lost.length), 'chaque marque de la démonstration trouve sa fiche');
+  // forme conjuguée, apostrophe typographique, article, deux formes
+  const w = id => d.byId[id].word, s0 = d.sceneList[0].parts.filter(p => p.id);
+  assert.deepEqual(s0.map(p => w(p.id)), ['Une terrasse', 'Avoir soif', 'Commander', 'Un thé', 'Un café']);
+  // ce qui ne désigne rien reste du texte et se signale ; le texte est borné ; pas de HTML interprété ici (échappé à l'affichage)
+  const x = prepare({ name: 'x', lang: 'fr', cards: d.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c), scenes: ['[zzz] et [un café]', '', 42, { text: '<b>[un thé]</b>' }, 'a'.repeat(5000)] });
+  assert.equal(x.scenes.length, 3); assert.deepEqual(x.sceneList[0].lost, ['zzz']); assert.equal(x.sceneList[0].ids.length, 1);
+  assert.equal(x.scenes[2].length, SCENE_LIMITS.text);
+  assert.equal(normScenes(Array(99).fill(0).map((_, i) => 'scène ' + i)).length, SCENE_LIMITS.scenes);
+  // aller-retour par le fichier donné aux étudiants, et suite collée après coup
+  const back = deckFromJSON(deckToJSON(d), 'Au café (A1)', 'A1', true);
+  assert.deepEqual(back.scenes, d.scenes); assert.equal(back.sceneList[2].ids.length, 5);
+  const two = deckFromJSON('{"cards":[{"word":"un chat","definition":"animal"},{"word":"un chien","definition":"animal"},{"word":"un lapin","definition":"animal"}],"scenes":["[un chat]"]}\n{"cards":[{"word":"un rat","definition":"animal"}],"scenes":["[un rat] et [un chien]"]}');
+  assert.equal(two.sceneList.length, 2); assert.equal(two.sceneList[1].ids.length, 2);
+  const more = appendCards(two, '{"cards":[{"word":"une vache","definition":"animal"}],"scenes":["[une vache]"]}').deck;
+  assert.equal(more.sceneList.length, 3);
+  // séance : une scène n'arrive qu'une fois tous ses mots découverts, après le reste, deux au plus
+  const P = {}, now = Date.UTC(2026, 11, 15, 9);
+  assert.equal(readyScenes(d, P).length, 0, 'rien de découvert : aucune scène');
+  for (const id of d.sceneList[0].ids.slice(0, 4)) P[id] = { seen: true, box: 1, born: now };
+  assert.equal(readyScenes(d, P).length, 0, 'un mot manque encore');
+  for (const sc of d.sceneList) for (const id of sc.ids) P[id] = { seen: true, box: 1, born: now };
+  assert.equal(readyScenes(d, P).length, 3);
+  const s = new Session(d, P, { now, rnd: () => 0.5, maxNew: 0, scenes: true });
+  let step, kinds = [];
+  while ((step = s.next(now))) { kinds.push(step.item.kind); if (step.scene) markSceneRead(P, step.scene.id); else if (step.item.kind === 'quiz') s.answer(step, true, now, {}); else if (step.item.kind === 'match') break; }
+  assert.equal(kinds.filter(k => k === 'scene').length, SCENES_PER_SESSION, 'deux scènes au plus');
+  assert.ok(kinds.lastIndexOf('scene') === kinds.length - 1 && !kinds.slice(kinds.indexOf('scene')).some(k => k !== 'scene'), 'les scènes viennent en dernier');
+  assert.equal(readyScenes(d, P).length, 1, 'une scène lue ne revient pas');
+  // contrôle du paquet : marque perdue (à corriger, comptée), mots hors scène (conseil), paquet sans scène (conseil)
+  const keys = dk => audit(dk).map(a => a.key);
+  assert.ok(keys(x).includes('auSceneLost') && keys(x).includes('auNoScene'));
+  assert.ok(!keys(d).includes('auSceneLost'));
+  const bare = prepare({ ...serialize(d), scenes: [] });
+  assert.ok(keys(bare).includes('auNoScenes') && !keys(bare).includes('auNoScene'));
+  const { auditCounts } = await import('../js/deck.js');
+  assert.ok(auditCounts(x).fix >= 1, 'une marque perdue compte dans « à corriger »');
+  // demande à l'IA : scènes dans la forme attendue et dans la relecture
+  const { buildPrompts } = await import('../js/prompts.js');
+  for (const lang of ['fr', 'en', 'es']) { const pr = buildPrompts({ lang, level: 'A2', count: 20, topic: 'x' }); assert.ok(pr.cards.includes('SCÈNES') && pr.cards.includes('"scenes":["",""]') && pr.review.includes('Scènes')); }
+  // progression : liste des scènes lues nettoyée et fusionnée
+  const c = cleanProgress({ _scenes: { read: ['s1abc', '<img>', 's1abc', 7] } }, now);
+  assert.deepEqual(c._scenes.read, ['s1abc']);
+  assert.deepEqual(mergeProgress({ _scenes: { read: ['sa'] } }, { _scenes: { read: ['sb'] } }, now)._scenes.read, ['sa', 'sb']);
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

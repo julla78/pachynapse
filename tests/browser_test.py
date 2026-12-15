@@ -47,7 +47,9 @@ def play(page, right=True, shots=None, near=False, article=False):
                 kinds.add('felt'); shot('felt', True); page.click('[data-action=felt][data-v=easy]')
             else: page.click('.feedback [data-action=next]')
             continue
-        kind = page.evaluate("window.__pachynapse.step.activity.type"); kinds.add(kind)
+        kind = page.evaluate("window.__pachynapse.step?.activity?.type ?? null")
+        if kind is None: page.wait_for_timeout(80); continue      # scène de fin de séance, passée par AUTO_WORD (sc_test.py la vérifie)
+        kinds.add(kind)
         if page.locator('[data-action=reveal]').count():
             kinds.add('gate'); shot('gate'); assert not page.locator('.option').count(), 'les choix restent cachés avant le rappel de tête'
             page.click('[data-action=reveal]')

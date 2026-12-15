@@ -700,6 +700,19 @@ function bankStep(deck, ids, pool, rnd) {
 // Nombre de nouveaux mots admis selon le nombre de révisions dues.
 export const roomFor = (due, maxNew) => (due >= 20 ? 0 : due >= 10 ? Math.min(maxNew, 2) : maxNew);
 
+// Scènes prêtes : tous leurs mots du paquet ont été découverts, et l'étudiant ne les a pas encore lues. Une scène sans
+// mot du paquet n'est jamais montrée. La liste des scènes lues est gardée dans la progression du paquet (_scenes).
+export const SCENES_PER_SESSION = 2;
+export const scenesRead = P => new Set(Array.isArray(P?._scenes?.read) ? P._scenes.read : []);
+export function readyScenes(deck, P) {
+  const read = scenesRead(P);
+  return (deck.sceneList || []).filter(sc => sc.ids.length && !read.has(sc.id) && sc.ids.every(id => P[id] && !isNew(P[id])));
+}
+export function markSceneRead(P, id) {
+  const read = [...scenesRead(P)].filter(x => x !== id);
+  P._scenes = { read: [...read, id].slice(-200) };
+}
+
 export class Session {
   // plan : {fresh, dueBy} en plan personnel. La séance contient alors le programme du jour (toutes les révisions dues
   // avant « dueBy », puis « fresh » mots nouveaux dans l'ordre des fiches) et ne s'arrête pas à l'heure : c'est le
@@ -712,8 +725,8 @@ export class Session {
   //                l'écrit quand la fiche le permet. Comme tout rattrapage, cette réponse ne déplace pas la fiche : seule
   //                la première réponse du jour compte pour le calendrier ;
   //   plan.chunk : séances courtes du parcours adapté ({fresh, rev} : mots nouveaux et révisions au plus par séance).
-  constructor(deck, progress, { minutes = 5, maxNew = 3, now = Date.now(), rnd = Math.random, force = false, audio = false, plan = null } = {}) {
-    Object.assign(this, { deck, progress, rnd, audio, startedAt: now, endAt: plan ? Infinity : now + minutes * 60000, planned: !!plan, noIntro: deck.seen === true });
+  constructor(deck, progress, { minutes = 5, maxNew = 3, now = Date.now(), rnd = Math.random, force = false, audio = false, plan = null, scenes = false } = {}) {
+    Object.assign(this, { deck, progress, rnd, audio, scenes, startedAt: now, endAt: plan ? Infinity : now + minutes * 60000, planned: !!plan, noIntro: deck.seen === true });
     // Niveau A1, mots déjà vus en classe : écrire d'emblée un mot entier dépasse ce que le niveau permet. L'étudiant
     // choisit d'abord le mot (reconnaître sa forme), puis l'écrit un peu plus loin dans la séance avec la première lettre
     // et la longueur : c'est cette réponse écrite qui compte. À partir de A2, il écrit tout de suite.
@@ -774,6 +787,13 @@ export class Session {
       const more = main.length && main.length < 3 ? shuffle(this.deck.cards.filter(c => !main.includes(c) && kindOf(c) === kindOf(main[0]) && this.progress[c.id] && !isNew(this.progress[c.id]) && !main.some(m => m.neighbours.includes(c.id) || c.neighbours.includes(m.id))), this.rnd).slice(0, 3 - main.length) : [];
       const ids = [...main, ...more].slice(0, 5).map(c => c.id);
       if (ids.length >= 3) item = { kind: 'match', ids };
+    }
+    // Après le tableau, une scène : un court texte où reviennent des mots déjà découverts (deck.js, scènes). Elle vient
+    // après la découverte de tous ses mots, jamais avant : lire un texte dont on vient d'apprendre les mots fait mieux
+    // apprendre que le lire d'emblée. Deux scènes au plus par séance ; une scène lue ne revient pas ici.
+    if (!item && this.scenes && (this.scenesShown || 0) < SCENES_PER_SESSION) {
+      const sc = readyScenes(this.deck, this.progress).find(x => !(this.sceneSeen ||= new Set()).has(x.id));
+      if (sc) { this.sceneSeen.add(sc.id); this.scenesShown = (this.scenesShown || 0) + 1; return { item: { kind: 'scene', id: sc.id }, scene: sc }; }
     }
     if (!item) return null;
     if (item.kind === 'match') { this.served++; return { item, ...matchStep(this.deck, item.ids, this.rnd) }; }

@@ -35,5 +35,7 @@ AUTO_REVEAL = """(() => { const go = () => { const b = document.querySelector('.
 # 4. Depuis le 15 décembre 2026, la fiche de découverte montre le sens d'abord, puis le mot au toucher de « Voir le mot ».
 #    Les parcours écrits avant cette date visent la fiche entière : AUTO_WORD touche ce bouton dès qu'il paraît.
 #    gt_test.py vérifie les deux temps eux-mêmes.
-AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]'); if (b) b.click(); };
+#    Depuis le même jour, une scène peut finir la séance (lot « Scènes ») : AUTO_WORD la passe aussi (« Continuer »).
+#    sc_test.py vérifie les scènes elles-mêmes.
+AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]') || document.querySelector('.scene [data-action=scene-next]'); if (b) b.click(); };
   new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""

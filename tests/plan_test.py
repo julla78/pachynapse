@@ -20,7 +20,7 @@ student = url.split('enseignant.html')[0] + 'index.html'
 errors = []
 KV = """async key => { const db = await new Promise((res, rej) => { const r = indexedDB.open('elefiches'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => { db.close(); res(JSON.stringify(q.result ?? null)); }; }); }"""
-STEP = """(() => { const s = window.__pachynapse.step; if (!s) return null; const a = s.activity || {};
+STEP = """(() => { const s = window.__pachynapse.step; if (!s || s.scene) return null; const a = s.activity || {};
   return { intro: !!s.intro, type: a.type || '', accepted: a.accepted || null, options: a.options || null, answer: a.answer ?? null, left: a.left ? a.left.map(x => x.id) : null, hint: a.hint || '' }; })()"""
 
 def play(page, stop_after=0, seen=None, slow_first=False, wrong=0):
@@ -37,6 +37,7 @@ def play(page, stop_after=0, seen=None, slow_first=False, wrong=0):
             else: page.click('.feedback [data-action=next]')
             continue
         a = page.evaluate(STEP)
+        if a is None: page.wait_for_timeout(80); continue      # scène de fin de séance, passée par AUTO_WORD (sc_test.py la vérifie)
         if seen is not None: seen.add(a['type'])
         if a['left']:
             for i in a['left']: page.click(f'.tile[data-side=l][data-id="{i}"]'); page.click(f'.tile[data-side=r][data-id="{i}"]')

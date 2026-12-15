@@ -103,7 +103,7 @@ export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20
   };
   const FX = Object.hasOwn(FFX, lang) ? FFX[lang] : FFX.fr;
   const FRIEND = `- "falseFriend" : [], sauf si le mot RESSEMBLE à un mot d'une langue que des étudiants peuvent parler, ici ${trapList}, sans avoir toujours le même sens. Écris alors une liste, avec un objet par langue concernée. Deux cas. (1) FAUX AMI sûr et connu, les deux mots n'ont jamais le même sens : "lang", le code de la langue ; "word", le mot qui ressemble, écrit dans cette langue ; "right", le mot ${target} qui dit ce que ce mot veut dire. Exemple pour ${FX[0]} : [${FX[1]}]. (2) MOTS À NE PAS CONFONDRE, les deux mots ont le même sens dans un cas seulement : "lang", "word", "partial":true, puis "same", le mot de la fiche dans le sens commun aux deux mots, avec une précision entre parenthèses si elle aide ; "other", le mot de la fiche dans son autre sens, avec une précision entre parenthèses ; "alt", le mot de l'autre langue pour cet autre sens. Exemple pour ${FX[2]} : [${FX[3]}]. Dans ce second cas, le mot n'est PAS un faux ami : ne l'écris nulle part. Un mot transparent, qui a le même sens dans les deux langues, garde []. N'écris une note que si un étudiant de niveau ${level} peut VRAIMENT confondre les deux mots : ils se ressemblent assez, à l'écrit ou à l'oral, pour qu'il donne à l'un le sens de l'autre. Une ressemblance lointaine, ou un mot rare qu'il ne connaît sans doute pas dans sa propre langue, garde []. Si le mot "right" est au-dessus du niveau ${level}, garde la note et dis-le dans "doubt" : l'enseignant décidera. Ne signale que ce qu'un dictionnaire bilingue confirme : une note inventée apprendrait une chose fausse. Dans le doute, écris [] et dis-le dans "doubt". L'enseignant confirmera chaque note dans l'application : tant qu'il ne l'a pas fait, les étudiants ne la voient pas. N'écris donc jamais de champ "checked".`;
-  const shape = `{"pachynapse":1,"name":"${title}","lang":"${lang}","level":"${level}","grid":"${grid}","cards":[\n{"word":"","definition":"","translations":${trJson},"pos":""${gendered ? ',"gender":""' : ''},"examples":[${exShape}],"situation":"","distractors":["","",""],"theme":"","register":"","family":"","ipa":"","image":"","image2":"","draw":"","literal":false,"falseFriend":[],"doubt":""}\n]}`;
+  const shape = `{"pachynapse":1,"name":"${title}","lang":"${lang}","level":"${level}","grid":"${grid}","cards":[\n{"word":"","definition":"","translations":${trJson},"pos":""${gendered ? ',"gender":""' : ''},"examples":[${exShape}],"situation":"","distractors":["","",""],"theme":"","register":"","family":"","ipa":"","image":"","image2":"","draw":"","literal":false,"falseFriend":[],"doubt":""}\n],"scenes":["",""]}`;
   // Demande autonome : le prompt doit donner le même travail quel que soit le compte où il est collé. Certains comptes ont une
   // mémoire, des instructions, un projet ou des « skills » personnels qui se déclenchent sur une demande de conception et font
   // consulter un référentiel que les autres enseignants n'ont pas. Le prompt les écarte.
@@ -246,6 +246,21 @@ Rédige directement le paquet, sans tableau préalable et sans attendre d'accord
   const imgSheet = every ? `NE DESSINE RIEN dans cette conversation ; indique seulement les mots à dessiner plus tard. La case de son dessin : "P1-1", "P1-2"… jusqu'à "P1-${G.n}" (planche 1, cases 1 à ${G.n}), puis "P2-1"… Au niveau ${level}, CHAQUE fiche a une image : pour un mot que l'on ne peut pas montrer directement, prévois une petite scène qui le montre sans ambiguïté.`
     : `NE DESSINE RIEN dans cette conversation ; indique seulement les mots à dessiner plus tard. ${drawable[0].toUpperCase() + drawable.slice(1)}, écris "P1-1", "P1-2"… jusqu'à "P1-${G.n}" (planche 1, cases 1 à ${G.n}), puis "P2-1"… Sinon "". N'illustre pas les mots abstraits ou grammaticaux.${placeYes}`;
   const DRAW = `- "draw" : seulement si la fiche a une image : ce que l'on verra sur le dessin, en français, en une dizaine de mots, sans texte ni lettre (${drawEx}). Le dessin montre CE mot, de la façon la plus simple à reconnaître, et ne peut pas être pris pour un autre mot du paquet. Pour une fiche dont "literal" vaut true, décris la scène qui montre à la fois les mots et le sens.${placeScene} Sinon "".`;
+  // Scènes (décision du 15 décembre 2026) : de courts textes suivis, lus par l'étudiant APRÈS la découverte de leurs mots.
+  // Un texte n'est compris sans aide que si l'on en connaît presque tous les mots (Hu et Nation, 2000) : hors du paquet,
+  // seulement des mots très courants. Les marques relient chaque mot à sa fiche (deck.js, sceneParts).
+  const SM = lang === 'en' ? { a: '« [a coffee] »', b: '« [orders|to order] », « [coffees|a coffee] »' } : lang === 'es' ? { a: '« [un café] »', b: '« [pide|pedir] », « [los cafés|un café] »' } : { a: '« [un café] »', b: '« [commande|commander] », « [les cafés|un café] »' };
+  const nScenes = Math.max(1, Math.round(n / 5)), short = ['A1', 'A2'].includes(level);
+  const SCENES = `SCÈNES ("scenes")
+Après la dernière fiche, écris "scenes" : environ ${nScenes} courtes scènes en ${target}, où reviennent les mots du paquet. L'étudiant lit une scène une fois qu'il a découvert tous ses mots, et touche un mot pour revoir sa fiche.
+1. Chaque scène reprend 4 à 6 mots du paquet. Chaque mot du paquet apparaît dans au moins une scène.
+2. ${short ? '3 à 6 phrases courtes' : '4 à 8 phrases'}, aux temps du niveau ${level}.
+3. En dehors des mots du paquet, seulement des mots très courants qu'un étudiant de niveau ${level} connaît déjà : il doit comprendre presque tout sans aide (au moins 95 mots sur 100). Pas de mot rare.
+4. Une petite histoire suivie, tirée de la vie d'étudiants : les mêmes deux ou trois personnages d'une scène à l'autre, avec des prénoms courts. Chaque phrase est celle qu'un locuteur natif dirait vraiment, grammaticalement irréprochable.
+5. Le contexte aide à comprendre chaque mot du paquet.
+6. Marques : entoure chaque mot du paquet de crochets, tel qu'il apparaît dans la scène, avec son article s'il en a un : ${SM.a}. Si la forme n'est pas exactement le "word" de sa fiche (verbe conjugué, pluriel, féminin, autre article), écris la forme, une barre verticale, puis le "word" EXACT de la fiche : ${SM.b}. Ne mets entre crochets que des mots du paquet.
+7. Chaque scène est une seule chaîne de texte, sans retour à la ligne et sans guillemet droit.
+Si le paquet est livré en plusieurs blocs, écris "scenes" dans le DERNIER bloc seulement ; dans les autres, écris "scenes":[].`;
   return {
     // Demande 1 : les fiches seules, en texte, dans la conversation. L'enseignant colle la réponse dans Pachynapse.
     cards: `${head}
@@ -257,6 +272,8 @@ ${LITERAL}
 ${steps}
 
 ${rules}
+
+${SCENES}
 
 RÉPONSE ATTENDUE
 Le paquet seul, dans UN SEUL bloc de code, en JSON valide, une fiche par ligne, exactement sous cette forme :
@@ -278,7 +295,8 @@ Pour chaque fiche, vérifie et corrige :
 3 ter. Chaque nom a son "gender" ("m", "f" ou "mf"), vérifié, y compris quand l'article ne le montre pas (« l' », « les », « des »).` : ''}
 4. Une fiche "expression", "proverbe" ou "mot + préposition" n'a pas de mots pièges : n'en ajoute pas. Pour les autres fiches, aucun des trois mots pièges ne conviendrait dans la première phrase. Chacun est de la même catégorie grammaticale${gendered ? ', du même genre' : ''} et du même thème que le mot, compte le même nombre de mots que lui et commence comme lui (voyelle ou consonne) : un étudiant ne doit pouvoir en écarter aucun par la grammaire, par l'orthographe ou par la longueur.
 4 bis. Tout doute qui reste est écrit dans le champ "doubt" de la fiche, en français, avec des mots simples, en nommant les mots concernés.
-4 ter. ${spelling}${every ? `
+4 ter. ${spelling}
+4 quater. Scènes : chaque mot du paquet est dans au moins une scène ; chaque mot entre crochets est un mot du paquet, et quand sa forme n'est pas exactement le "word" de sa fiche, il est suivi d'une barre et de ce "word" exact (${SM.b}) ; hors du paquet, seulement des mots très courants du niveau ${level} ; chaque phrase est naturelle et correcte.${every ? `
 5. Chaque fiche a une image, qui montre le sens du mot sans ambiguïté.` : ''}
 Ne change pas l'ordre des fiches et n'ajoute aucun champ au paquet (rien sur le rythme de travail : il se règle dans l'application).
 Donne d'abord la liste des fiches corrigées, avec ce que tu as changé, en une ligne par fiche, et pour chacune le mot que tu as essayé à la place du mot entre crochets. Livre ensuite de nouveau le paquet COMPLET, sous la même forme que la première fois : un seul bloc de code JSON, dans la conversation.`,
