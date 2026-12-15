@@ -155,8 +155,6 @@ const croc = (size = 60) => `<svg class="croc" width="${Math.round(size * 1.7)}"
   <path d="M91 47l2.200 3.200 2.200-2.600M100 48l2.200 3 2.200-3.200" fill="#fffaf0" stroke="#fffaf0" stroke-width=".6" stroke-linejoin="round"/>
   <circle cx="109" cy="36" r="1.100" fill="#4f8a5b"/><circle cx="90" cy="40" r="3" fill="#f0a08c" opacity=".4"/>
   <circle cx="81" cy="28" r="2.800" fill="#2b2a33"/><circle cx="82" cy="27" r="1" fill="#fff"/></svg>`;
-// Le petit oiseau blanc qui accompagne les éléphants : il « souffle » le mot dans les exercices d'écoute.
-const bird = (size = 26) => `<svg class="birdy" width="${Math.round(size * 1.2)}" height="${size}" viewBox="38 12 22 20" aria-hidden="true"><path d="M44 26v4M48 26v4" stroke="#6b6878" stroke-width="1"/><ellipse cx="46" cy="23" rx="5.500" ry="3.600" fill="#fff" stroke="#d8d2c8" stroke-width=".5"/><circle cx="51.500" cy="18.500" r="2.400" fill="#fff" stroke="#d8d2c8" stroke-width=".5"/><path d="M53.500 18l4.500 1-4.500 1z" fill="#f2a33a"/><circle cx="52" cy="18" r=".6" fill="#2b2a33"/></svg>`;
 // Décor de l'accueil : un coin de savane, discret, derrière l'éléphanteau.
 // Bandeau de savane : une bande d'herbe réservée tout en bas de l'en-tête. Rien ne passe derrière le titre, la phrase
 // d'accroche, l'éléphanteau ni le bouton des règles : le texte se lit sur un fond uni.
@@ -521,6 +519,15 @@ function startFriendly(id) {
   const pool = deck.cards.filter(c => !isNew(P[c.id])).map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
   S.session = new Challenge(deck, P, pool); S.session.friendly = true;
   S.chStage = 0; S.view = 'session'; S.notice = null; S.stepAt = 0; advance();
+}
+// Aperçu de l'enseignant (16 décembre 2026) : le défi d'étape et le match contre les crocodiles, sans attendre les défenses.
+// Sur une copie de la progression : rien n'est enregistré, ni défense, ni record.
+function startPreview(id, friendly) {
+  if (!TEACHER) return;
+  const deck = S.decks.find(d => d.id === id); if (!deck) return; deck.help = helpFor(deck);
+  const P = structuredClone(S.progress[id] || {}), cards = deck.cards.slice(0, friendly ? 12 : 10);
+  S.session = new Challenge(deck, P, cards); S.session.preview = true; if (friendly) S.session.friendly = true;
+  S.chStage = 1; S.view = 'session'; S.notice = null; S.stepAt = 0; advance();
 }
 function pendingStage(d, P) {
   const st = stageOf(d, P), done = P._stages || {}, today = new Date(Date.now()).setHours(0, 0, 0, 0);
@@ -2397,9 +2404,10 @@ function advance() {
   if (!S.step) {
     if (!S.session.challenge) saveMeasure();
     const id = S.session.deck.id;
-    if (S.session.friendly) { const st = S.session.stats, old = S.progress[id]._match || {}; S.progress[id]._match = { best: Math.max(old.best || 0, st.ok), runs: (old.runs || 0) + 1 }; }
+    if (S.session.preview) { /* aperçu de l'enseignant : rien n'est enregistré */ }
+    else if (S.session.friendly) { const st = S.session.stats, old = S.progress[id]._match || {}; S.progress[id]._match = { best: Math.max(old.best || 0, st.ok), runs: (old.runs || 0) + 1 }; }
     else if (S.session.challenge && !S.session.tour) { S.chWon = S.session.stats.answered - S.session.stats.ok <= 1; if (S.chWon) (S.progress[id]._stages ??= {})[S.chStage] = Date.now(); }
-    S.view = 'done'; saveProgress(id); sfx(S.session.challenge ? 'trumpet' : 'birds');
+    S.view = 'done'; if (!S.session.preview) saveProgress(id); sfx(S.session.challenge ? 'trumpet' : 'birds');
   } else if (S.step.intro) { saveProgress(S.session.deck.id); if (!twoTimes(S.step.card)) autoSpeak(); }      // fiche en deux temps : le mot est dit quand il paraît
   render();
   if (S.step?.activity?.listen) speak(S.step.card, S.session.deck.lang, { auto: true, say: S.step.activity.say });      // exercice d'écoute : le mot est dit dès l'affichage
@@ -2583,7 +2591,7 @@ function activityView(step, lang) {
     return `<button class="option ${cls}" data-action="choose" data-i="${i}" ${fb ? 'disabled' : ''} lang="${lang}"><kbd>${i + 1}</kbd> ${esc(o)}${mark}</button>`;
   }).join('')}</div>${fb ? '' : skip}`;
   // Écoute : un gros bouton pour réentendre le mot, et une sortie pour qui ne peut pas écouter maintenant.
-  const ear = `<p class="earrow"><button type="button" class="earbtn" data-action="speak" data-id="${card.id}" aria-label="${t('listenAgain')}">${bird(30)}${ICON.sound} <span>${t('listenAgain')}</span></button></p>`;
+  const ear = `<p class="earrow"><button type="button" class="earbtn" data-action="speak" data-id="${card.id}" aria-label="${t('listenAgain')}">${ICON.sound} <span>${t('listenAgain')}</span></button></p>`;
   const quiet = fb ? '' : `<button type="button" class="link" data-action="cant-listen">${t('cantListen')}</button>`;
   const selfRow = `<p class="askline">${t(a.type === 'speak' ? 'selfSpeak' : a.type === 'recall' ? 'selfRecall' : 'selfSentence')}</p><div class="row felt"><button class="primary" data-action="self" data-v="good">${t('selfGood')}</button><button class="secondary" data-action="self" data-v="again">${t('selfAgain')}</button></div>
     ${a.type === 'recall' ? '' : `<button type="button" class="link" data-action="self-retry">${t(a.type === 'speak' ? 'speakRetry' : 'sentenceRetry')}</button>`}`;
@@ -3095,7 +3103,10 @@ function sessionView() {
 }
 
 function doneView() {
+  if (S.session.preview) return `<div class="card done">${mascot(104, 'joy', 3)}<h2>${t(S.session.friendly ? 'pvMatchDone' : 'pvChDone')}</h2><p>${t('pvNote')}</p>
+    <div class="row"><button class="primary" data-action="teacher" autofocus>${t('eBack')}</button></div></div>`;
   if (S.session.tour) return `<div class="card done">${mascot(104, 'joy', 3)}<h2>${t('tourDone')}</h2><p>${t('tourNote')}</p>
+    <p>${t('tourMore')}</p><div class="row"><button class="secondary" data-action="pv-challenge" data-id="${esc(S.session.deck.id)}">${tusks(20)} ${t('pvChBtn')}</button><button class="secondary" data-action="pv-friendly" data-id="${esc(S.session.deck.id)}">${croc(20)} ${t('pvMatchBtn')}</button></div>
     <div class="row"><button class="primary" data-action="teacher" autofocus>${t('eBack')}</button><button class="secondary" data-action="home">${t('home')}</button></div></div>`;
   if (S.session.friendly) {                // match amical : on compte les points, on se serre la trompe, personne ne perd rien
     const { stats, deck } = S.session, them = stats.answered - stats.ok;
@@ -3423,11 +3434,12 @@ app.addEventListener('click', e => {
   else if (action === 'gap-end') { if (S.gapRun?.phase === 'done') advance(); }
   else if (action === 'scene-word') { S.sceneOpen = S.sceneOpen === id ? null : id; render(); }
   else if (action === 'scene-listen') { if (S.step?.scene) sayText(sceneText(S.step.scene), S.session.deck.lang); }
-  else if (action === 'scene-next') { if (S.step?.scene) { markSceneRead(S.session.progress, S.step.scene.id); saveProgress(S.session.deck.id); } S.sceneOpen = null; advance(); }
+  else if (action === 'scene-next') { if (S.step?.scene && !S.session?.tour && !S.session?.preview) { markSceneRead(S.session.progress, S.step.scene.id); saveProgress(S.session.deck.id); } S.sceneOpen = null; advance(); }
   else if (action === 'showword') { S.wordShown = true; render(); autoSpeak(); }
   else if (action === 'remind') { download('pachynapse-rappel.ics', buildICS({ ...S.remind, days: myDays(), url: siteBase(), title: plainSp(t('remEvent')), note: plainSp(t('remNote')) }), false); toast(t('remOk')); }
   else if (action === 'race') startRace(id);
   else if (action === 'friendly') startFriendly(id);
+  else if (action === 'pv-challenge' || action === 'pv-friendly') startPreview(id, action === 'pv-friendly');
   else if (action === 'backup') saveBackup();
   else if (action === 'backup-yes') applyBackup();
   else if (action === 'backup-no') { S.pendingBackup = null; render(); }

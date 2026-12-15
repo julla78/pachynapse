@@ -1082,7 +1082,7 @@ export class Tour {
     if (gaps.length >= 3) q.push({ kind: 'bank', ids: gaps, box: 0 });
     // Scène à trous : la première scène du paquet, pour que l'enseignant voie l'écran sans attendre un jour (rien n'est enregistré).
     const sc = (deck.sceneList || []).find(x => x.ids.length);
-    if (sc) q.push({ kind: 'gaps', scene: sc, box: 0 });
+    if (sc) q.push({ kind: 'scene', scene: sc, box: 0 }, { kind: 'gaps', scene: sc, box: 0 });      // la scène à lire, puis la même avec ses trous
     this.queue = q; this.total = q.length;
   }
   answerGap() { return false; }
@@ -1092,6 +1092,7 @@ export class Tour {
     const item = this.queue.shift();
     if (!item) return null;
     this.served++; this.box = item.box;
+    if (item.kind === 'scene') return { item: { kind: 'scene', id: item.scene.id }, scene: item.scene };
     if (item.kind === 'gaps') return { item: { kind: 'gaps', id: item.scene.id }, scene: item.scene, gaps: gapsOf(this.deck, item.scene) };
     if (item.kind === 'match') return { item, ...matchStep(this.deck, item.ids, this.rnd) };
     if (item.kind === 'bank') return { item, ...bankStep(this.deck, item.ids, this.deck.cards, this.rnd) };
