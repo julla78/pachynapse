@@ -3418,5 +3418,15 @@ t('mot donné [=…] : glose, jamais un trou ; séance difficile : l’aide revi
   assert.equal(s.struggling, true, 'deux échecs : séance difficile');
 });
 
+t('« Fais une phrase avec ce mot » : jamais pour une phrase toute faite ni pour un proverbe', () => {
+  const d = sorted(demoDeck());
+  const f = prepare({ ...serialize(d), cards: [...serialize(d).cards, { id: 'sout', word: 'À tes souhaits !', definition: 'Ce qu’on dit à un ami qui vient d’éternuer.', pos: 'formule', situation: 'Ton ami éternue.', examples: ['Atchoum ! — À tes souhaits !', 'Il éternue, je lui dis : à tes souhaits !'] }] });
+  const c = f.byId.sout;
+  assert.notEqual(buildActivity(f, c, 5, () => 0.5, { force: 'sentence' })?.type, 'sentence');
+  for (let turn = 0; turn < 6; turn++) assert.notEqual(buildActivity(f, c, 5, () => 0.5, { vary: true, turn })?.type, 'sentence');
+  const e = d.cards.find(x => x.word === 'Commander');
+  assert.equal(buildActivity(d, e, 5, () => 0.5, { force: 'sentence' })?.type, 'sentence', 'un verbe garde l’exercice');
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

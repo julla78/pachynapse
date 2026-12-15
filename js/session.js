@@ -588,7 +588,10 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
       return sayable && model ? { answer: card.bare, model, cloze, self: true } : null;
     },
     // Phrase libre : l'étudiant compose une phrase avec le mot, puis la compare aux phrases modèles.
+    // Pas pour une phrase toute faite (« À tes souhaits ! ») ni pour un proverbe : ce sont déjà des phrases entières, on ne fait
+    // pas « une phrase avec » (signalé le 16 décembre 2026). L'échelle passe à la suite : la situation (« Que dis-tu… ? »).
     sentence: () => {
+      if (kind === 'formule' || kind === 'proverbe') return null;
       const five = card.examples.slice(0, 5).map((_, i) => i), clean = five.filter(i => !bad(i)), models = (clean.length ? clean : five).map(i => exs[i]);
       return models.length ? { answer: card.bare, models, modelClozes: models.map(m => card.clozes.find(c => c.text === m) || null), self: true } : null;
     },
