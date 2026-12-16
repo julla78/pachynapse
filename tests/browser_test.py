@@ -1,6 +1,6 @@
 # Test de bout en bout : python3 tests/browser_test.py <url de enseignant.html#accueil> <csv> <dossier de captures>
 # L'interface enseignant sert au parcours complet ; l'interface étudiant (index.html) est vérifiée à part.
-import sys, re, unicodedata
+import sys, re, unicodedata, json
 from playwright.sync_api import sync_playwright
 import _outils      # démonstration sans jours conseillés pour ce parcours, attente de trois secondes levée (voir tests/_outils.py)
 # Depuis le lot 2b, les textes français de l'interface portent des espaces insécables. Les textes lus dans la page sont ramenés à des
@@ -417,9 +417,26 @@ with sync_playwright() as p:
     # défi d'étape : proposé quand les dix mots sont découverts depuis un jour au moins
     ch = page.locator('.deck').nth(N).locator('[data-action=challenge]'); assert ch.count() == 1, 'défi attendu'
     page.screenshot(path=f'{out}/home_challenge.png', full_page=True)
-    ch.click(); kc = play(page, right=True, shots=shots); print('DÉFI:', sorted(kc))
-    assert {'match', 'bank', 'order'} <= kc, kc
-    assert 'relevé' in page.inner_text('.done'); page.screenshot(path=f'{out}/challenge_done.png', full_page=True)
+    # Défi du crocodile (16 décembre 2026) : seul, le premier jeu possible, joué juste du début à la fin.
+    ch.click(); page.wait_for_selector('[data-action=defi-mode]'); page.click('[data-action=defi-mode][data-v=solo]')
+    game = page.evaluate("[...document.querySelectorAll('[data-action=defi-game]:not([disabled])')].map(b => b.dataset.v)")[0]; print('DÉFI:', game)
+    page.click(f'[data-action=defi-game][data-v={game}]'); page.wait_for_timeout(150)
+    W = lambda i: page.evaluate(f"window.__pachynapse.state.defi.deck.byId[{json.dumps(i)}].bare")      # le mot sans sa précision entre parenthèses
+    for _ in range(80):
+        D = page.evaluate("(() => { const D = window.__pachynapse.state.defi; return { phase: D.phase, cur: D.cur, left: D.left, k: D.wstep?.k, item: D.items?.[D.pi]?.text, ans: D.rounds?.[D.ri]?.answer }; })()")
+        if D['phase'] == 'done': break
+        if page.locator('[data-action=cw-next], [data-action=ps-next], [data-action=ph-next], [data-action=defi-next]').count(): page.locator('[data-action=cw-next], [data-action=ps-next], [data-action=ph-next], [data-action=defi-next]').first.click(); continue
+        if D['phase'] == 'write':
+            parts = page.evaluate(f"(() => {{ const D = window.__pachynapse.state.defi, a = D.acts[D.left[D.wstep.k]]; return a?.parts ? a.parts.map(p => p.answer) : null; }})()")
+            if parts: page.fill('.defi input[name=answer]', parts[0]); page.fill('.defi input[name=answer2]', parts[1]); page.click('form[data-submit=defi-write] button.primary')
+            else: page.fill('.defi input[name=answer]', W(D['left'][D['k']])); page.keyboard.press('Enter')
+        elif game == 'cross': page.fill('.defi input[name=answer]', W(D['cur'])); page.keyboard.press('Enter')
+        elif game == 'phrase': page.fill('textarea[name=mine]', D['item']); page.click('form[data-submit=ph] button.primary')
+        elif game == 'pass':
+            for x in D['ans']: page.click(f'.grid3 [data-v="{x}"]')
+            page.click('[data-action=ps-go]')
+        page.wait_for_timeout(100)
+    assert 'relevé' in page.inner_text('.done'), page.evaluate("[...window.__pachynapse.state.defi.errors]"); page.screenshot(path=f'{out}/challenge_done.png', full_page=True)
     page.click('[data-action=home]')
     assert 'Défi de l’étape 1' not in page.locator('.deck').nth(N).inner_text()
     page.screenshot(path=f'{out}/home_after.png', full_page=True)
@@ -454,7 +471,7 @@ with sync_playwright() as p:
     page.click('[data-action=quit]')
 
     # règles du jeu et troupeau complet
-    page.click('[data-action=rules]'); page.wait_for_selector('.agelist'); page.screenshot(path=f'{out}/rules.png', full_page=True)
+    page.click('[data-action=rules]'); page.wait_for_selector('details.rj'); page.screenshot(path=f'{out}/rules.png', full_page=True)
     page.click('[data-action=home]'); page.locator('.deck').nth(N).locator('[data-action=herd]').click(); page.wait_for_selector('.herdlist')
     page.screenshot(path=f'{out}/herd.png', full_page=True); page.click('[data-action=home]')
     # langue de l'interface
@@ -493,12 +510,9 @@ with sync_playwright() as p:
     page.evaluate("window.__pachynapse.state.race.startAt -= 61000"); page.wait_for_selector('.done'); page.screenshot(path=f'{out}/race_done.png')
     assert page.evaluate(f"window.__pachynapse.state.progress['{did}']._race.best") == 5
     page.click('[data-action=home]'); assert 'record 5' in card.locator('[data-action=race]').inner_text()
-    # match amical contre les crocodiles : ouvert quand toutes les défenses sont gagnées
-    assert card.locator('.chlock .croc').count() == 1 and not card.locator('[data-action=friendly]').count()
+    # le match amical contre les crocodiles a disparu (16 décembre 2026) : les jeux du défi le remplacent
     page.evaluate(f"(S => {{ const P = S.progress['{did}']; P._stages = {{}}; for (let i = 1; i <= 9; i++) P._stages[i] = Date.now(); window.__pachynapse.rerender(); }})(window.__pachynapse.state)")
-    card.locator('[data-action=friendly]').click(); kf = play(page, right=True); page.screenshot(path=f'{out}/friendly_done.png', full_page=True)
-    assert page.locator('.done .duo .croc').count() == 1 and 'Éléphants' in page.inner_text('.done'), page.inner_text('.done')
-    page.click('.done [data-action=home]')
+    assert not card.locator('[data-action=friendly]').count() and not card.locator('.chlock .croc').count()
     # rappel : un fichier d'agenda
     page.click('details.remind summary'); page.fill('input[data-remind=time]', '07:45'); page.keyboard.press('Tab')
     assert re.sub(r'\s+', ' ', page.inner_text('details.remind summary').replace('\u00a0', ' ')).strip() == 'Quand feras-tu ta séance ?', 'sans plan, le volet porte le même nom que le bloc de « Ton plan »'
@@ -531,7 +545,7 @@ with sync_playwright() as p:
     badpath = out + '/_sauvegarde_forgee.json'; _json.dump(bad, open(badpath, 'w', encoding='utf-8'))
     fresh.set_input_files('input[data-file=backup]', badpath); fresh.wait_for_selector('.bkask'); fresh.click('[data-action=backup-yes]'); fresh.wait_for_selector('.banner.good')
     fresh.reload(); fresh.wait_for_selector('.deck'); fresh.wait_for_timeout(1500)
-    assert 'localhost' in fresh.url and not fresh.locator('#pwn1, #pwn2, meta[http-equiv=refresh]').count(), 'une sauvegarde forgée ne doit rien injecter'
+    assert ('localhost' in fresh.url or '127.0.0.1' in fresh.url) and not fresh.locator('#pwn1, #pwn2, meta[http-equiv=refresh]').count(), 'une sauvegarde forgée ne doit rien injecter'
     assert fresh.evaluate(f"(P => [P._race.best, P['{k0}'].box <= 5, P['{k0}'].fsrs.due < Date.now() + 6 * 365 * 86400000])(window.__pachynapse.state.progress['{did}'])") == [5, True, True]
     # confidentialité : la page dit ce qui est enregistré, et « tout effacer » vide vraiment l'appareil
     fresh.click('[data-action=privacy]'); fresh.wait_for_selector('.privacy dl'); assert 'GitHub' in fresh.inner_text('.privacy') and 'cookie' in fresh.inner_text('.privacy').lower()

@@ -1,6 +1,6 @@
 # Aperçu complet de l'enseignant (16 décembre 2026) : python3 tests/pv_test.py <url de enseignant.html> <dossier de captures>
-#   « Voir les exercices » montre aussi la scène à lire puis la scène à trous ; à la fin, « Voir le défi d'étape » et « Voir le match
-#   contre les crocodiles » s'ouvrent tout de suite ; rien n'est enregistré (ni scène lue, ni défense, ni record).
+#   « Voir les exercices » montre aussi la scène à lire puis la scène à trous ; à la fin, « Voir le défi du crocodile » s'ouvre tout
+#   de suite ; rien n'est enregistré (ni scène lue, ni défense). Le match contre les crocodiles a disparu (16 décembre 2026).
 #   Le bouton « Réécouter » n'a plus d'oiseau.
 import sys, json
 from playwright.sync_api import sync_playwright
@@ -50,17 +50,17 @@ with sync_playwright() as p:
     # aller directement à l'écran de fin de l'aperçu
     page.evaluate("(() => { const s = window.__pachynapse.state; s.session.queue.length = 0; s.step = null; s.view = 'done'; window.__pachynapse.rerender(); })()")
     page.wait_for_selector('[data-action=pv-challenge]'); page.screenshot(path=f'{out}/pv-1-fin-apercu.png')
-    page.click('[data-action=pv-friendly]'); page.wait_for_timeout(300)
-    assert page.evaluate(f"!!{S}.session.preview && !!{S}.session.friendly")
-    page.screenshot(path=f'{out}/pv-2-match.png')
-    page.evaluate("(() => { const s = window.__pachynapse.state; s.session.queue.length = 0; })()")
-    page.evaluate("(() => { const s = window.__pachynapse.state; s.step = s.session.next(); })()")
+    assert page.locator('[data-action=pv-friendly]').count() == 0, 'plus de match contre les crocodiles'
+    page.click('[data-action=pv-challenge]'); page.wait_for_selector('.defi [data-action=defi-mode]')
+    assert page.evaluate(f"!!{S}.defi.preview")
+    page.screenshot(path=f'{out}/pv-2-defi.png')
+    page.click('[data-action=defi-quit]'); page.wait_for_timeout(200)
     page.click('[data-action=teacher]') if page.locator('[data-action=teacher]').count() else None
     page.goto(url); page.wait_for_selector('.decklist [data-action=tour]')
     page.locator('.decklist [data-action=tour]').first.click(); page.wait_for_timeout(200)
     page.evaluate("(() => { const s = window.__pachynapse.state; s.session.queue.length = 0; s.step = null; s.view = 'done'; window.__pachynapse.rerender(); })()")
     page.wait_for_selector('[data-action=pv-challenge]'); page.click('[data-action=pv-challenge]'); page.wait_for_timeout(300)
-    assert page.evaluate(f"!!{S}.session.preview && !{S}.session.friendly")
+    assert page.evaluate(f"!!{S}.defi?.preview")
     after = json.dumps(page.evaluate(f"{S}.progress['{did}'] || {{}}"), sort_keys=True)
     assert before == after, 'rien n’est enregistré'
     assert not errs, errs; b.close()

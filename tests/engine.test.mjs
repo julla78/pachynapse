@@ -7,6 +7,7 @@ import { review, isDue, inHerd, summary, stageOf } from '../js/scheduler.js';
 import { guessLevel } from '../js/deck.js';
 import { Session, Challenge, Tour, pickNew, buildActivity, meaning, gloss, chunks, judge, hintOf, roomFor, neutral } from '../js/session.js';
 import { bookish, sceneLike } from '../js/deck.js';
+import { buildScenes as buildScenesG } from '../js/deck.js';
 import { kindOf, suggestKind, genderOf, needsGender, formsOf, startOf, cluster, tightGap, sameSense, SELF, genderGap, numberOf } from '../js/session.js';
 // L'enseignant confirme le rangement suggéré (écran « Classer les mots ») : sans cela, aucune fiche n'a de catégorie.
 const sorted = d => { for (const c of d.cards) if (!c.pos) { const k = suggestKind(c, d.lang); if (k !== 'autre') c.pos = k; } return prepare(d); };
@@ -3426,6 +3427,87 @@ t('« Fais une phrase avec ce mot » : jamais pour une phrase toute faite ni pou
   for (let turn = 0; turn < 6; turn++) assert.notEqual(buildActivity(f, c, 5, () => 0.5, { vary: true, turn })?.type, 'sentence');
   const e = d.cards.find(x => x.word === 'Commander');
   assert.equal(buildActivity(d, e, 5, () => 0.5, { force: 'sentence' })?.type, 'sentence', 'un verbe garde l’exercice');
+});
+
+// Lot « Défi du crocodile » (16 décembre 2026) : les jeux qui remplacent le match.
+import * as G from '../js/games.js';
+t('défi du crocodile : lettres colorées, comme dans Wordle', () => {
+  assert.equal(G.colours('POURBOUAR', 'POURBOIRE').map(x => x.st).join(''), 'ggggggxxy');
+  assert.equal(G.colours('allo', 'lola').map(x => x.st).join(''), 'yygy');
+  assert.equal(G.colours('aab', 'abc').map(x => x.st).join(''), 'gxy', 'une lettre n’est présente qu’autant de fois qu’elle figure dans le mot');
+  assert.equal(G.colours('café', 'CAFE').map(x => x.st).join(''), 'gggg', 'l’accent ne compte pas dans la grille');
+});
+t('défi du crocodile : mots croisés, une grille lisible qui couvre l’étape', () => {
+  const d = sorted(demoDeck());
+  assert.equal(G.crossKey(d.cards.find(c => c.word === 'Un pourboire')), 'POURBOIRE');
+  assert.equal(G.crossKey(d.cards.find(c => c.word === 'Avoir soif')), '', 'une expression n’entre pas dans la grille');
+  assert.equal(G.crossKey({ word: 'Un serveur / une serveuse' }), '');
+  assert.equal(G.crossKey({ word: "aujourd'hui" }), '');
+  for (let seed = 1; seed < 40; seed++) {
+    let r = seed; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+    const cards = d.cards.slice(0, 10), g = G.crossword(cards, rnd);
+    assert.ok(g && g.entries.length >= G.CROSS.min && g.entries.length <= G.CROSS.max);
+    assert.ok(g.rows <= G.CROSS.side && g.cols <= G.CROSS.side, 'pas plus de 10 cases de côté');
+    const at = new Map(g.cells.map(x => [x.r + ',' + x.c, x]));
+    for (const e of g.entries) [...e.key].forEach((ch, i) => assert.equal(at.get((e.r + (e.dir === 'V' ? i : 0)) + ',' + (e.c + (e.dir === 'H' ? i : 0))).ch, ch, 'chaque mot se lit dans la grille'));
+    // Aucune lettre collée qui formerait un mot fantôme : deux cases voisines appartiennent toujours à un même mot.
+    for (const x of g.cells) for (const [dr, dc, dir] of [[0, 1, 'H'], [1, 0, 'V']]) { const y = at.get((x.r + dr) + ',' + (x.c + dc)); if (y) assert.ok(g.entries.some(e => e.dir === dir && x.ids.includes(e.id) && y.ids.includes(e.id)), 'cases voisines d’un même mot'); }
+    const set = G.crosswords(cards, rnd), asked = [...set.grids.flatMap(x => x.entries.map(e => e.id)), ...set.left];
+    assert.deepEqual([...asked].sort(), cards.map(c => c.id).sort(), 'chaque mot de l’étape est demandé une fois, dans une grille ou à part');
+  }
+});
+t('défi du crocodile : mot de passe, une seule bonne réponse grâce à la scène', () => {
+  const d = sorted(demoDeck()); buildScenesG(d);
+  const ids = d.cards.slice(0, 10).map(c => c.id), known = d.cards.slice(10).map(c => c.id);
+  for (let seed = 1; seed < 20; seed++) {
+    let r = seed; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+    const { rounds, left } = G.passRounds(d, ids, known, rnd);
+    assert.ok(rounds.length >= 1);
+    for (const x of rounds) {
+      const sc = d.sceneList.find(s => s.id === x.sceneId);
+      assert.ok(x.answer.length >= 2 && x.answer.length <= 4);
+      assert.ok(x.grid.filter(id => !x.answer.includes(id)).every(id => !sc.ids.includes(id)), 'aucun leurre n’est dans la scène');
+      assert.equal(x.clue.filter(p => p.gap).length, sc.parts.filter(p => p.id && x.answer.includes(p.id) && !p.given).length, 'chaque mot caché est un trou');
+      assert.ok(!x.clue.some(p => p.text && x.answer.some(id => p.text.includes(d.byId[id].bare.replace(/^(un|une|l')\s*/i, '')) && d.byId[id].bare.length > 6)), 'le mot caché ne se lit pas ailleurs dans l’indice');
+    }
+    const asked = new Set([...rounds.flatMap(x => x.answer), ...left]);
+    assert.ok(ids.every(id => asked.has(id)), 'les mots hors scène sont demandés à part');
+    assert.ok(left.includes(d.cards.find(c => c.word === 'La note').id), 'un mot donné ([=…]) n’est jamais caché');
+  }
+  assert.deepEqual(G.passScore({ answer: ['a', 'b'] }, ['a', 'c']), { missed: ['b'], wrong: ['c'], ok: false });
+});
+t('défi du crocodile : la phrase cachée, mot par mot', () => {
+  const E = 'Il a laissé un pourboire de deux euros.';
+  let r = G.phraseDiff(E, 'il a laissé un pourboire de deux euros');
+  assert.ok(r.ok, 'casse et ponctuation ne comptent pas');
+  r = G.phraseDiff(E, 'Il a laisser un pourbouar de deux euros');
+  assert.equal(r.cells.map(c => c.st).join(''), 'ggngnggg');
+  assert.deepEqual(r.pairs.map(p => [p.mine, p.good]), [['laisser', 'laissé'], ['pourbouar', 'pourboire']], 'chaque mot raté a sa correction');
+  assert.equal(G.headOk(r, G.headOf({ word: 'Un pourboire' })), false);
+  assert.equal(G.headOk(G.phraseDiff(E, 'Il a laisser un pourboire de deux euros'), 'pourboire'), true, 'seul le mot de la fiche compte pour le défi');
+  r = G.phraseDiff(E, 'Il a laissé de deux un pourboire');
+  assert.equal(r.cells.filter(c => c.st === 'y').length, 2, 'mots justes mal placés');
+  assert.equal(r.missing, 1);
+  r = G.phraseDiff(E, 'Il a laissé un chat de deux euros');
+  assert.deepEqual(r.pairs.map(p => [p.mine, p.good]), [['chat', 'pourboire']], 'un mot faux à la place d’un mot attendu : la forme juste au bilan');
+  assert.equal(G.phraseDiff('L’addition, s’il vous plaît !', "l'addition s'il vous plait").cells.map(c => c.st).join(''), 'gggn', 'apostrophes égales ; accent oublié : presque juste');
+  const d = sorted(demoDeck());
+  for (const c of d.cards) { const p = G.phraseFor(c); if (p) { const n = G.words(p).length; assert.ok(n >= G.PHRASE.min && n <= G.PHRASE.max); } }
+  assert.deepEqual(G.letterDiff('laisser', 'laissé').good.filter(x => x.st === 'add').map(x => x.t), ['é']);
+});
+t('défi du crocodile : jeux à deux selon le niveau, et règles de victoire', () => {
+  const d = sorted(demoDeck()), c = d.cards.find(x => x.word === 'Un pourboire');
+  const a2 = G.tabooOf(c, 'A2'), b1 = G.tabooOf(c, 'B1');
+  assert.ok(a2.words.length <= 4 && b1.words.length <= 6 && b1.words.length >= a2.words.length);
+  assert.ok(!a2.words.some(w => /pourboire/i.test(w)), 'le mot lui-même n’est jamais dans les mots interdits');
+  assert.equal(a2.family, ''); assert.equal(b1.family, 'pourboire', 'à partir du B1, la famille du mot est interdite aussi');
+  assert.deepEqual(G.duoGames('A1', d.cards.slice(0, 10)).filter(x => x !== 'mime'), ['taboo', 'who']);
+  assert.ok(G.duoGames('B2', d.cards.slice(0, 10)).includes('slip'));
+  assert.ok(!G.duoGames('A2', d.cards.slice(0, 10).map(({ image, ...x }) => x)).includes('mime'), 'sans images, pas de mime');
+  assert.deepEqual(G.slipSets(d.cards.slice(0, 10).map(x => x.id), 'A2', () => 0.3).map(x => x.length), [3, 3]);
+  assert.deepEqual(G.slipSets(d.cards.slice(0, 10).map(x => x.id), 'B1', () => 0.3).map(x => x.length), [5, 5]);
+  assert.equal(G.soloWon(1), true); assert.equal(G.soloWon(2), false);
+  assert.equal(G.duoWon(8, 10), true); assert.equal(G.duoWon(7, 10), false); assert.equal(G.duoWon(5, 6), true); assert.equal(G.duoWon(0, 0), false);
 });
 
 await Promise.all(pending);

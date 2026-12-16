@@ -112,9 +112,9 @@ with sync_playwright() as p:
     page.click('details[data-k=set] > summary'); assert 'Les animaux' not in page.inner_text('details[data-k=set]'), 'ni dans les réglages'
     page.click('details[data-k=set] > summary')
     # Un bouton resté à l'écran (ou forgé) ne lance rien.
-    for act in ('start', 'start-force', 'race', 'herd', 'friendly', 'second'):
+    for act in ('start', 'start-force', 'race', 'herd', 'challenge', 'second'):
         page.evaluate(f"(() => {{ const x = document.createElement('button'); x.dataset.action = '{act}'; x.dataset.id = '{ANIMAUX}'; x.className = 'vh forge'; document.getElementById('app').append(x); x.click(); }})()")
-        assert page.evaluate(f"({S}.view || 'home') === 'home' && !{S}.session && !{S}.race"), f'paquet fini : « {act} » ne lance rien'
+        assert page.evaluate(f"({S}.view || 'home') === 'home' && !{S}.session && !{S}.race && !{S}.defi"), f'paquet fini : « {act} » ne lance rien'
     page.click('details.finis > summary'); page.wait_for_selector('.finlist li')
     assert 'Un paquet fini ne te propose plus de séances. Tu peux le reprendre quand tu veux : rien n’est effacé.' in page.inner_text('details.finis')
     assert page.inner_text('.finlist li h3').strip() == 'Les animaux (A1)' and page.inner_text('.finlist li .meta').strip() == 'English · A1 · 20 mots'

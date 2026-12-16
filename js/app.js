@@ -8,6 +8,7 @@ import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, ca
 import { unzip, typeOf } from './zip.js';
 import { buildPrompts, buildSheets, sheetCount, GRIDS, gridOf, sceneImagePrompt } from './prompts.js';
 import { gridCells } from './sheets.js';
+import * as G from './games.js';
 import { openSqlite } from './sqlite.js';
 import { buildICS, WEEK, remDays, toggleDay } from './remind.js';
 import { makeBackup, readBackup, mergeProgress, cleanProgress, countReplaced, countAdded, countLate } from './backup.js';
@@ -162,7 +163,8 @@ const SAVANNA = `<svg class="savanna" viewBox="0 0 800 34" preserveAspectRatio="
   <path d="M0 20q100-9 200-3t200-2t200 3t200-4v20H0z" fill="#dfe3bd"/>
   <g fill="#aebb8c"><path d="M60 26q1-13 7-18q0 10-3 18zM70 26q6-10 13-12q-4 8-9 12zM236 24q2-12 7-16q0 9-3 16zM246 24q5-9 12-10q-4 7-8 10zM392 25q1-13 7-18q0 10-3 18zM402 25q6-10 13-12q-4 8-9 12zM486 24q2-11 6-15q0 9-2 15zM700 25q1-13 7-18q0 10-3 18zM710 25q6-10 13-12q-4 8-9 12z"/></g></svg>`;
 // Paire de défenses : la récompense d'un défi d'étape réussi.
-const tusks = (size = 30, on = true) => `<svg class="tusks${on ? '' : ' off'}" width="${size}" height="${Math.round(size * 0.8)}" viewBox="0 0 40 32" aria-hidden="true"><path d="M12 3c-7 3-10 12-6 19 3 5 9 7 13 6-5-2-8-6-8-11 0-5 1-9 4-13z"/><path d="M28 3c7 3 10 12 6 19-3 5-9 7-13 6 5-2 8-6 8-11 0-5-1-9-4-13z"/></svg>`;
+// Les défenses, dessinées comme Pachy (16 décembre 2026) : ivoire, bord beige doux, un reflet. Pas encore gagnées : en pointillé.
+const tusks = (size = 30, on = true) => `<svg class="tusks${on ? '' : ' off'}" width="${size}" height="${Math.round(size * 0.8)}" viewBox="0 0 40 32" aria-hidden="true"><path d="M12 3c-7 3-10 12-6 19 3 5 9 7 13 6-5-2-8-6-8-11 0-5 1-9 4-13z"/><path d="M28 3c7 3 10 12 6 19-3 5-9 7-13 6 5-2 8-6 8-11 0-5-1-9-4-13z"/>${on ? '<path class="sh" d="M9 9c-3 5-3 10 0 14M31 9c3 5 3 10 0 14"/>' : ''}</svg>`;
 const PRINT = '<ellipse cx="13" cy="15" rx="9" ry="8.500" fill="currentColor"/><ellipse cx="5.500" cy="6.500" rx="2.300" ry="2.800" fill="currentColor"/><ellipse cx="10.500" cy="3.800" rx="2.300" ry="2.800" fill="currentColor"/><ellipse cx="15.800" cy="3.800" rx="2.300" ry="2.800" fill="currentColor"/><ellipse cx="20.700" cy="6.500" rx="2.300" ry="2.800" fill="currentColor"/>';
 // Pictogramme d'allure : la même patte pour les trois pas, avec deux points (velours), deux traits (trotteuse), ou trois
 // traits et une patte penchée (pressée). Jamais seul : le nom du pas est toujours écrit à côté.
@@ -505,30 +507,6 @@ function challengeLine(d, P, part = '') {
   if (part === 'lock') return open ? '' : line;
   return `${part === 'rest' && !open ? '' : line}${won ? `<p class="tuskrow" aria-label="${t('tusksLine', won, st.count)}">${Array.from({ length: Math.min(won, 12) }, () => tusks(20)).join('')}<span>${t('tusksLine', won, st.count)}</span></p>` : ''}`;
 }
-// Le grand rendez-vous du paquet : un match amical contre les crocodiles, sur les mots de toutes les étapes.
-// Il s'ouvre quand toutes les défenses sont gagnées ; le but lointain reste visible dès la première paire.
-function matchLine(d, P) {
-  const st = stageOf(d, P), won = Object.keys(P._stages || {}).length;
-  if (!won) return '';
-  if (won < st.count) return `<p class="chlock">${croc(20)}<span>${t('fmLocked', won, st.count)}</span></p>`;
-  return `<button class="secondary challenge" data-action="friendly" data-id="${d.id}">${croc(22)}<span>${t('fmBtn')}${P._match?.best ? ` <span class="meta">${t('raceBest', +P._match.best || 0)}</span>` : ''}</span></button>`;
-}
-function startFriendly(id) {
-  if (isDone(id)) return;
-  const deck = S.decks.find(d => d.id === id), P = S.progress[id]; deck.help = helpFor(deck);
-  const pool = deck.cards.filter(c => !isNew(P[c.id])).map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
-  S.session = new Challenge(deck, P, pool); S.session.friendly = true;
-  S.chStage = 0; S.view = 'session'; S.notice = null; S.stepAt = 0; advance();
-}
-// Aperçu de l'enseignant (16 décembre 2026) : le défi d'étape et le match contre les crocodiles, sans attendre les défenses.
-// Sur une copie de la progression : rien n'est enregistré, ni défense, ni record.
-function startPreview(id, friendly) {
-  if (!TEACHER) return;
-  const deck = S.decks.find(d => d.id === id); if (!deck) return; deck.help = helpFor(deck);
-  const P = structuredClone(S.progress[id] || {}), cards = deck.cards.slice(0, friendly ? 12 : 10);
-  S.session = new Challenge(deck, P, cards); S.session.preview = true; if (friendly) S.session.friendly = true;
-  S.chStage = 1; S.view = 'session'; S.notice = null; S.stepAt = 0; advance();
-}
 function pendingStage(d, P) {
   const st = stageOf(d, P), done = P._stages || {}, today = new Date(Date.now()).setHours(0, 0, 0, 0);
   for (let i = 0; i < st.count; i++) {
@@ -835,7 +813,6 @@ function deckCard(d) {
     ${held ? `<p class="heldline">${t('heldHome')} <button class="link" data-action="start-force" data-id="${d.id}">${t('heldForce')}</button></p>` : ''}
     ${mute ? `<p class="banner warn">${t('noVoiceDeck', lang)}</p>` : ''}
     ${challengeLine(d, P, 'rest')}
-    ${matchLine(d, P)}
     ${d.cards.filter(c => !isNew(P[c.id])).length >= 6 ? `<button class="secondary race" data-action="race" data-id="${d.id}">${mouse(22)} ${t('raceBtn')}${P._race?.best ? ` <span class="meta">${t('raceBest', +P._race.best || 0)}</span>` : ''}</button>` : ''}
     ${foot ? `<div class="deckfoot">${foot}</div>` : ''}
   </article>`;
@@ -2415,6 +2392,301 @@ function startChallenge(id, stage) {
   advance();
 }
 
+// ---------- Le défi du crocodile (décision du 16 décembre 2026) ----------
+// À la fin de chaque étape de dix mots, après une nuit de repos : l'étudiant choisit de jouer seul ou à deux.
+// Seul, il choisit un des trois jeux qui font écrire les mots de tête et se corrigent tout seuls ; tous ont la même valeur
+// (l'appli choisit le type d'effort, l'étudiant choisit le jeu). À deux, les jeux du pluvier font parler ; le camarade juge.
+// Victoire : une paire de défenses. Seul, au plus une erreur au premier essai sur les mots de l'étape ; à deux, 80 % des
+// mots trouvés. Le défi ne touche jamais au calendrier des révisions : c'est un jeu, pas une séance.
+// Le pluvier, « l'oiseau du crocodile » : l'entraide. Gris-beige, calotte et bandeau noirs : rien à voir avec le petit
+// oiseau blanc du vieil éléphant.
+const PLOVER = '<ellipse cx="60" cy="92" rx="26" ry="3.5" fill="#000" opacity=".08"/><path d="M50 70l-3 20M64 70l2 20" stroke="#8f9bb0" stroke-width="3" stroke-linecap="round"/><path d="M22 52C30 44 44 42 56 44L92 40C86 48 76 52 70 54C66 70 44 74 30 66C24 62 20 58 22 52Z" fill="#b7b2a6"/><path d="M34 62C44 70 62 70 70 56C60 60 46 62 34 62Z" fill="#f2d6b3"/><path d="M40 50C52 46 66 46 80 44" stroke="#2b2a33" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="76" cy="38" r="13" fill="#f6f1ea"/><path d="M63 36C64 26 86 22 89 34C82 31 72 31 63 36Z" fill="#2b2a33"/><path d="M64 40H90" stroke="#2b2a33" stroke-width="3.2" stroke-linecap="round"/><path d="M88 40l11 2-11 3Z" fill="#2b2a33"/><circle cx="80" cy="37" r="2.6" fill="#2b2a33"/><circle cx="80.9" cy="36.2" r=".9" fill="#fff"/><circle cx="83" cy="45" r="2.6" fill="#f0a08c" opacity=".45"/>';
+const plover = (size = 48) => `<svg class="plover" width="${Math.round(size * 1.16)}" height="${size}" viewBox="10 10 100 86" aria-hidden="true">${PLOVER}</svg>`;
+// Pachy porte ses défenses : le dessin de l'éléphanteau, avec deux petites défenses ivoire.
+const TUSK_ON = '<path d="M95 54q4 6 10 0.5" fill="none" stroke="#b9a891" stroke-width="5.6" stroke-linecap="round"/><path d="M95 54q4 6 10 0.5" fill="none" stroke="#fffaf0" stroke-width="3.6" stroke-linecap="round"/>';
+const pachyTusks = (size = 104, cls = 'joy') => mascot(size, cls, 2).replace('<circle cx="96" cy="48"', TUSK_ON + '<circle cx="96" cy="48"');
+const defiCards = (deck, P, stage) => { const [a, b] = stageOf(deck, P).bounds[stage - 1]; return deck.cards.slice(a, b); };
+const canSay = deck => !S.quiet && 'speechSynthesis' in window && !(voices.length && !voiceFor(deck.lang));
+// Ce que chaque jeu peut faire avec les mots de l'étape. Un jeu impossible n'est pas proposé (raison dite à côté).
+function soloOffers(D) {
+  const ids = D.cards.map(c => c.id), known = D.deck.cards.filter(c => !ids.includes(c.id) && !isNew(D.P[c.id])).map(c => c.id);
+  return {
+    cross: !!G.crossword(D.cards, Math.random),
+    pass: G.passRounds(D.deck, ids, known, Math.random).rounds.length > 0,
+    phrase: canSay(D.deck) && D.cards.filter(c => G.phraseFor(c)).length >= 3,
+  };
+}
+function startDefi(id, stage, preview = false) {
+  if (!preview && isDone(id)) return;
+  if (preview && !TEACHER) return;
+  const deck = S.decks.find(d => d.id === id); if (!deck) return;
+  deck.help = helpFor(deck);
+  const P = preview ? structuredClone(S.progress[id] || {}) : S.progress[id];
+  const cards = preview ? deck.cards.slice(0, 10) : defiCards(deck, P, stage);
+  S.defi = { id, stage, preview, deck, P, cards, phase: 'mode', errors: new Set(), missed: [], found: 0, total: 0, timer: true };
+  S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0); render();
+}
+// Une question écrite, jugée comme dans les séances (article, accent, second essai) : réutilisée par tous les jeux.
+const writeAct = (D, card) => buildActivity(D.deck, card, 5, Math.random, { force: 'type' }) || { type: 'type', accepted: [card.bare] };
+// Résultat d'une réponse écrite : 'ok', 'retry' (second essai permis) ou 'no'. Une erreur d'accent ou d'article corrigée au
+// second essai ne compte pas comme erreur (règle des séances) ; tout autre second essai, si.
+function judgeWrite(D, card, value, second) {
+  const a = D.acts[card.id] ??= writeAct(D, card), r = judge(value, a, D.deck, second);
+  if (r.empty) return { empty: true };
+  if (r.ok) return { ok: true, slip: !!D.slip?.[card.id] };
+  if (!second && (r.near || r.retry || r.accent || r.article)) { (D.slip ??= {})[card.id] = true; return { retry: true, near: true }; }
+  return second ? { no: true } : { retry: true };
+}
+const defiError = (D, id) => { D.errors.add(id); if (!D.missed.includes(id)) D.missed.push(id); };
+// Choix du jeu, mise en place de son état.
+function defiPlay(game) {
+  const D = S.defi; if (!D) return;
+  D.game = game; D.phase = 'play'; D.acts = {}; D.slip = {}; D.left = [];
+  const ids = D.cards.map(c => c.id), known = D.deck.cards.filter(c => !ids.includes(c.id) && !isNew(D.P[c.id])).map(c => c.id);
+  if (game === 'cross') { const set = G.crosswords(D.cards, Math.random); Object.assign(D, { grids: set.grids, gi: 0, left: set.left, done: {}, tries: {}, cur: set.grids[0]?.entries[0]?.id }); D.total = ids.length; }
+  else if (game === 'pass') { const pr = G.passRounds(D.deck, ids, known, Math.random); Object.assign(D, { rounds: pr.rounds, ri: 0, picked: [], shown: false, left: pr.left }); D.total = ids.length; }
+  else if (game === 'phrase') { const items = D.cards.map(c => ({ id: c.id, text: G.phraseFor(c) })).filter(x => x.text); Object.assign(D, { items, pi: 0, tries: 0, diff: null, pairs: [], draft: '', left: D.cards.filter(c => !G.phraseFor(c)).map(c => c.id) }); D.total = ids.length; }
+  else if (game === 'taboo' || game === 'mime') { const list = game === 'mime' ? G.mimable(D.cards) : D.cards; Object.assign(D, { list: shuffleIds(list.map(c => c.id)), li: 0, manche: 1, until: D.timer ? Date.now() + 60000 : 0, swap: false }); D.total = D.list.length; }
+  else if (game === 'who') { const w = G.whoRounds(ids, known, Math.random, 4); Object.assign(D, { grid: w.grid, secrets: w.secrets, wi: 0, down: [], step: 'secret' }); D.total = w.secrets.length; }
+  else if (game === 'slip') { const sets = G.slipSets(ids, D.deck.level, Math.random); Object.assign(D, { sets, step: 'a', glisse: [] }); D.total = sets[0].length + sets[1].length; }
+  D.li2 = 0; D.wstep = null; D.fb = null;
+  tickDuo(); render();
+}
+const shuffleIds = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+// Chrono des jeux à deux : une manche de 60 secondes, puis on change de rôle. Le chiffre se met à jour sans redessiner l'écran.
+let duoClock = null;
+function tickDuo() {
+  clearInterval(duoClock); duoClock = null;
+  const D = S.defi; if (!D || !D.until || !['taboo', 'mime'].includes(D.game)) return;
+  duoClock = setInterval(() => {
+    const E = S.defi; if (!E || S.view !== 'defi' || !E.until) { clearInterval(duoClock); duoClock = null; return; }
+    const left = Math.max(0, Math.ceil((E.until - Date.now()) / 1000)), el = app.querySelector('[data-clock]');
+    if (el) el.textContent = t('duTimer', left);
+    if (!left) { clearInterval(duoClock); duoClock = null; E.swap = true; render(); }
+  }, 500);
+}
+// Fin du défi : défenses gagnées ou non. Rien n'est enregistré dans l'aperçu de l'enseignant.
+function defiEnd() {
+  const D = S.defi; if (!D) return;
+  clearInterval(duoClock); duoClock = null;
+  const duo = ['taboo', 'mime', 'who', 'slip'].includes(D.game);
+  D.won = duo ? (D.game === 'who' ? D.found >= D.total - 1 && D.total > 0 : G.duoWon(D.found, D.total)) : G.soloWon(D.errors.size);
+  if (D.won && !D.preview) { (S.progress[D.id]._stages ??= {})[D.stage] = Date.now(); saveProgress(D.id); }
+  D.phase = 'done'; sfx(D.won ? 'trumpet' : 'birds'); window.scrollTo?.(0, 0); render();
+}
+// Passe aux mots restants (écrits un par un), ou termine.
+function defiLeft() { const D = S.defi; if (D.left.length) { D.wstep = { k: 0, second: false, fb: null }; D.phase = 'write'; render(); } else defiEnd(); }
+
+// ---------- Écrans ----------
+const dfBar = D => `<div class="bar"><button class="icon" data-action="defi-quit" aria-label="${t('dfQuit')}" title="${t('dfQuit')}">✕</button><p class="where"><span class="chip box">${t('challengeN', D.stage)}</span></p></div>`;
+const crocSays = (text, size = 70) => `<div class="dfhead">${croc(size * 0.58)}<p class="bub">${text}</p></div>`;
+const tilesHtml = (cells, cls = 'tiles') => `<div class="${cls}" aria-hidden="true">${cells.map(x => `<span class="t ${x.st}">${esc(x.ch)}</span>`).join('')}</div>`;
+const legendLetters = () => `<p class="legend"><span class="t g s">A</span> ${t('crIn')} <span class="t y s">A</span> ${t('crElse')} <span class="t x s">A</span> ${t('crOut')}</p>`;
+// Après deux essais : le mot, toujours avec un exemple (jamais un mot seul dans un retour).
+const showWord = (D, card) => `<div class="feedback no"><p><b>${t('crWas')}</b> <span class="word" lang="${D.deck.lang}">${esc(card.word)}</span></p>${card.examples[0] ? `<p class="ex" lang="${D.deck.lang}">${esc(card.examples[0])}</p>` : ''}</div>`;
+function defiView() {
+  const D = S.defi; if (!D) return home();
+  const L = D.deck.lang;
+  if (D.phase === 'mode') return `${dfBar(D)}<section class="card defi">${crocSays(t('dfCroc'))}
+    <button class="choice" data-action="defi-mode" data-v="solo"><b>${t('dfSolo')}</b><span>${t('dfSoloSub')}</span></button>
+    <button class="choice" data-action="defi-mode" data-v="duo"><span class="hd">${plover(34)}<b>${t('dfDuo')}</b></span><span>${t('dfDuoSub')}</span></button>
+    <p class="hintline">${t('dfWords', D.cards.length)}</p></section>`;
+  if (D.phase === 'pick') {
+    const o = soloOffers(D), games = [['cross', 'gCross', 'gCrossSub'], ['pass', 'gPass', 'gPassSub'], ['phrase', 'gPhrase', 'gPhraseSub']];
+    return `${dfBar(D)}<section class="card defi"><h2>${t('dfSolo')}</h2><p>${t('dfPick')}</p>
+      ${games.map(([k, n, s]) => `<button class="choice" data-action="defi-game" data-v="${k}" ${o[k] ? '' : 'disabled'}><b>${t(n)}</b><span>${t(o[k] ? s : 'gOff')}</span></button>`).join('')}
+      <p class="hintline">${t('dfSame')}</p><button class="link" data-action="defi-back">← ${t('dfBack')}</button></section>`;
+  }
+  if (D.phase === 'duo') {
+    const list = G.duoGames(D.deck.level, D.cards), adv = G.advanced(D.deck.level);
+    const names = { taboo: ['duTaboo', 'duTabooSub'], mime: ['duMime', 'duMimeSub'], who: ['duWho', 'duWhoSub'], slip: ['duSlip', adv ? 'duSlipSubB' : 'duSlipSubA'] };
+    return `${dfBar(D)}<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('duBub')}</p></div>
+      ${list.map(k => `<button class="choice" data-action="defi-game" data-v="${k}"><b>${t(names[k][0])}</b><span>${t(names[k][1])}</span></button>`).join('')}
+      <label class="switch"><input type="checkbox" data-action="defi-timer" ${D.timer ? 'checked' : ''}> ${t('duTimerOn')}</label>
+      <p class="hintline">${t('dfHonor')}</p><button class="link" data-action="defi-back">← ${t('dfBack')}</button></section>`;
+  }
+  if (D.phase === 'write') return `${dfBar(D)}${writeView(D)}`;
+  if (D.phase === 'done') return defiDone(D);
+  return dfBar(D) + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: duoCardView, mime: duoCardView, who: whoView, slip: slipView }[D.game] || (() => ''))(D, L);
+}
+// Les mots qui restent (hors grille, hors scène, sans phrase) : un par un, le sens et le champ.
+function writeView(D) {
+  const W = D.wstep, card = D.deck.byId[D.left[W.k]], L = D.deck.lang;
+  return `<section class="card defi study${W.second ? ' second' : ''}">${crocSays(t('wrBub'))}<p class="meta">${t('wrN', W.k + 1, D.left.length)}</p>
+    <p class="question">${esc(meaning(card, D.deck.help))}</p>
+    ${W.fb === 'show' ? showWord(D, card) + `<button class="primary" data-action="defi-next" autofocus>${t('dfNext')}</button>` : `
+    ${W.colours ? tilesHtml(W.colours) + `<p class="again">${t(W.near ? 'crNear' : 'crWrong')}</p>` : ''}
+    <form data-submit="defi-write" class="answer">${(D.acts[card.id] ??= writeAct(D, card)).parts
+      ? `<div class="pair">${[0, 1].map(i => `<label>${t(i ? 'part2' : 'part1')} <input name="${i ? 'answer2' : 'answer'}" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" ${i ? '' : 'autofocus'}></label>`).join('')}</div>`
+      : `<input name="answer" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="${esc(t('crAsk'))}" autofocus>`}${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>`}
+    </section>`;
+}
+function crossView(D) {
+  const g = D.grids[D.gi], L = D.deck.lang, done = D.done, cur = g.entries.find(e => e.id === D.cur) || g.entries[0];
+  const at = new Map(g.cells.map(x => [x.r + ',' + x.c, x])), nums = new Map(g.entries.map(e => [e.r + ',' + e.c, e.n]));
+  const inCur = (r, c) => cur && (cur.dir === 'H' ? r === cur.r && c >= cur.c && c < cur.c + cur.key.length : c === cur.c && r >= cur.r && r < cur.r + cur.key.length);
+  let grid = '';
+  for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+    const x = at.get(r + ',' + c);
+    if (!x) { grid += '<span class="cw no"></span>'; continue; }
+    const shown = x.ids.some(id => done[id]);
+    grid += `<span class="cw${shown ? ' ok' : ''}${inCur(r, c) && !done[cur.id] ? ' act' : ''}">${nums.has(r + ',' + c) ? `<sup>${nums.get(r + ',' + c)}</sup>` : ''}${shown ? x.ch : ''}</span>`;
+  }
+  const card = D.deck.byId[cur.id], tr = D.tries[cur.id] || {};
+  const clues = g.entries.map(e => `<li class="${done[e.id] ? 'd' : e.id === cur.id ? 'on' : ''}"><button type="button" class="clue" data-action="cw-pick" data-v="${esc(e.id)}" ${done[e.id] ? 'disabled' : ''}><b>${e.n} ${e.dir === 'H' ? '→' : '↓'}</b> ${esc(meaning(D.deck.byId[e.id], D.deck.help))} <i>(${G.letters(e.key).length})</i></button></li>`).join('');
+  return `<section class="card defi">${crocSays(t('crBub'))}${D.grids.length > 1 ? `<p class="meta">${t('crGrid', D.gi + 1, D.grids.length)}</p>` : ''}
+    <div class="cwbox" role="img" aria-label="${esc(t('crAria', g.entries.filter(e => done[e.id]).length, g.entries.length))}"><div class="cwg" style="grid-template-columns:repeat(${g.cols},minmax(0,1fr))">${grid}</div></div></section>
+    <section class="card defi study${tr.second ? ' second' : ''}"><p class="question">${cur.n} ${cur.dir === 'H' ? '→' : '↓'} ${esc(meaning(card, D.deck.help))} <span class="meta">(${G.letters(cur.key).length})</span></p>
+    ${tr.fb === 'show' ? showWord(D, card) + `<button class="primary" data-action="cw-next" autofocus>${t('dfNext')}</button>` : `
+    ${tr.colours ? tilesHtml(tr.colours) + `<p class="again">${t(tr.near ? 'crNear' : 'crWrong')}</p>` + legendLetters() : ''}
+    <form data-submit="cw" class="answer"><input name="answer" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="${esc(t('crAsk'))}" placeholder="${esc(t('crAsk'))}" autofocus>${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>`}<p class="label">${t('crAll')}</p><ol class="clues">${clues}</ol></section>`;
+}
+function passView(D) {
+  const R = D.rounds[D.ri], L = D.deck.lang, n = R.answer.length, picked = new Set(D.picked);
+  const res = D.shown ? G.passScore(R, D.picked) : null;
+  const tile = id => { const c = D.deck.byId[id]; let cls = picked.has(id) ? ' on' : '';
+    if (res) cls = R.answer.includes(id) ? (picked.has(id) ? ' ok' : ' miss') : picked.has(id) ? ' no' : ' off';
+    return `<button type="button" class="w${cls}" data-action="ps-pick" data-v="${esc(id)}" lang="${L}" aria-pressed="${picked.has(id)}" ${res ? 'disabled' : ''}>${esc(c.word)}</button>`; };
+  const scene = R.clue.map(p => (p.gap ? (res ? '' : `<span class="gap" aria-label="…">&nbsp;…&nbsp;</span>`) : esc(p.text))).join('');
+  const full = res ? D.deck.sceneList.find(s => s.id === R.sceneId).parts.map(p => (p.id && R.answer.includes(p.id) && !p.given ? `<mark${picked.has(p.id) ? '' : ' class="m2"'}>${esc(p.text)}</mark>` : esc(p.text))).join('') : '';
+  return `<section class="card defi">${crocSays(t('psBub', n))}<p class="meta">${t('psRound', D.ri + 1, D.rounds.length)}</p>
+    <p class="story" lang="${L}">${res ? full : scene}</p></section>
+    <section class="card defi"><div class="grid3" role="group" aria-label="${esc(t('psPick', n))}">${R.grid.map(tile).join('')}</div>
+    ${res ? `${res.ok ? `<p class="win">${t('psOk')}</p>` : `${res.wrong.length ? `<p class="again">${t('psWrong', res.wrong.map(id => t('quoted', esc(D.deck.byId[id].word))).join(', '))}</p>` : ''}${res.missed.length ? `<p class="again">${t('psMissed', res.missed.map(id => t('quoted', esc(D.deck.byId[id].word))).join(', '))}</p>` : ''}`}
+      <button class="primary" data-action="ps-next" autofocus>${t('dfNext')}</button>`
+    : `<button class="primary" data-action="ps-go" ${picked.size === n ? '' : 'disabled'}>${t('psGo', n)}</button>`}</section>`;
+}
+function phraseView(D) {
+  const it = D.items[D.pi], L = D.deck.lang, n = G.words(it.text).length, last = D.diff;
+  const legend = `<p class="legend"><span class="w2 g s">${t('phMot')}</span> ${t('phG')} <span class="w2 n s">${t('phMot')}</span> ${t('phN')} <span class="w2 y s">${t('phMot')}</span> ${t('phY')} <span class="w2 x s">${t('phMot')}</span> ${t('phX')}</p>`;
+  const cells = d => `<div class="wt" lang="${L}">${d.cells.map(c => `<span class="w2 ${c.st}">${esc(c.w)}</span>`).join('')}${d.missing ? `<span class="w2 miss">${tn('phMissing', d.missing)}</span>` : ''}</div>`;
+  const recap = () => D.pairs.length ? `<div class="recap"><p class="label">${t('phRecap')}</p>${D.pairs.map(p => { const x = G.letterDiff(p.mine, p.good);
+    return `<p class="rc" lang="${L}"><span class="rcm">${x.mine.map(z => (z.st === 'del' ? `<s>${esc(z.t)}</s>` : esc(z.t))).join('')}</span><span class="to" aria-hidden="true">→</span><span class="rcg">${x.good.map(z => (z.st === 'add' ? `<b>${esc(z.t)}</b>` : esc(z.t))).join('')}</span>${p.fixed ? `<span class="ok2">${t('phFixed')}</span>` : ''}</p>`; }).join('')}</div>` : '';
+  if (D.fb === 'won' || D.fb === 'lost') return `<section class="card defi">
+    ${D.fb === 'won' ? `<p class="win">${tn('phFound', D.tries)}</p>` : `<p class="again">${t('phWas')}</p><p class="ex" lang="${L}">${esc(it.text)}</p>`}
+    ${last ? cells(last) : ''}${recap()}<p class="quip">${t(D.fb === 'won' && !D.pairs.length ? 'phPerfect' : 'phBack')}</p>
+    <button class="primary" data-action="ph-next" autofocus>${t('dfNext')}</button></section>`;
+  return `<section class="card defi study${D.tries ? ' second' : ''}"><div class="dfhead">${mascot(56, 'idle', 2)}<p class="bub">${t('phBub')}</p></div>
+    <p class="meta">${t('phItem', D.pi + 1, D.items.length)} · ${t('phTry', D.tries + 1)}</p>
+    <div class="row"><button type="button" class="secondary" data-action="ph-say">▶ ${t('phListen')}</button><button type="button" class="secondary" data-action="ph-slow">${t('phSlow')}</button></div>
+    ${last ? cells(last) + legend + `<p class="again">${t('phFix')}</p>` : `<p class="meta">${tn('phWords', n)}</p>`}
+    <form data-submit="ph" class="answer"><textarea name="mine" rows="3" lang="${L}" autocomplete="off" autocapitalize="sentences" spellcheck="false" maxlength="300" aria-label="${esc(t('phAria'))}" autofocus>${esc(D.draft || '')}</textarea>${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form></section>`;
+}
+function duoCardView(D, L) {
+  if (D.li >= D.list.length) return '';
+  const c = D.deck.byId[D.list[D.li]], tb = D.game === 'taboo' ? G.tabooOf(c, D.deck.level) : null;
+  if (D.swap) return `<section class="card defi big1">${plover(56)}<h2>${t('duTime')}</h2><p>${t('duRound', D.manche, D.found)}</p><button class="primary" data-action="du-swap" autofocus>${t('duGo')}</button></section>`;
+  return `<section class="card defi big1"><p class="meta">${t('duRound', D.manche, D.found)}${D.until ? ` · <span data-clock>${t('duTimer', Math.max(0, Math.ceil((D.until - Date.now()) / 1000)))}</span>` : ''}</p>
+    <p class="label">${t(tb ? 'duTabooSay' : 'duMimeSay')}</p><p class="huge" lang="${L}">${esc(c.word)}</p>
+    ${tb ? `<p class="taboo" lang="${L}">${tb.words.map(w => `<span>${esc(w)}</span>`).join('')}</p>${tb.family ? `<p class="meta">${t('duFamily', esc(tb.family))}</p>` : ''}` : c.image ? `<img class="mimeimg" src="${esc(c.image)}" alt="">` : ''}</section>
+    <div class="row2"><button class="secondary" data-action="du-pass">${t('duPass')}</button><button class="primary" data-action="du-found">${t('duFound')}</button></div>
+    <p class="hintline">${t(D.game === 'taboo' ? 'duHowTaboo' : 'duHowMime')}</p>`;
+}
+function whoView(D, L) {
+  const secret = D.deck.byId[D.secrets[D.wi]];
+  if (D.step === 'secret') return `<section class="card defi big1">${plover(56)}<p class="meta">${t('whoRound', D.wi + 1, D.secrets.length)}</p><p>${t('whoHide')}</p>
+    ${D.peek ? `<p class="huge" lang="${L}">${esc(secret.word)}</p><button class="primary" data-action="who-hidden" autofocus>${t('whoHidden')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`;
+  const down = new Set(D.down), up = D.grid.filter(id => !down.has(id));
+  if (D.step === 'res') return `<section class="card defi big1"><p class="${D.lastOk ? 'win' : 'again'}">${t(D.lastOk ? 'whoYes' : 'whoNo', esc(secret.word))}</p><button class="primary" data-action="who-next" autofocus>${t('dfNext')}</button></section>`;
+  return `<section class="card defi"><p class="meta">${t('whoRound', D.wi + 1, D.secrets.length)} · ${tn('whoLeft', up.length)}</p><p>${t('whoAsk')}</p>
+    <div class="grid3">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
+    <button class="primary" data-action="who-guess" ${up.length === 1 ? '' : 'disabled'}>${up.length === 1 ? t('whoPropose', esc(D.deck.byId[up[0]].word)) : t('whoOne')}</button></section>`;
+}
+function slipView(D, L) {
+  const adv = G.advanced(D.deck.level), words = k => D.sets[k].map(id => `<span class="chip" lang="${L}">${esc(D.deck.byId[id].word)}</span>`).join(' ');
+  if (D.step === 'a' || D.step === 'b') { const k = D.step === 'a' ? 0 : 1;
+    return `<section class="card defi big1">${plover(56)}<p>${t(k ? 'slB' : 'slA')}</p>${D.peek ? `<p class="secretw">${words(k)}</p><button class="primary" data-action="sl-seen" autofocus>${t('slSeen')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`; }
+  if (D.step === 'talk') return `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t(adv ? 'slTalkB' : 'slTalkA', esc(String(D.deck.name).replace(/\s*\([^)]*\)\s*$/, '')))}</p></div>
+    <p class="hintline">${t('slTime')}</p><button class="primary" data-action="sl-stop" autofocus>${t('slStop')}</button></section>`;
+  const on = new Set(D.glisse);
+  return `<section class="card defi"><p>${t('slReveal')}</p>${[0, 1].map(k => `<p class="label">${t('slMine', k + 1)}</p><div class="grid3">${D.sets[k].map(id => `<button type="button" class="w${on.has(id) ? ' ok' : ''}" data-action="sl-tick" data-v="${esc(id)}" lang="${L}" aria-pressed="${on.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>`).join('')}
+    <button class="primary" data-action="sl-done">${t('slDone')}</button></section>`;
+}
+function defiDone(D) {
+  const duo = ['taboo', 'mime', 'who', 'slip'].includes(D.game), deck = D.deck;
+  const stat = duo ? t('dfStatsDuo', D.found, D.total) : t('dfStatsSolo', D.total - D.errors.size, D.total);
+  const need = D.game === 'who' ? Math.max(0, D.total - 1) : Math.ceil(D.total * 0.8);
+  return `<div class="card done">
+    ${D.won ? `<div class="rain" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 11) % 96}%;animation-delay:${(i * 0.13).toFixed(2)}s;font-size:${1 + (i % 3) * 0.3}rem">${BLADE}</i>`).join('')}</div>` : ''}
+    ${D.won ? pachyTusks(110) : mascot(104, 'idle', 2)}
+    <h2>${t(D.won ? 'chDone' : 'chTried', D.stage)}</h2>
+    <p class="win tuskwin">${tusks(44, D.won)}<span>${D.won ? t('chWon') : duo ? t('dfDuoAlmost', need, D.total) : t('chAlmost')}</span></p>
+    <p>${stat}</p>
+    ${!duo && D.missed.length ? `<p><span class="label">${t('doneAgain')}</span><br>${D.missed.map(id => `<span class="chip" lang="${deck.lang}">${esc(deck.byId[id].word)}</span>`).join(' ')}</p>` : ''}
+    ${D.preview ? `<p class="quip">${t('pvNote')}</p>` : `<p class="quip">${t('chNote')}</p>`}
+    <div class="row">${D.won || D.preview ? '' : `<button class="secondary" data-action="challenge" data-id="${deck.id}" data-stage="${D.stage}">${t('chRetry')}</button>`}<button class="primary" data-action="${D.preview ? 'teacher' : 'home'}" autofocus>${t(D.preview ? 'eBack' : 'home')}</button></div></div>`;
+}
+
+// ---------- Gestes ----------
+function defiAction(action, b) {
+  const D = S.defi; if (!D || S.view !== 'defi') return false;
+  const v = b.dataset.v;
+  if (action === 'defi-quit') { clearInterval(duoClock); S.defi = null; S.view = D.preview ? 'teacher' : 'home'; render(); return true; }
+  if (action === 'defi-mode') { D.phase = v === 'duo' ? 'duo' : 'pick'; render(); return true; }
+  if (action === 'defi-back') { D.phase = 'mode'; render(); return true; }
+  if (action === 'defi-timer') { D.timer = b.checked; return true; }
+  if (action === 'defi-game') { if (b.disabled) return true; defiPlay(v); return true; }
+  if (action === 'defi-next') { const W = D.wstep; W.k++; W.second = false; W.fb = null; W.colours = null; W.near = false; if (W.k >= D.left.length) defiEnd(); else render(); return true; }
+  if (action === 'cw-pick') { if (!D.done[v]) { D.cur = v; render(); } return true; }
+  if (action === 'cw-next') { cwAdvance(); return true; }
+  if (action === 'ps-pick') { const i = D.picked.indexOf(v), n = D.rounds[D.ri].answer.length; if (i >= 0) D.picked.splice(i, 1); else if (D.picked.length < n) D.picked.push(v); render(); return true; }
+  if (action === 'ps-go') { const R = D.rounds[D.ri], r = G.passScore(R, D.picked); D.shown = true;
+    for (const id of r.missed) defiError(D, id);      // chaque mot caché non trouvé ; un mauvais choix prend forcément sa place
+    render(); return true; }
+  if (action === 'ps-next') { D.ri++; D.picked = []; D.shown = false; if (D.ri >= D.rounds.length) defiLeft(); else render(); return true; }
+  if (action === 'ph-say' || action === 'ph-slow') { sayText(D.items[D.pi].text, D.deck.lang, { rate: action === 'ph-slow' ? 0.6 : 0.9 }); return true; }
+  if (action === 'ph-next') { D.pi++; D.tries = 0; D.diff = null; D.pairs = []; D.draft = ''; D.fb = null; if (D.pi >= D.items.length) defiLeft(); else { render(); sayText(D.items[D.pi].text, D.deck.lang, { auto: true }); } return true; }
+  if (action === 'du-found' || action === 'du-pass') { if (action === 'du-found') D.found++; D.li++; if (D.li >= D.list.length) defiEnd(); else render(); return true; }
+  if (action === 'du-swap') { D.swap = false; D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); render(); return true; }
+  if (action === 'who-peek') { D.peek = true; render(); return true; }
+  if (action === 'who-hidden') { D.peek = false; D.step = 'grid'; D.down = []; render(); return true; }
+  if (action === 'who-flip') { const i = D.down.indexOf(v); if (i >= 0) D.down.splice(i, 1); else D.down.push(v); render(); return true; }
+  if (action === 'who-guess') { const up = D.grid.filter(id => !D.down.includes(id)); if (up.length !== 1) return true; D.lastOk = up[0] === D.secrets[D.wi]; if (D.lastOk) D.found++; D.step = 'res'; render(); return true; }
+  if (action === 'who-next') { D.wi++; D.step = 'secret'; D.peek = false; if (D.wi >= D.secrets.length) defiEnd(); else render(); return true; }
+  if (action === 'sl-seen') { D.peek = false; D.step = D.step === 'a' ? 'b' : 'talk'; render(); return true; }
+  if (action === 'sl-stop') { D.step = 'reveal'; render(); return true; }
+  if (action === 'sl-tick') { const i = D.glisse.indexOf(v); if (i >= 0) D.glisse.splice(i, 1); else D.glisse.push(v); render(); return true; }
+  if (action === 'sl-done') { D.found = D.glisse.length; defiEnd(); return true; }
+  return false;
+}
+// Grille suivante, ou mot suivant de la grille.
+function cwAdvance() {
+  const D = S.defi, g = D.grids[D.gi], next = g.entries.find(e => !D.done[e.id]);
+  if (next) { D.cur = next.id; render(); return; }
+  D.gi++; if (D.gi >= D.grids.length) defiLeft(); else { D.cur = D.grids[D.gi].entries[0].id; render(); }
+}
+function defiSubmit(kind, form) {
+  const D = S.defi; if (!D || S.view !== 'defi') return;
+  if (kind === 'cw') {
+    const id = D.cur, card = D.deck.byId[id], tr = D.tries[id] ??= {}, value = form.answer.value;
+    const r = judgeWrite(D, card, value, !!tr.second); if (r.empty) return;
+    if (r.ok) { if (tr.second && !r.slip) defiError(D, id); D.done[id] = true; cwAdvance(); return; }
+    if (r.retry) { tr.second = true; tr.near = !!r.near; tr.colours = G.colours(noArtWord(value), D.grids[D.gi].entries.find(e => e.id === id).key); render(); return; }
+    defiError(D, id); D.done[id] = true; tr.fb = 'show'; render(); return;
+  }
+  if (kind === 'defi-write') {
+    const W = D.wstep, card = D.deck.byId[D.left[W.k]], value = form.answer2 ? [form.answer.value, form.answer2.value] : form.answer.value;      // « De… à… » : deux champs, comme dans les séances
+    const r = judgeWrite(D, card, value, W.second); if (r.empty) return;
+    if (r.ok) { if (W.second && !r.slip) defiError(D, card.id); W.k++; W.second = false; W.colours = null; W.near = false; if (W.k >= D.left.length) defiEnd(); else render(); return; }
+    if (r.retry) { W.second = true; W.near = !!r.near; const key = G.crossKey(card); W.colours = key && typeof value === 'string' ? G.colours(noArtWord(value), key) : null; render(); return; }
+    defiError(D, card.id); W.fb = 'show'; render(); return;
+  }
+  if (kind === 'ph') {
+    const it = D.items[D.pi], value = form.mine.value; if (!value.trim()) return;
+    const d = G.phraseDiff(it.text, value), head = G.headOf(D.deck.byId[it.id]);
+    D.tries++; D.draft = value;
+    // Bilan : chaque mot raté pendant la partie, même corrigé ensuite (décision du 16 décembre 2026).
+    for (const p of d.pairs) if (!D.pairs.some(q => q.i === p.i)) D.pairs.push({ ...p });
+    for (const q of D.pairs) q.fixed = d.cells.some(c => c.st === 'g' && c.i === q.i);
+    if (D.tries === 1 && !G.headOk(d, head)) defiError(D, it.id);
+    D.diff = d;
+    if (d.ok) D.fb = 'won';
+    else if (D.tries >= 3) D.fb = 'lost';
+    render();
+  }
+}
+const noArtWord = v => String(v || '').replace(/^\s*(?:(?:le|la|les|un|une|des|du|de la|the|an?|to|el|los|las|una|unos|unas)\s+|l['’]|de l['’])/i, '');
+
 // Aperçu : un exemple de chaque exercice, tout de suite. Sans lui, les exercices des boîtes 2 à 5 ne se voient qu'après plusieurs jours.
 function startTour(id) {
   const deck = S.decks.find(d => d.id === id);
@@ -2435,7 +2707,6 @@ function advance() {
     if (!S.session.challenge) saveMeasure();
     const id = S.session.deck.id;
     if (S.session.preview) { /* aperçu de l'enseignant : rien n'est enregistré */ }
-    else if (S.session.friendly) { const st = S.session.stats, old = S.progress[id]._match || {}; S.progress[id]._match = { best: Math.max(old.best || 0, st.ok), runs: (old.runs || 0) + 1 }; }
     else if (S.session.challenge && !S.session.tour) { S.chWon = S.session.stats.answered - S.session.stats.ok <= 1; if (S.chWon) (S.progress[id]._stages ??= {})[S.chStage] = Date.now(); }
     S.view = 'done'; if (!S.session.preview) saveProgress(id); sfx(S.session.challenge ? 'trumpet' : 'birds');
   } else if (S.step.intro) { saveProgress(S.session.deck.id); if (!twoTimes(S.step.card)) autoSpeak(); }      // fiche en deux temps : le mot est dit quand il paraît
@@ -3128,27 +3399,16 @@ function sessionView() {
       <button class="icon" data-action="quit" aria-label="${t('quit')}" title="${t('quit')}">✕</button>
       ${mealBar(pct, S.feedback ? (S.feedback.ok ? 'joy' : 'oops') : 'idle', t('sessionBar'), s.today.length)}
     </div>
-    ${(tag => tag ? `<p class="where"><span class="chip box">${tag}</span></p>` : '')(s.placement ? t('plcChip') : s.tour ? (s.box ? t('tourN', s.box) : t('tourAll')) : s.friendly ? t('fmChip') : s.challenge ? t('challengeN', S.chStage) : step.intro ? '' : step.activity.multi ? t('recap') : t('box', +box || 1))}
+    ${(tag => tag ? `<p class="where"><span class="chip box">${tag}</span></p>` : '')(s.placement ? t('plcChip') : s.tour ? (s.box ? t('tourN', s.box) : t('tourAll')) : s.challenge ? t('challengeN', S.chStage) : step.intro ? '' : step.activity.multi ? t('recap') : t('box', +box || 1))}
     ${step.intro ? introView(step.card, lang, step.ex) : activityView(step, lang)}`;
 }
 
 function doneView() {
-  if (S.session.preview) return `<div class="card done">${mascot(104, 'joy', 3)}<h2>${t(S.session.friendly ? 'pvMatchDone' : 'pvChDone')}</h2><p>${t('pvNote')}</p>
+  if (S.session.preview) return `<div class="card done">${mascot(104, 'joy', 3)}<h2>${t('pvChDone')}</h2><p>${t('pvNote')}</p>
     <div class="row"><button class="primary" data-action="teacher" autofocus>${t('eBack')}</button></div></div>`;
   if (S.session.tour) return `<div class="card done">${mascot(104, 'joy', 3)}<h2>${t('tourDone')}</h2><p>${t('tourNote')}</p>
-    <p>${t('tourMore')}</p><div class="row"><button class="secondary" data-action="pv-challenge" data-id="${esc(S.session.deck.id)}">${tusks(20)} ${t('pvChBtn')}</button><button class="secondary" data-action="pv-friendly" data-id="${esc(S.session.deck.id)}">${croc(20)} ${t('pvMatchBtn')}</button></div>
+    <p>${t('tourMore')}</p><div class="row"><button class="secondary" data-action="pv-challenge" data-id="${esc(S.session.deck.id)}">${tusks(20)} ${t('pvChBtn')}</button></div>
     <div class="row"><button class="primary" data-action="teacher" autofocus>${t('eBack')}</button><button class="secondary" data-action="home">${t('home')}</button></div></div>`;
-  if (S.session.friendly) {                // match amical : on compte les points, on se serre la trompe, personne ne perd rien
-    const { stats, deck } = S.session, them = stats.answered - stats.ok;
-    return `<div class="card done">
-      <p class="duo" aria-hidden="true">${mascot(84, 'joy', 4)}${croc(64)}</p>
-      <h2>${t(stats.ok > them ? 'fmWon' : stats.ok === them ? 'fmDraw' : 'fmLost')}</h2>
-      <p class="big">${t('fmScore', stats.ok, them)}</p>
-      ${stats.missed.length ? `<p><span class="label">${t('doneAgain')}</span><br>${stats.missed.map(id => `<span class="chip" lang="${deck.lang}">${esc(deck.byId[id].word)}</span>`).join(' ')}</p>` : ''}
-      <p class="quip">${t('fmNote')}</p>
-      <div class="row"><button class="secondary" data-action="friendly" data-id="${deck.id}">${t('fmAgain')}</button><button class="primary" data-action="home" autofocus>${t('home')}</button></div>
-    </div>`;
-  }
   if (S.session.challenge) {
     const { stats, deck } = S.session;
     return `<div class="card done">
@@ -3280,12 +3540,12 @@ function paint() {
   if (S.locked) { document.documentElement.lang = 'fr'; app.innerHTML = gateView(); app.querySelector('[autofocus]')?.focus({ preventScroll: true }); return; }
   document.documentElement.lang = uiLang();
   const open = [...app.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k);      // volets ouverts de l'accueil : ils le restent quand la page se redessine
-  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
+  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'defi' && S.defi ? defiView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
   for (const d of app.querySelectorAll('details[data-k]')) if (open.includes(d.dataset.k)) d.open = true;
   holdRelease();
   if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });
   if (S.focusTitle) { S.focusTitle = false; if (S.view === 'tuto' || S.view === 'teacher') app.querySelector('h1')?.focus({ preventScroll: true }); }      // écran nouveau du pas à pas : même règle      // écran nouveau : le titre est annoncé, le clavier repart de lui
-  if (S.view === 'session' || S.view === 'done') {
+  if (S.view === 'session' || S.view === 'done' || S.view === 'defi') {
     app.querySelector('[autofocus]')?.focus({ preventScroll: true });
     app.querySelector('.feedback')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
     // Second essai sur un petit écran : la consigne revient en haut de la fenêtre, pour que la phrase, le message et le champ
@@ -3306,6 +3566,7 @@ app.addEventListener('click', e => {
   if (action !== 'drop' && action !== 'drop-yes') S.dropId = null;
   if (action !== 'reset-ask' && action !== 'reset-yes') S.resetFrom = null;
   if (tutoAction(action, b)) return;
+  if (defiAction(action, b)) return;
   if (action === 'start') startSession(id);
   else if (action === 'sb-on') { if (S.sandbox) { S.view = 'home'; S.notice = null; window.scrollTo?.(0, 0); render(); } else setSandbox(true); }
   else if (action === 'sb-off') setSandbox(false);
@@ -3468,8 +3729,7 @@ app.addEventListener('click', e => {
   else if (action === 'showword') { S.wordShown = true; render(); autoSpeak(); }
   else if (action === 'remind') { download('pachynapse-rappel.ics', buildICS({ ...S.remind, days: myDays(), url: siteBase(), title: plainSp(t('remEvent')), note: plainSp(t('remNote')) }), false); toast(t('remOk')); }
   else if (action === 'race') startRace(id);
-  else if (action === 'friendly') startFriendly(id);
-  else if (action === 'pv-challenge' || action === 'pv-friendly') startPreview(id, action === 'pv-friendly');
+  else if (action === 'pv-challenge') startDefi(id, 1, true);
   else if (action === 'backup') saveBackup();
   else if (action === 'backup-yes') applyBackup();
   else if (action === 'backup-no') { S.pendingBackup = null; render(); }
@@ -3497,8 +3757,8 @@ app.addEventListener('click', e => {
     else if (fb.tamed || fb.joined) { sfx('trumpet'); render(); } else advance();
   }
   else if (action === 'tour') startTour(id);
-  else if (action === 'key') { if (S.view === 'session' && !S.feedback) typeKey(b); }
-  else if (action === 'shift') { if (S.view === 'session' && !S.feedback) { shiftKeys(b.closest('.keys'), b.getAttribute('aria-pressed') !== 'true'); answerField(b.closest('.study'))?.focus({ preventScroll: true }); } }
+  else if (action === 'key') { if ((S.view === 'session' && !S.feedback) || S.view === 'defi') typeKey(b); }
+  else if (action === 'shift') { if ((S.view === 'session' && !S.feedback) || S.view === 'defi') { shiftKeys(b.closest('.keys'), b.getAttribute('aria-pressed') !== 'true'); answerField(b.closest('.study'))?.focus({ preventScroll: true }); } }
   else if (action === 'chunk' && !S.feedback && !S.dragged) {
     const L = S.local ??= { picked: [], lock: 0 }, k = +b.dataset.k, i = L.picked.indexOf(k);
     if (i < 0) L.picked.push(k); else if (i >= L.lock) L.picked.splice(i, 1);
@@ -3535,7 +3795,7 @@ app.addEventListener('click', e => {
     L.missed = wrong.map(i => a.items[i].id);
     cheer(commit({ ok: !L.missed.length }, { missed: L.missed, assisted: !!L.again })); render();
   }
-  else if (action === 'challenge') startChallenge(id, +b.dataset.stage);
+  else if (action === 'challenge') startDefi(id, +b.dataset.stage);
   else if (action === 'sort') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.sortId = id; S.notice = null; S.view = 'sort'; window.scrollTo?.(0, 0); render(); }
   else if (action === 'sort-all') { const boxes = [...(b.closest('fieldset')?.querySelectorAll('input[type=checkbox]') ?? [])], on = boxes.some(x => !x.checked); for (const x of boxes) x.checked = on; }
   else if (action === 'sort-confirm' || action === 'sort-move' || action === 'sort-gender') {
@@ -3591,6 +3851,7 @@ app.addEventListener('submit', e => {
     if (raw && !days) { S.notice = { bad: true, text: t('errDays', PLAN_DAYS.min, PLAN_DAYS.max) }; toast(S.notice.text); return; }
     if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
   }
+  else if (kind === 'cw' || kind === 'defi-write' || kind === 'ph') defiSubmit(kind, e.target);
   else if (kind === 'gap' && !S.feedback) submitGap(e.target.answer.value);
   else if (kind === 'typed' && !S.feedback) submitTyped(e.target.answer2 ? [e.target.answer.value, e.target.answer2.value] : e.target.answer.value);
 });
