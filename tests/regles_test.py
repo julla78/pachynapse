@@ -23,6 +23,7 @@ with sync_playwright() as p:
         page.locator('details.rj').nth(1).locator('summary').click(); page.wait_for_timeout(150)
         assert page.locator('details.rj[open]').count() == 1, 'une seule rubrique ouverte'
         assert 'à partir de son sens' in page.locator('details.rj').nth(1).inner_text()
+        assert 'Il te rejoint avec le bouton' in page.locator('details.rj').nth(1).inner_text(), 'Rejoindre un camarade dans les règles'
         page.locator('details.rj').nth(4).locator('summary').click(); page.wait_for_timeout(150)
         assert page.evaluate('document.documentElement.scrollWidth') <= w, 'rien ne déborde'
         page.screenshot(path=f'{out}/rj-scenes-{w}.png', full_page=True)
