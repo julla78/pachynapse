@@ -28,8 +28,9 @@ with sync_playwright() as p:
                 assert 'pour' in page.inner_text('.defi .bub') and 'contre' in page.inner_text('.defi .bub'), 'débat à partir du B1'
             page.click('[data-action=defi-quit]'); page.wait_for_selector('[data-action=lab-go]')
     print('JEUX PAR NIVEAU:', json.dumps(seen))
-    assert 'who' in seen['A1'] and 'slip' not in seen['A1'] and 'slip' in seen['B2'] and 'who' not in seen['B2']
-    assert all(set(['', 'cross', 'pass', 'phrase', 'taboo']) <= set(v) for v in seen.values()), seen
+    # tous les jeux s'essaient, à tous les niveaux (décision du 16 décembre 2026) ; la règle de niveau des étudiants est rappelée
+    assert all(set(['', 'cross', 'pass', 'phrase', 'taboo', 'mime', 'who', 'slip']) <= set(v) for v in seen.values()), seen
+    assert 'A1 seulement' in page.inner_text('[data-action=lab-go][data-v=who]') and 'partir du A2' in page.inner_text('[data-action=lab-go][data-v=slip]')
     assert page.evaluate(f"JSON.stringify({S}.progress)") == before, 'rien n’est enregistré'
     # le bouton de l'espace enseignant mène à la page
     page.goto(url); page.wait_for_selector('[data-action=defis]'); page.click('[data-action=defis]'); page.wait_for_selector('[data-action=lab-go]')

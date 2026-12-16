@@ -166,15 +166,103 @@ const lev = (a, b) => {
 };
 const low = w => w.toLowerCase();
 const close = (a, b) => noAcc(low(a)) === noAcc(low(b)) || lev(low(a), low(b)) <= Math.min(3, Math.max(1, Math.floor(b.length / 3)));
+// ---------- Les nombres dans « La phrase cachée » (décision du 16 décembre 2026) ----------
+// Un nombre se lit comme un seul bloc (« deux cents », « deux-cents », « 200 ») : il est juste s'il est écrit en chiffres, ou
+// en lettres avec l'orthographe attendue, ou avec l'orthographe de 1990 (traits d'union partout, en français), ou avec
+// l'orthographe traditionnelle. Le bilan corrige alors tout le bloc, pas un seul de ses mots.
+const NUMW = {
+  fr: { zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000, million: 1e6, millions: 1e6, milliard: 1e9, milliards: 1e9 },
+  en: { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000, million: 1e6, billion: 1e9 },
+  es: { cero: 0, uno: 1, una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiuno: 21, veintiun: 21, veintiuna: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, doscientas: 200, trescientos: 300, trescientas: 300, cuatrocientos: 400, cuatrocientas: 400, quinientos: 500, quinientas: 500, seiscientos: 600, seiscientas: 600, setecientos: 700, setecientas: 700, ochocientos: 800, ochocientas: 800, novecientos: 900, novecientas: 900, mil: 1000, millon: 1e6, millones: 1e6 },
+};
+const JOIN = { fr: 'et', en: 'and', es: 'y' };
+const ALONE = new Set(['un', 'une', 'one', 'uno', 'una']);      // « un manteau » : un article, pas un nombre
+const nkey = w => noAcc(low(w));
+const DIGITS = /^\d+$/;
+// Valeur d'une suite de mots-nombres (traits d'union compris), ou -1.
+function numValue(parts, L) {
+  const W = NUMW[L]; if (!W) return -1;
+  let total = 0, cur = 0;
+  for (const raw of parts) {
+    const w = nkey(raw);
+    if (w === JOIN[L]) continue;
+    const v = W[w]; if (v === undefined) return -1;
+    if (L === 'fr' && v === 20 && cur % 100 === 4) cur += 76;      // quatre-vingt(s)
+    else if (v === 100 && L !== 'es') cur = (cur || 1) * 100;
+    else if (v >= 1000) { total += (cur || 1) * v; cur = 0; }
+    else cur += v;
+  }
+  return total + cur;
+}
+// Regroupe les nombres d'une phrase découpée en mots : chaque bloc devient un seul mot, avec sa valeur.
+export function numGroups(toks, lang) {
+  const L = String(lang || '').slice(0, 2), W = NUMW[L], out = [];
+  const isN = w => !!W && w.split('-').every(x => W[nkey(x)] !== undefined || nkey(x) === JOIN[L]) && W[nkey(w.split('-')[0])] !== undefined;
+  for (let i = 0; i < toks.length;) {
+    if (DIGITS.test(toks[i])) {      // « 1 000 » ou « 200 »
+      let j = i + 1, txt = toks[i];
+      while (j < toks.length && /^\d{3}$/.test(toks[j])) txt += ' ' + toks[j++];
+      out.push({ w: txt, v: Number(txt.replace(/\s/g, '')), digits: true }); i = j; continue;
+    }
+    if (W && isN(toks[i])) {
+      let j = i + 1;
+      while (j < toks.length && (isN(toks[j]) || (nkey(toks[j]) === JOIN[L] && j + 1 < toks.length && isN(toks[j + 1])))) j++;
+      const txt = toks.slice(i, j).join(' '), v = numValue(txt.split(/[\s-]+/), L);
+      if (v >= 0 && !(j === i + 1 && ALONE.has(nkey(txt)))) { out.push({ w: txt, v }); i = j; continue; }
+    }
+    out.push({ w: toks[i] }); i++;
+  }
+  return out;
+}
+// Le nombre en lettres, en français, orthographe traditionnelle (traits d'union sous cent seulement).
+const FR_U = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize'];
+const FR_T = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante'];
+function fr99(n) {
+  if (n < 17) return FR_U[n];
+  if (n < 20) return 'dix-' + FR_U[n - 10];
+  const t = Math.floor(n / 10), u = n % 10;
+  if (t === 7 || t === 9) { const base = t === 7 ? 'soixante' : 'quatre-vingt'; return base + (t === 7 && u === 1 ? ' et ' : '-') + fr99(10 + u); }
+  if (t === 8) return 'quatre-vingt' + (u ? '-' + FR_U[u] : 's');
+  return FR_T[t] + (u === 1 ? ' et un' : u ? '-' + FR_U[u] : '');
+}
+function fr999(n, last) {
+  const h = Math.floor(n / 100), r = n % 100;
+  const head = h === 0 ? '' : h === 1 ? 'cent' : FR_U[h] + ' cent' + (r === 0 && last ? 's' : '');
+  const tail = r ? fr99(r) : '';
+  const s = [head, tail].filter(Boolean).join(' ');
+  return last ? s : s.replace(/quatre-vingts$/, 'quatre-vingt');
+}
+export function frWords(n) {
+  if (!Number.isInteger(n) || n < 0 || n >= 1e9) return '';
+  if (n === 0) return 'zéro';
+  const m = Math.floor(n / 1e6), k = Math.floor(n / 1000) % 1000, r = n % 1000, out = [];
+  if (m) out.push(fr999(m, false) + (m > 1 ? ' millions' : ' million'));
+  if (k) out.push((k === 1 ? '' : fr999(k, false) + ' ') + 'mille');
+  if (r) out.push(fr999(r, true));
+  return out.join(' ');
+}
+const flat = s => low(String(s)).replace(/\s+/g, ' ').trim();
+const hy = s => flat(s).replace(/ /g, '-');
+// Un nombre écrit est-il juste ? Chiffres de même valeur, ou forme attendue, ou ses variantes d'orthographe (français).
+export function numOk(typed, expected, lang) {
+  if (typed.v === undefined || expected.v === undefined || typed.v !== expected.v) return false;
+  if (typed.digits) return true;
+  const L = String(lang || '').slice(0, 2), ok = new Set([flat(expected.w)]);
+  if (L === 'fr') { const trad = frWords(expected.v); [expected.w, trad].filter(Boolean).forEach(x => { ok.add(flat(x)); ok.add(hy(x)); }); }
+  return ok.has(flat(typed.w));
+}
 // Compare la phrase écrite à la phrase attendue, mot par mot. Pour chaque mot écrit : « g » juste, « n » presque juste
 // (une ou deux lettres, un accent), « y » juste mais mal placé, « x » pas dans la phrase. « missing » : mots attendus
 // absents. « pairs » : ce qu'on a écrit et la forme juste, pour le bilan de fin de partie.
-export function phraseDiff(expected, typed) {
-  const E = words(expected), T = words(typed), m = E.length, n = T.length;
+export function phraseDiff(expected, typed, lang = '') {
+  const EG = numGroups(words(expected), lang), TG = numGroups(words(typed), lang);
+  const E = EG.map(x => x.w), T = TG.map(x => x.w), m = E.length, n = T.length;
+  const same = (i, j) => (EG[i].v !== undefined || TG[j].v !== undefined ? numOk(TG[j], EG[i], lang) : low(E[i]) === low(T[j]));
+  const near = (j, i) => (EG[i].v !== undefined || TG[j].v !== undefined ? EG[i].v === TG[j].v || (EG[i].v !== undefined && TG[j].v === undefined && close(T[j], E[i])) : close(T[j], E[i]));
   const L = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i][j] = low(E[i]) === low(T[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i][j] = same(i, j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   const match = [];      // couples [i, j] alignés
-  for (let i = 0, j = 0; i < m && j < n;) { if (low(E[i]) === low(T[j])) { match.push([i, j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  for (let i = 0, j = 0; i < m && j < n;) { if (same(i, j)) { match.push([i, j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
   const cells = T.map(w => ({ w, st: 'x' })), usedE = new Set(match.map(x => x[0])), pairs = [];
   match.forEach(([i, j]) => { cells[j].i = i; });
   for (const [, j] of match) cells[j].st = 'g';
@@ -186,11 +274,11 @@ export function phraseDiff(expected, typed) {
     for (let j = anchors[k][1] + 1; j < anchors[k + 1][1]; j++) ts.push(j);
     ts.forEach((j, q) => {
       const i = es[q];
-      if (i !== undefined && close(T[j], E[i])) { cells[j].st = 'n'; cells[j].i = i; usedE.add(i); pairs.push({ mine: T[j], good: E[i], i }); }
+      if (i !== undefined && near(j, i)) { cells[j].st = 'n'; cells[j].i = i; usedE.add(i); pairs.push({ mine: T[j], good: E[i], i }); }
     });
   }
   for (const c of cells) if (c.st === 'x') {
-    const i = E.findIndex((w, k) => !usedE.has(k) && low(w) === low(c.w));
+    const j = cells.indexOf(c), i = E.findIndex((w, k) => !usedE.has(k) && same(k, j));
     if (i >= 0) { c.st = 'y'; usedE.add(i); }
   }
   // Un mot faux qui tient la place d'un mot attendu : le bilan donne aussi la forme juste.

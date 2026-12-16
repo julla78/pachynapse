@@ -3510,5 +3510,27 @@ t('défi du crocodile : jeux à deux selon le niveau, et règles de victoire', (
   assert.equal(G.duoWon(8, 10), true); assert.equal(G.duoWon(7, 10), false); assert.equal(G.duoWon(5, 6), true); assert.equal(G.duoWon(0, 0), false);
 });
 
+t('phrase cachée : les nombres (chiffres acceptés, un nombre = un bloc)', () => {
+  const E = 'Ce manteau est trop cher pour moi : il coûte deux cents euros.';
+  for (const ty of ['ce manteau est trop cher pour moi il coûte 200 euros', 'Ce manteau est trop cher pour moi : il coûte deux-cents euros', 'Ce manteau est trop cher pour moi, il coûte deux cents euros'])
+    assert.ok(G.phraseDiff(E, ty, 'fr').ok, ty);
+  let r = G.phraseDiff(E, 'Ce manteau est trop cher pour moi il coûte deux cent euros', 'fr');
+  assert.equal(r.ok, false); assert.deepEqual(r.pairs, [{ mine: 'deux cent', good: 'deux cents', i: 9 }], 'le bilan corrige tout le nombre');
+  r = G.phraseDiff(E, 'Ce manteau est trop cher pour moi il coûte deux euros', 'fr');
+  assert.equal(r.missing, 0); assert.equal(r.pairs[0].good, 'deux cents', 'pas « deux → deux » : le nombre entier');
+  assert.ok(G.phraseDiff('Il a quatre-vingt-un ans.', 'Il a 81 ans', 'fr').ok);
+  assert.ok(G.phraseDiff('Il a vingt et un ans.', 'Il a vingt-et-un ans', 'fr').ok, 'orthographe de 1990');
+  assert.ok(G.phraseDiff('Il a vingt-et-un ans.', 'Il a vingt et un ans', 'fr').ok, 'orthographe traditionnelle');
+  assert.equal(G.phraseDiff('Il a vingt et un ans.', 'Il a vingt un ans', 'fr').ok, false);
+  assert.equal(G.phraseDiff('Il a quatre-vingts ans.', 'Il a quatre-vingt ans', 'fr').ok, false, 'le « s » de quatre-vingts compte');
+  assert.ok(G.phraseDiff('Ça coûte mille deux cents euros.', 'Ça coûte 1 200 euros', 'fr').ok);
+  assert.ok(G.phraseDiff('He paid twenty-one dollars.', 'He paid 21 dollars', 'en').ok);
+  assert.ok(G.phraseDiff('Pagó doscientos euros.', 'Pagó 200 euros', 'es').ok);
+  assert.equal(G.phraseDiff('Il a un chat.', 'Il a 1 chat', 'fr').ok, false, '« un » article : pas un nombre');
+  assert.ok(G.phraseDiff('Il a un chat.', 'il a un chat', 'fr').ok);
+  for (const [n, w] of [[21, 'vingt et un'], [71, 'soixante et onze'], [80, 'quatre-vingts'], [81, 'quatre-vingt-un'], [200, 'deux cents'], [280, 'deux cent quatre-vingts'], [3200, 'trois mille deux cents'], [80000, 'quatre-vingt mille']])
+    assert.equal(G.frWords(n), w, String(n));
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);
