@@ -114,7 +114,11 @@ export function sceneClue(scene, answer) {
 }
 export function passRounds(deck, stageIds, known, rnd = Math.random, rounds = 3) {
   const stage = new Set(stageIds), out = [], covered = new Set();
-  const scenes = (deck.sceneList || []).map(s => ({ s, mine: s.gapIds.filter(id => stage.has(id)) })).filter(x => x.mine.length >= 2);
+  // Même règle que la scène à trous des séances (décision du 15 décembre 2026) : jamais une scène trop dense (un trou pour
+  // moins de 20 mots), et jamais une scène dont un mot du paquet n'a pas encore été vu : le contexte doit aider à deviner.
+  const ok = new Set([...stageIds, ...known]);
+  const scenes = (deck.sceneList || []).filter(s => !s.dense && (s.ids || []).every(id => ok.has(id)))
+    .map(s => ({ s, mine: s.gapIds.filter(id => stage.has(id)) })).filter(x => x.mine.length >= 2);
   while (out.length < rounds) {
     const next = scenes.filter(x => !out.some(o => o.sceneId === x.s.id)).map(x => ({ ...x, fresh: x.mine.filter(id => !covered.has(id)).length }))
       .filter(x => x.fresh > 0).sort((a, b) => b.fresh - a.fresh)[0];

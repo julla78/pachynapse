@@ -2408,8 +2408,10 @@ const pachyTusks = (size = 104, cls = 'joy') => mascot(size, cls, 2).replace('<c
 const defiCards = (deck, P, stage) => { const [a, b] = stageOf(deck, P).bounds[stage - 1]; return deck.cards.slice(a, b); };
 const canSay = deck => !S.quiet && 'speechSynthesis' in window && !(voices.length && !voiceFor(deck.lang));
 // Ce que chaque jeu peut faire avec les mots de l'étape. Un jeu impossible n'est pas proposé (raison dite à côté).
+// Mots déjà vus hors de l'étape. Sur la page « Tester les défis », l'enseignant n'a pas de progression : tout compte comme vu.
+const knownFor = (D, ids) => D.deck.cards.filter(c => !ids.includes(c.id) && (D.lab || !isNew(D.P[c.id]))).map(c => c.id);
 function soloOffers(D) {
-  const ids = D.cards.map(c => c.id), known = D.deck.cards.filter(c => !ids.includes(c.id) && !isNew(D.P[c.id])).map(c => c.id);
+  const ids = D.cards.map(c => c.id), known = knownFor(D, ids);
   return {
     cross: !!G.crossword(D.cards, Math.random),
     pass: G.passRounds(D.deck, ids, known, Math.random).rounds.length > 0,
@@ -2444,7 +2446,7 @@ const defiError = (D, id) => { D.errors.add(id); D.resolved.add(id); if (!D.miss
 function defiPlay(game) {
   const D = S.defi; if (!D) return;
   D.game = game; D.phase = 'play'; D.acts = {}; D.slip = {}; D.left = [];
-  const ids = D.cards.map(c => c.id), known = D.deck.cards.filter(c => !ids.includes(c.id) && !isNew(D.P[c.id])).map(c => c.id);
+  const ids = D.cards.map(c => c.id), known = knownFor(D, ids);
   if (game === 'cross') { const set = G.crosswords(D.cards, Math.random); Object.assign(D, { grids: set.grids, gi: 0, left: set.left, done: {}, tries: {}, cur: set.grids[0]?.entries[0]?.id }); D.total = ids.length; }
   else if (game === 'pass') { const pr = G.passRounds(D.deck, ids, known, Math.random); Object.assign(D, { rounds: pr.rounds, ri: 0, picked: [], shown: false, left: pr.left }); D.total = ids.length; }
   else if (game === 'phrase') { const items = D.cards.map(c => ({ id: c.id, text: G.phraseFor(c) })).filter(x => x.text); Object.assign(D, { items, pi: 0, tries: 0, diff: null, pairs: [], draft: '', left: D.cards.filter(c => !G.phraseFor(c)).map(c => c.id) }); D.total = ids.length; }
@@ -2675,7 +2677,7 @@ function labPick(deck, game) {
   return all.slice(0, 10);
 }
 function labCan(deck, game) {
-  const cards = labPick(deck, game), D = { deck, cards, P: {}, level: 'A1' };
+  const cards = labPick(deck, game), D = { deck, cards, P: {}, level: 'A1', lab: true };
   if (['cross', 'pass', 'phrase'].includes(game)) return soloOffers(D)[game] ? cards : null;
   if (game === 'mime') return G.mimable(cards).length >= 4 ? cards : null;
   return cards.length >= 4 ? cards : null;

@@ -3532,5 +3532,12 @@ t('phrase cachée : les nombres (chiffres acceptés, un nombre = un bloc)', () =
     assert.equal(G.frWords(n), w, String(n));
 });
 
+t('mot de passe du crocodile : jamais de scène trop dense ni de scène aux mots pas encore vus', () => {
+  const sc = (id, ids, gapIds, dense = false) => ({ id, ids, gapIds, dense, parts: [], text: '' });
+  const deck = { sceneList: [sc('dense', ['a', 'b'], ['a', 'b'], true), sc('inconnu', ['a', 'b', 'z'], ['a', 'b']), sc('bonne', ['a', 'b', 'k'], ['a', 'b'])], cards: [] };
+  const r = G.passRounds(deck, ['a', 'b', 'c', 'd'], ['k', 'm', 'n'], () => 0.3);
+  assert.deepEqual(r.rounds.map(x => x.sceneId), ['bonne']);
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);
