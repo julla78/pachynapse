@@ -2689,7 +2689,7 @@ function phraseView(D) {
 // Les règles d'abord, dans tous les jeux à deux (décision du 16 décembre 2026) : trois lignes courtes, puis on joue.
 const RULES = {
   taboo: ['ruTaboo1', 'ruTaboo2', 'ruTaboo3'], tabooOne: ['ruTabooOne1', 'ruTaboo2', 'ruTabooOne3'],
-  mime: ['ruMime1', 'ruMime2', 'ruTaboo3'], mimeOne: ['ruMimeOne1', 'ruMime2', 'ruTabooOne3'],
+  mime: ['ruMime1', 'ruMime2', 'ruMime3'], mimeOne: ['ruMimeOne1', 'ruMime2', 'ruMimeOne3'],
   who: ['ruWho1', 'ruWho2', 'ruWho3'], whoOne: ['whoHow1', 'whoHow2', 'whoHow4'], slip: ['ruSlip1', 'ruSlip2', 'ruSlip3'], slipOne: ['ruSlip1', 'ruSlip2', 'ruSlip3'],
 };
 const duoRules = D => `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('ruTitle', t(DUO_NAMES[D.game][0]))}</p></div>
@@ -2740,21 +2740,22 @@ function twCardView(D, L) {
   return ploverBar(D) + duoCardView(D, L);
 }
 // « Qui est-ce ? », chacun son téléphone : mon mot secret (caché par défaut), la grille où je barre, et ma proposition.
+// « Qui est-ce ? », chacun son téléphone (revu le 16 décembre 2026) : une tâche par écran. D'abord mon mot secret, seul à
+// l'écran ; puis la grille pour trouver le mot de mon camarade, sans mon propre mot (il ne peut pas être la réponse).
 function twWhoView(D, L) {
   if (D.step === 'rules') return duoRules(D);
   const theirs = D.deck.byId[D.theirs[D.wi]], mine = D.deck.byId[D.secrets[D.wi]];
+  if (D.step === 'secret') return `${ploverBar(D)}<section class="card defi big1 twbox mine"><p class="meta">${t('whoRound', D.wi + 1, D.theirs.length)}</p>
+    <h2>${t('twSecretBox')}</h2>${D.peek ? `<p class="huge" lang="${L}">${esc(mine.word)}</p><p>${t('twSecretSub')}</p>
+    <button class="primary" data-action="tw-who-go" autofocus>${t('twKept')}</button>` : `<p>${t('twSecretHide')}</p><button class="primary" data-action="tw-peek" autofocus>${t('twShowSecret')}</button>`}</section>`;
   if (D.step === 'res') return `${ploverBar(D)}<section class="card defi big1"><p class="${D.lastOk ? 'win' : 'again'}">${t(D.lastOk ? 'whoYes' : 'whoNo', esc(theirs.word))}</p><p>${t('twWait')}</p>
     <button class="primary" data-action="who-next" autofocus>${t('dfNext')}</button></section>`;
-  const down = new Set(D.down), up = D.grid.filter(id => !down.has(id) && id !== mine.id);
-  return `${ploverBar(D)}<p class="meta twround">${t('whoRound', D.wi + 1, D.theirs.length)}</p>
-    <section class="card defi twbox mine"><h2>${t('twSecretBox')}</h2><p class="hintline">${t('twSecretSub')}</p>
-      <p class="twsecret">${D.peek ? `<b lang="${L}">${esc(mine.word)}</b> <button class="link" data-action="tw-peek">${t('twHide')}</button>` : `<button class="secondary" data-action="tw-peek">${t('twShow')}</button>`}</p></section>
-    <section class="card defi twbox"><h2>${t('twFind')}</h2><p class="hintline">${t('twFindSub')}</p>
-      <div class="grid3">${D.grid.map(id => id === mine.id
-        ? `<span class="w mineword" lang="${L}">${esc(D.deck.byId[id].word)}<small>${t('twMineTag')}</small></span>`
-        : `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
+  const grid = D.grid.filter(id => id !== mine.id), down = new Set(D.down), up = grid.filter(id => !down.has(id));
+  return `${ploverBar(D)}<section class="card defi twbox"><p class="meta">${t('whoRound', D.wi + 1, D.theirs.length)}</p><h2>${t('twFind')}</h2><p class="hintline">${t('twFindSub')}</p>
+      <div class="grid3">${grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
       ${up.length === 1 ? `<button class="primary" data-action="who-guess" autofocus>${t('whoPropose', esc(D.deck.byId[up[0]].word))}</button>` : `<p class="meta">${tn('whoLeft', up.length)}</p>`}
-      <details class="ideas"><summary>${t('whoIdeas')}</summary><ul>${t('whoQs').split('|').map(q => `<li lang="${L}">${q}</li>`).join('')}</ul></details></section>`;
+      <details class="ideas"><summary>${t('whoIdeas')}</summary><ul>${t('whoQs').split('|').map(q => `<li lang="${L}">${q}</li>`).join('')}</ul></details>
+      <p class="twremind">${D.peek ? `${t('twSecret')} <b lang="${L}">${esc(mine.word)}</b> <button class="link" data-action="tw-peek">${t('twHide')}</button>` : `<button class="link" data-action="tw-peek">${t('twRemind')}</button>`}</p></section>`;
 }
 function slipView(D, L) {
   if (D.step === 'rules') return duoRules(D);
@@ -2873,7 +2874,7 @@ function defiAction(action, b) {
     if (!D.two) { defiEnd(); return true; }
     D.mineDone = true; twNext(D); return true; }
   if (action === 'du-rules') {
-    if (D.game === 'who') D.step = D.two ? 'grid' : 'secret';
+    if (D.game === 'who') D.step = 'secret';
     else if (D.game === 'slip') D.step = 'a';
     else { D.step = 'play'; if (!D.two || D.turn === 'me') { D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); } }
     D.down = []; D.peek = false; render(); return true; }
@@ -2887,14 +2888,14 @@ function defiAction(action, b) {
   if (action === 'tw-pdone') { D.pdone = true; if (D.turn === 'you') D.turn = D.mineDone ? 'you' : 'me'; if (D.mineDone) { D.step = 'count'; D.until = 0; tickDuo(); render(); } else { D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); render(); } return true; }
   if (action === 'tw-count') { D.found += Math.max(0, Math.min(D.their, Number(v) || 0)); defiEnd(); return true; }
   if (action === 'tw-peek') { D.peek = !D.peek; render(); return true; }
-  if (action === 'tw-who-go') { D.step = 'grid'; D.down = []; D.peek = false; render(); return true; }
+  if (action === 'tw-who-go') { D.step = 'grid'; D.peek = false; render(); return true; }
   if (action === 'du-swap') { D.swap = false; D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); render(); return true; }
   if (action === 'who-start') { D.step = 'secret'; render(); return true; }
   if (action === 'who-peek') { D.peek = true; render(); return true; }
   if (action === 'who-hidden') { D.peek = false; D.step = 'grid'; D.down = []; render(); return true; }
   if (action === 'who-flip') { const i = D.down.indexOf(v); if (i >= 0) D.down.splice(i, 1); else D.down.push(v); render(); return true; }
   if (action === 'who-guess') { const up = D.grid.filter(id => !D.down.includes(id) && !(D.two && id === D.secrets[D.wi])); if (up.length !== 1) return true; D.lastOk = up[0] === (D.two ? D.theirs : D.secrets)[D.wi]; if (D.lastOk) D.found++; D.step = 'res'; render(); return true; }
-  if (action === 'who-next') { D.wi++; D.step = D.two ? 'grid' : 'secret'; D.peek = false; D.down = []; if (D.wi >= (D.two ? D.theirs : D.secrets).length) defiEnd(); else render(); return true; }
+  if (action === 'who-next') { D.wi++; D.step = 'secret'; D.peek = false; D.down = []; if (D.wi >= (D.two ? D.theirs : D.secrets).length) defiEnd(); else render(); return true; }
   if (action === 'sl-seen') { D.peek = false; D.step = D.step === 'a' && !D.two ? 'b' : 'talk'; render(); return true; }
   if (action === 'sl-stop') { D.step = 'reveal'; render(); return true; }
   if (action === 'sl-tick') { const i = D.glisse.indexOf(v); if (i >= 0) D.glisse.splice(i, 1); else D.glisse.push(v); render(); return true; }

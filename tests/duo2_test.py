@@ -51,15 +51,20 @@ with sync_playwright() as p:
     assert not set(D(A, 'D.secrets')) & set(D(A, 'D.theirs'))
     A.screenshot(path=f'{out}/tw-5-qui-regles.png', full_page=True); assert A.locator('ol.steps li').count() == 3
     for pg, k in ((A, 'a'), (B, 'b')):
-        pg.click('[data-action=du-rules]'); pg.wait_for_selector('.grid3'); assert pg.locator('.pbar').count() == 1 and 'Qui est-ce' in pg.inner_text('.gname')
-        assert 'Voir' in pg.inner_text('.twsecret') and pg.locator('.mineword').count() == 1 and D(pg, 'D.deck.byId[D.secrets[0]].word') not in pg.inner_text('.twsecret'), 'mot secret caché par défaut'
-        if k == 'a': pg.click('[data-action=tw-peek]'); pg.screenshot(path=f'{out}/tw-6-qui-grille.png', full_page=True); pg.click('[data-action=tw-peek]')
+        pg.click('[data-action=du-rules]')
         n = D(pg, 'D.theirs.length')
         for r in range(n):
+            pg.wait_for_selector('[data-action=tw-peek]')
+            mine = D(pg, 'D.secrets[D.wi]'); assert D(pg, 'D.deck.byId[D.secrets[D.wi]].word') not in pg.inner_text('.defi'), 'mot secret caché avant « Voir »'
+            pg.click('[data-action=tw-peek]')
+            if r == 0 and k == 'a': pg.screenshot(path=f'{out}/tw-6-qui-secret.png', full_page=True)
+            pg.click('[data-action=tw-who-go]'); pg.wait_for_selector('.grid3')
+            assert pg.locator(f'[data-action=who-flip][data-v="{mine}"]').count() == 0, 'mon mot n’est pas dans la grille'
+            assert pg.locator('.pbar').count() == 1 and 'Qui est-ce' in pg.inner_text('.gname')
             target = D(pg, 'D.theirs[D.wi]')
             for id in D(pg, 'D.grid'):
-                if id != target and id != D(pg, 'D.secrets[D.wi]'): pg.click(f'[data-action=who-flip][data-v="{id}"]')
-            if r == 0 and k == 'a': pg.screenshot(path=f'{out}/tw-7-qui-un-mot.png', full_page=True)
+                if id != target and id != mine: pg.click(f'[data-action=who-flip][data-v="{id}"]')
+            if r == 0 and k == 'a': pg.screenshot(path=f'{out}/tw-7-qui-grille.png', full_page=True)
             pg.click('[data-action=who-guess]'); pg.wait_for_selector('[data-action=who-next]'); pg.click('[data-action=who-next]')
         pg.wait_for_selector('.done'); assert D(pg, 'D.won'), 'gagné'; assert stages(pg) == 1, 'défenses sur ce téléphone'
     A.screenshot(path=f'{out}/tw-8-qui-gagne.png', full_page=True)
