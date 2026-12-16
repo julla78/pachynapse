@@ -2562,7 +2562,7 @@ const GAME_NAME = { cross: 'gCross', pass: 'gPass', phrase: 'gPhrase', taboo: 'd
 const dfName = D => { const g = D.phase === 'play' || D.phase === 'write' ? D.game : ['duo-game', 'tw-code', 'tw-join'].includes(D.phase) ? D.twGame || D.twPlan?.game : null; return g && GAME_NAME[g] ? `<span class="chip gname">${t(GAME_NAME[g])}</span>` : ''; };
 const dfBar = D => `<div class="bar"><button class="icon" data-action="defi-quit" aria-label="${t('dfQuit')}" title="${t('dfQuit')}">✕</button><p class="where"><span class="chip box">${t('challengeN', D.stage)}</span>${dfName(D)}</p></div>`;
 // La progression du pluvier dans les jeux à deux (décision du 16 décembre 2026) : un galet par mot (ou par manche), le
-// pluvier saute de galet en galet, un petit drapeau marque ce qu'il faut atteindre pour gagner les défenses.
+// pluvier saute de galet en galet ; son nid (galets et œufs, comme les vrais pluviers) marque ce qu'il faut atteindre pour gagner.
 function ploverBar(D) {
   let n, done, need;
   if (D.game === 'who') { n = (D.two ? D.theirs : D.secrets).length; done = D.found; need = Math.max(1, n - 1); }
@@ -2571,7 +2571,7 @@ function ploverBar(D) {
   if (!n) return '';
   const W = 320, gap = (W - 40) / Math.max(1, n - 1), x = i => 20 + i * gap, at = Math.min(done, n) - 1;
   const stones = Array.from({ length: n }, (_, i) => `<ellipse cx="${x(i).toFixed(1)}" cy="58" rx="${Math.min(11, gap / 2.4).toFixed(1)}" ry="5" class="${i < done ? 'pst on' : 'pst'}"/>`).join('');
-  const flag = !D.two || D.game !== 'taboo' && D.game !== 'mime' ? `<g transform="translate(${x(need - 1).toFixed(1)} 30)"><line y1="0" y2="24" stroke="#6c63b5" stroke-width="2"/><path d="M0 0h12l-4 4 4 4H0Z" fill="#ff7a59"/></g>` : '';
+  const flag = !D.two || D.game !== 'taboo' && D.game !== 'mime' ? `<g transform="translate(${x(need - 1).toFixed(1)} 50)" class="pnest"><ellipse cx="0" cy="1" rx="13" ry="5" fill="#a98b6a"/><path d="M-13 0q13 9 26 0" stroke="#8a6d4f" stroke-width="1.6" fill="none"/><ellipse cx="-4" cy="-2" rx="3.6" ry="4.4" fill="#efe6d3"/><ellipse cx="4" cy="-2.4" rx="3.6" ry="4.4" fill="#e9dfca"/><circle cx="-5" cy="-3" r=".8" fill="#6b5a45"/><circle cx="3" cy="-1.5" r=".8" fill="#6b5a45"/><circle cx="5" cy="-4" r=".6" fill="#6b5a45"/></g>` : '';
   const px = at < 0 ? 4 : x(at) - 17;
   return `<div class="pbar" role="img" aria-label="${esc(t('pbAria', done, n))}"><svg viewBox="0 0 ${W} 72" aria-hidden="true"><rect width="${W}" height="72" rx="14" class="psky"/><path d="M0 60Q${W / 2} 52 ${W} 60V72H0Z" class="pwater"/>
     ${stones}${flag}<svg x="${px.toFixed(1)}" y="28" width="34" height="30" viewBox="10 10 100 86" class="pbird">${PLOVER}</svg></svg><p class="ptxt">${t('pbText', done, n)}</p></div>`;
@@ -2613,7 +2613,7 @@ function defiView() {
       <button class="link" data-action="defi-mode" data-v="duo">← ${t('duOther')}</button></section>`;
   }
   if (D.phase === 'tw-code') return `${dfBar(D)}<section class="card defi big1">${plover(56)}<p class="label">${t('twCode')}</p>
-      <p class="huge twcode" aria-label="${esc(D.twCode.split('').join(' '))}">${esc(D.twCode)}</p><p>${t('twCodeSay')}</p>
+      <p class="huge twcode" aria-label="${esc(D.twCode.split('').join(' '))}">${esc(D.twCode)}</p><p>${t('twCodeSay')}</p><p class="hintline">${t('twTwoCodes')}</p>
       <button class="primary" data-action="tw-begin" autofocus>${t('twBegin')}</button><button class="link" data-action="tw-back">← ${t('dfBack')}</button></section>`;
   if (D.phase === 'tw-join') return `${dfBar(D)}<section class="card defi">${plover(48)}
       <form data-submit="twjoin" class="answer"><label>${t('twJoinAsk')} <input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="off" class="twcode" autofocus></label>
