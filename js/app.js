@@ -2455,6 +2455,19 @@ function judgeCross(D, card, value, second) {
   if (!second && noAcc(got) === noAcc(want)) { (D.slip ??= {})[card.id] = true; return { retry: true, near: true }; }
   return second ? { no: true } : { retry: true };
 }
+// Mots restants du défi : même règle que les mots croisés (décision du 16 décembre 2026), l'article n'est jamais demandé.
+// Le mot sans article (ou avec, s'il est tapé quand même) est juste ; un accent oublié donne un second essai. Pour le reste
+// (expressions, verbes à pronom, formes acceptées), on garde le jugement des séances.
+function judgeLeft(D, card, value, second) {
+  const clean = v => noArt(norm(String(v || '').replace(/[’ʼ`]/g, "'"))).trim().toLowerCase().replace(/\s+/g, ' ');
+  const a = D.acts[card.id] ??= writeAct(D, card), forms = [...(a.accepted || []), ...(a.lemmas || []), card.bare, card.word].filter(Boolean).flatMap(f => String(f).split(/\s\/\s/));
+  const got = clean(noArtWord(value)); if (!got) return { empty: true };
+  const wants = forms.map(f => clean(noArtWord(f)));
+  const parts = String(value).split(/\s*\/\s*/).map(v => clean(noArtWord(v))).filter(Boolean);      // « serveur / serveuse » : chaque forme
+  if (wants.includes(got) || (parts.length > 1 && parts.every(x => wants.includes(x)))) return { ok: true, slip: !!D.slip?.[card.id] };
+  if (!second && wants.some(w => noAcc(w) === noAcc(got))) { (D.slip ??= {})[card.id] = true; return { retry: true, near: true, accent: true }; }
+  return judgeWrite(D, card, value, second);
+}
 const defiError = (D, id) => { D.errors.add(id); D.resolved.add(id); if (!D.missed.includes(id)) D.missed.push(id); };
 // Choix du jeu, mise en place de son état.
 function defiPlay(game) {
@@ -2640,7 +2653,7 @@ function writeView(D) {
   return `<section class="card defi study${W.second ? ' second' : ''}">${crocSays(t('wrBub'))}<p class="meta">${t('wrN', W.k + 1, D.left.length)}</p>
     <p class="question">${esc(meaning(card, D.deck.help))}</p>
     ${W.fb === 'show' ? showWord(D, card) + `<button class="primary" data-action="defi-next" autofocus>${t('dfNext')}</button>` : `
-    ${W.colours ? tilesHtml(W.colours) + `<p class="again">${t(W.near ? 'crNear' : 'crWrong')}</p>` : ''}
+    ${W.second ? (W.colours ? tilesHtml(W.colours) : '') + `<p class="again">${t(W.accent ? 'cwAccent' : W.near ? 'crNear' : W.colours ? 'crWrong' : 'wrAgain')}</p>` : ''}
     <form data-submit="defi-write" class="answer">${(D.acts[card.id] ??= writeAct(D, card)).parts
       ? `<div class="pair">${[0, 1].map(i => `<label>${t(i ? 'part2' : 'part1')} <input name="${i ? 'answer2' : 'answer'}" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" ${i ? '' : 'autofocus'}></label>`).join('')}</div>`
       : `<input name="answer" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="${esc(t('crAsk'))}" autofocus>`}${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>`}
@@ -2869,7 +2882,7 @@ function defiAction(action, b) {
   if (action === 'defi-back') { D.phase = 'mode'; render(); return true; }
   if (action === 'defi-timer') { D.timer = b.checked; return true; }
   if (action === 'defi-game') { if (b.disabled) return true; defiPlay(v); return true; }
-  if (action === 'defi-next') { const W = D.wstep; W.k++; W.second = false; W.fb = null; W.colours = null; W.near = false; if (W.k >= D.left.length) defiEnd(); else render(); return true; }
+  if (action === 'defi-next') { const W = D.wstep; W.k++; W.second = false; W.fb = null; W.colours = null; W.near = false; W.accent = false; if (W.k >= D.left.length) defiEnd(); else render(); return true; }
   if (action === 'cw-pick') { if (!D.done[v]) { D.cur = v; render(); } return true; }
   if (action === 'cw-next') { cwAdvance(); return true; }
   if (action === 'ps-pick') { const i = D.picked.indexOf(v), n = D.rounds[D.ri].answer.length; if (i >= 0) D.picked.splice(i, 1); else if (D.picked.length < n) D.picked.push(v); render(); return true; }
@@ -2931,9 +2944,9 @@ function defiSubmit(kind, form) {
   }
   if (kind === 'defi-write') {
     const W = D.wstep, card = D.deck.byId[D.left[W.k]], value = form.answer2 ? [form.answer.value, form.answer2.value] : form.answer.value;      // « De… à… » : deux champs, comme dans les séances
-    const r = judgeWrite(D, card, value, W.second); if (r.empty) return;
-    if (r.ok) { if (W.second && !r.slip) defiError(D, card.id); settle(D, card.id); W.k++; W.second = false; W.colours = null; W.near = false; if (W.k >= D.left.length) defiEnd(); else render(); return; }
-    if (r.retry) { W.second = true; W.near = !!r.near; const key = G.crossKey(card); W.colours = key && typeof value === 'string' ? G.colours(noArtWord(value), key) : null; render(); return; }
+    const r = typeof value === 'string' ? judgeLeft(D, card, value, W.second) : judgeWrite(D, card, value, W.second); if (r.empty) return;
+    if (r.ok) { if (W.second && !r.slip) defiError(D, card.id); settle(D, card.id); W.k++; W.second = false; W.colours = null; W.near = false; W.accent = false; if (W.k >= D.left.length) defiEnd(); else render(); return; }
+    if (r.retry) { W.second = true; W.near = !!r.near; W.accent = !!r.accent; const key = G.crossKey(card); W.colours = key && typeof value === 'string' ? G.colours(noArtWord(value), key) : null; render(); return; }
     defiError(D, card.id); W.fb = 'show'; render(); return;
   }
   if (kind === 'ph') {

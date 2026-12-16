@@ -27,7 +27,7 @@ def finish_left(page, wrong=False):
     while page.evaluate(f"{S}.defi.phase") == 'write':
         W = page.evaluate(f"(() => {{ const D = {S}.defi; return D.left[D.wstep.k]; }})()")
         if page.locator('[data-action=defi-next]').count(): page.click('[data-action=defi-next]'); continue
-        submit(page, '.defi input[name=answer]', 'zzz' if wrong else word_of(page, W))
+        submit(page, '.defi input[name=answer]', 'zzz' if wrong else bare(word_of(page, W)))      # mots restants : l'article n'est pas demandé non plus
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, locale='fr-FR', device_scale_factor=2); page = c.new_page(); errs = []
     page.on('pageerror', lambda e: errs.append(str(e)))
