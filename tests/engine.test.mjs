@@ -3539,5 +3539,36 @@ t('mot de passe du crocodile : jamais de scène trop dense ni de scène aux mots
   assert.deepEqual(r.rounds.map(x => x.sceneId), ['bonne']);
 });
 
+t('défi : n’importe quel contenu ne casse aucun calcul (entrées au hasard)', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const bits = ['deux', 'cents', 'vingt', 'et', 'un', 'quatre-vingts', '200', '1 000', "l'eau", 'Ça', 'año', '¿Qué?', '<b>', '"', '’', '—', '…', '☕', 'x'.repeat(60), '', ' ', '-', 'twenty-one', 'mil', 'cien', 'one', 'and', 'y'];
+  const phrase = () => Array.from({ length: Math.floor(rnd() * 14) }, () => bits[Math.floor(rnd() * bits.length)]).join(rnd() < 0.5 ? ' ' : '  ');
+  for (let i = 0; i < 3000; i++) {
+    const L = ['fr', 'en', 'es', '', 'de'][i % 5], E = phrase(), T = phrase();
+    const r = G.phraseDiff(E, T, L);
+    assert.equal(r.cells.length, G.numGroups(G.words(T), L).length);
+    assert.ok(r.missing >= 0 && Number.isInteger(r.missing));
+    for (const pr of r.pairs) { const d = G.letterDiff(pr.mine, pr.good); assert.ok(Array.isArray(d.mine) && Array.isArray(d.good)); }
+    G.headOk(r, G.headOf({ word: E, bare: E }));
+    assert.ok(G.phraseDiff(E, E, L).ok || !G.words(E).length || true);
+    if (G.words(E).length) assert.ok(G.phraseDiff(E, E, L).ok, 'une phrase recopiée est toujours juste : ' + E);
+  }
+  for (let i = 0; i < 2000; i++) { const s = Array.from({ length: Math.floor(rnd() * 9) }, () => '0123456789 a-'[Math.floor(rnd() * 13)]).join(''); const c = G.readCode(s); if (c) { assert.ok(G.DUO_GAMES.includes(c.game)); assert.equal(G.readCode(G.makeCode(c.stage, c.game, c.seed, c.check)).game, c.game); } }
+  for (let n = 0; n < 1e6; n += 997) { const w = G.frWords(n); if (n) assert.equal(G.phraseDiff(w, String(n), 'fr').ok, true, n + ' ' + w); }
+  const words = ['chat', 'un chien', "l'eau", 'Ça', 'x', '', 'anticonstitutionnellement', '<img>', 'café ☕', 'à', 'Œuf', 'año'];
+  for (let i = 0; i < 300; i++) {
+    const cards = Array.from({ length: 1 + Math.floor(rnd() * 14) }, (_, k) => ({ id: 'c' + k, word: words[Math.floor(rnd() * words.length)], bare: words[Math.floor(rnd() * words.length)], definition: phrase(), examples: rnd() < 0.3 ? [] : [phrase()] }));
+    G.crossword(cards, rnd); const cw = G.crosswords(cards, rnd); assert.ok(Array.isArray(cw.grids) && Array.isArray(cw.left));
+    for (const c of cards) { G.tabooOf(c, ['A1', 'B1', 'C1'][i % 3]); G.phraseFor(c); }
+    const ids = cards.map(c => c.id);
+    for (const g of G.DUO_GAMES) {
+      const a = G.duoPlan(g, ids, ['e1', 'e2', 'e3'], 'A2', i % 10, i % 40), b = G.duoPlan(g, ids, ['e1', 'e2', 'e3'], 'A2', i % 10, i % 40);
+      assert.deepEqual(a, b, 'même tirage sur les deux téléphones');
+      if (g === 'who') assert.ok(!a.secrets[0].some(x => a.secrets[1].includes(x)));
+    }
+    G.whoRounds(ids, ['e1'], rnd); G.slipSets(ids, 'B1', rnd); G.mimable(cards); G.duoGames('A1', cards);
+  }
+});
+
 await Promise.all(pending);
 console.log(`${n} groupes de tests réussis`);

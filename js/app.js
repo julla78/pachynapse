@@ -2761,8 +2761,8 @@ function slipView(D, L) {
   if (D.step === 'rules') return duoRules(D);
   const adv = G.advanced(lvl(D)), words = k => D.sets[k].map(id => `<span class="chip" lang="${L}">${esc(D.deck.byId[id].word)}</span>`).join(' ');
   if (D.step === 'a' || D.step === 'b') { const k = D.step === 'a' ? 0 : 1;
-    return `<section class="card defi big1">${plover(56)}<p>${t(D.two ? 'twSlA' : k ? 'slB' : 'slA')}</p>${D.peek ? `<p class="secretw">${words(k)}</p><button class="primary" data-action="sl-seen" autofocus>${t('slSeen')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`; }
-  if (D.step === 'talk') return `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t(adv ? 'slTalkB' : 'slTalkA', esc(String(D.deck.name).replace(/\s*\([^)]*\)\s*$/, '')))}</p></div>
+    return `${ploverBar(D)}<section class="card defi big1">${plover(56)}<p>${t(D.two ? 'twSlA' : k ? 'slB' : 'slA')}</p>${D.peek ? `<p class="secretw">${words(k)}</p><button class="primary" data-action="sl-seen" autofocus>${t('slSeen')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`; }
+  if (D.step === 'talk') return `${ploverBar(D)}<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t(adv ? 'slTalkB' : 'slTalkA', esc(String(D.deck.name).replace(/\s*\([^)]*\)\s*$/, '')))}</p></div>
     <p class="hintline">${t('slTime')}</p><button class="primary" data-action="sl-stop" autofocus>${t('slStop')}</button></section>`;
   const on = new Set(D.glisse);
   return `${ploverBar(D)}<section class="card defi"><p>${t('slReveal')}</p>${[0, 1].map(k => `<p class="label">${D.two ? t(k ? 'twTheirs' : 'twMine') : t('slMine', k + 1)}</p><div class="grid3">${D.sets[k].map(id => `<button type="button" class="w${on.has(id) ? ' ok' : ''}" data-action="sl-tick" data-v="${esc(id)}" lang="${L}" aria-pressed="${on.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>`).join('')}
