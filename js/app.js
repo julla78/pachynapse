@@ -2444,6 +2444,17 @@ function judgeWrite(D, card, value, second) {
   if (!second && (r.near || r.retry || r.accent || r.article)) { (D.slip ??= {})[card.id] = true; return { retry: true, near: true }; }
   return second ? { no: true } : { retry: true };
 }
+// Mots croisés (décision du 16 décembre 2026) : on ne demande jamais l'article. La grille ne prend que des mots seuls, sans
+// espace, trait d'union ni ponctuation (crossKey). Le mot est juste écrit sans article ; un article tapé quand même est
+// accepté. L'accent compte : oublié au premier essai, il donne un second essai qui ne compte pas comme erreur.
+function judgeCross(D, card, value, second) {
+  const clean = v => noArt(norm(String(v || '').replace(/[’ʼ`]/g, "'"))).trim().toLowerCase();
+  const want = clean(noArtWord(card.bare || card.word)), got = clean(noArtWord(value));
+  if (!got) return { empty: true };
+  if (got === want) return { ok: true, slip: !!D.slip?.[card.id] };
+  if (!second && noAcc(got) === noAcc(want)) { (D.slip ??= {})[card.id] = true; return { retry: true, near: true }; }
+  return second ? { no: true } : { retry: true };
+}
 const defiError = (D, id) => { D.errors.add(id); D.resolved.add(id); if (!D.missed.includes(id)) D.missed.push(id); };
 // Choix du jeu, mise en place de son état.
 function defiPlay(game) {
@@ -2652,7 +2663,7 @@ function crossView(D) {
     <div class="cwbox" role="img" aria-label="${esc(t('crAria', g.entries.filter(e => done[e.id]).length, g.entries.length))}"><div class="cwg" style="grid-template-columns:repeat(${g.cols},minmax(0,1fr))">${grid}</div></div></section>
     <section class="card defi study${tr.second ? ' second' : ''}"><p class="question">${cur.n} ${cur.dir === 'H' ? '→' : '↓'} ${esc(meaning(card, D.deck.help))} <span class="meta">(${G.letters(cur.key).length})</span></p>
     ${tr.fb === 'show' ? showWord(D, card) + `<button class="primary" data-action="cw-next" autofocus>${t('dfNext')}</button>` : `
-    ${tr.colours ? tilesHtml(tr.colours) + `<p class="again">${t(tr.near ? 'crNear' : 'crWrong')}</p>` + legendLetters() : ''}
+    ${tr.colours ? tilesHtml(tr.colours) + `<p class="again">${t(tr.near ? 'cwAccent' : 'crWrong')}</p>` + legendLetters() : ''}
     <form data-submit="cw" class="answer"><input name="answer" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="${esc(t('crAsk'))}" placeholder="${esc(t('crAsk'))}" autofocus>${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>`}<p class="label">${t('crAll')}</p><ol class="clues">${clues}</ol></section>`;
 }
 function passView(D) {
@@ -2913,7 +2924,7 @@ function defiSubmit(kind, form) {
   if (kind === 'twjoin') { twJoin(D, form.code.value); return; }
   if (kind === 'cw') {
     const id = D.cur, card = D.deck.byId[id], tr = D.tries[id] ??= {}, value = form.answer.value;
-    const r = judgeWrite(D, card, value, !!tr.second); if (r.empty) return;
+    const r = judgeCross(D, card, value, !!tr.second); if (r.empty) return;
     if (r.ok) { if (tr.second && !r.slip) defiError(D, id); settle(D, id); D.done[id] = true; cwAdvance(); return; }
     if (r.retry) { tr.second = true; tr.near = !!r.near; tr.colours = G.colours(noArtWord(value), D.grids[D.gi].entries.find(e => e.id === id).key); render(); return; }
     defiError(D, id); D.done[id] = true; tr.fb = 'show'; render(); return;

@@ -17,6 +17,8 @@ def ready(page):
     return page.evaluate(f"(() => {{ const s = {S}; return (s.decks.find(x => x.demo) || s.decks[0]).id; }})()")
 def open_defi(page):
     page.locator('[data-action=challenge]').first.click(); page.wait_for_selector('.defi [data-action=defi-mode]')
+import re
+def bare(w): return re.sub(r"^(un|une|le|la|les|des|l['’])\s*", '', w, flags=re.I)
 def word_of(page, id):
     return page.evaluate(f"{S}.defi.deck.byId[{json.dumps(id)}].word")
 def submit(page, sel, value):
@@ -51,7 +53,7 @@ with sync_playwright() as p:
             page.screenshot(path=f'{out}/defi-4-lettres.png', full_page=True)
             submit(page, '.defi input[name=answer]', w)
             continue
-        submit(page, '.defi input[name=answer]', word_of(page, cur))
+        submit(page, '.defi input[name=answer]', bare(word_of(page, cur)))      # sans l'article : jamais demandé dans les mots croisés
     finish_left(page)
     page.wait_for_selector('.done'); page.screenshot(path=f'{out}/defi-5-gagne.png', full_page=True)
     assert page.evaluate(f"{S}.defi.errors.size") == 1, page.evaluate(f"[...{S}.defi.errors]")
