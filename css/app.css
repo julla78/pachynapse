@@ -1179,3 +1179,7 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 @media (prefers-reduced-motion: reduce) { .liane .knot { transition: none; } }
 .choice .labdemo { display: block; margin-top: 4px; font-size: .85em; color: #8a5a00; }
 @media (prefers-color-scheme: dark) { .choice .labdemo { color: #f0c27a; } }
+.twcode { letter-spacing: .35em; font-variant-numeric: tabular-nums; }
+input.twcode { font-size: 1.6rem; text-align: center; width: 100%; }
+.twsecret { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.twsecret b { font-size: 1.25rem; }

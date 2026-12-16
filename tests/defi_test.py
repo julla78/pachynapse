@@ -96,37 +96,19 @@ with sync_playwright() as p:
     # ---- À deux : fais deviner, 8 trouvés sur 10 (paquet passé en A2) ----
     ready(page); page.evaluate(f"{S}.decks.find(x => x.demo).level = 'A2'"); open_defi(page); page.click('[data-action=defi-mode][data-v=duo]'); page.wait_for_selector('[data-action=defi-game]')
     page.screenshot(path=f'{out}/defi-12-deux.png', full_page=True)
-    games = page.evaluate("[...document.querySelectorAll('[data-action=defi-game]')].map(b => b.dataset.v)"); assert games[0] == 'taboo' and 'slip' in games, games
+    games = page.evaluate("[...document.querySelectorAll('[data-action=defi-game]')].map(b => b.dataset.v)"); assert games == ['taboo', 'mime'], games  # un seul téléphone : fais deviner et mime
+    assert page.locator('[data-action=tw-launch]').count() == 1 and page.locator('[data-action=tw-join]').count() == 1, 'chacun son téléphone'
     page.uncheck('[data-action=defi-timer]'); page.click('[data-action=defi-game][data-v=taboo]'); page.wait_for_selector('.taboo')
     page.screenshot(path=f'{out}/defi-13-tabou.png', full_page=True)
     n = page.evaluate(f"{S}.defi.list.length")
     for i in range(n): page.click('[data-action=du-pass]' if i < n - page.evaluate(f"Math.ceil({S}.defi.total * 0.8)") else '[data-action=du-found]'); page.wait_for_timeout(60)
     page.wait_for_selector('.done'); assert 'relevé' in page.inner_text('.done'); page.click('.done [data-action=home]')
-    # ---- À deux : les mots glissés (A2), puis qui est-ce (A1) ----
-    ready(page); open_defi(page); page.click('[data-action=defi-mode][data-v=duo]'); page.click('[data-action=defi-game][data-v=slip]')
-    for _ in range(2): page.click('[data-action=who-peek]'); page.click('[data-action=sl-seen]')
-    page.wait_for_selector('[data-action=sl-stop]'); page.screenshot(path=f'{out}/defi-14-glisses.png', full_page=True); page.click('[data-action=sl-stop]')
-    for x in page.evaluate(f"{S}.defi.sets.flat()"): page.click(f'[data-action=sl-tick][data-v="{x}"]')
-    page.click('[data-action=sl-done]'); page.wait_for_selector('.done'); assert 'relevé' in page.inner_text('.done'); page.click('.done [data-action=home]')
-    ready(page); page.evaluate(f"{S}.decks.find(x => x.demo).level = 'A1'"); open_defi(page); page.click('[data-action=defi-mode][data-v=duo]')
-    assert page.locator('[data-action=defi-game][data-v=who]').count() == 1 and page.locator('[data-action=defi-game][data-v=slip]').count() == 0
-    page.click('[data-action=defi-game][data-v=who]'); page.wait_for_selector('.steps'); page.screenshot(path=f'{out}/defi-15a-quiestce-regle.png', full_page=True); page.click('[data-action=who-start]')
-    for r in range(4):
-        page.click('[data-action=who-peek]')
-        if r == 0: page.screenshot(path=f'{out}/defi-15b-quiestce-secret.png', full_page=True)
-        page.click('[data-action=who-hidden]'); page.wait_for_selector('[data-action=who-flip]')
-        sec = page.evaluate(f"(() => {{ const D = {S}.defi; return D.secrets[D.wi]; }})()")
-        for x in page.evaluate(f"{S}.defi.grid"):
-            if x != sec: page.click(f'[data-action=who-flip][data-v="{x}"]')
-        if r == 0: page.click('details.ideas > summary'); page.screenshot(path=f'{out}/defi-15-quiestce.png', full_page=True)
-        page.click('[data-action=who-guess]'); page.click('[data-action=who-next]')
-    page.wait_for_selector('.done'); assert 'relevé' in page.inner_text('.done')
-    page.screenshot(path=f'{out}/defi-16-gagne-deux.png', full_page=True)
+    # Qui est-ce ? et Les mots glissés se jouent chacun son téléphone : tests/duo2_test.py
     # Un nom de paquet ou un mot piégé ne s'exécute jamais (textes du défi échappés).
-    page.click('.done [data-action=home]'); ready(page)
+    ready(page)
     page.evaluate(f"(() => {{ const d = {S}.decks.find(x => x.demo); d.level = 'A2'; d.name = '<b id=pwn1>x</b>'; d.cards[0].word = '<img id=pwn2 src=x>'; d.cards[0].bare = d.cards[0].word; }})()")
-    open_defi(page); page.click('[data-action=defi-mode][data-v=duo]'); page.click('[data-action=defi-game][data-v=slip]')
-    for _ in range(2): page.click('[data-action=who-peek]'); page.click('[data-action=sl-seen]')
+    open_defi(page); page.click('[data-action=defi-mode][data-v=duo]'); page.click('[data-action=tw-launch]'); page.click('[data-action=tw-game][data-v=slip]'); page.click('[data-action=tw-begin]')
+    page.click('[data-action=who-peek]'); assert page.locator('#pwn1, #pwn2').count() == 0, 'mots secrets échappés'; page.click('[data-action=sl-seen]')
     page.wait_for_selector('[data-action=sl-stop]'); assert page.locator('#pwn1, #pwn2').count() == 0, 'nom de paquet échappé'
     page.click('[data-action=sl-stop]'); assert page.locator('#pwn1, #pwn2').count() == 0, 'mots échappés'
     assert not errs, errs; b.close()

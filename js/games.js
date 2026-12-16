@@ -354,3 +354,38 @@ export function whoRounds(cardIds, extra, rnd = Math.random, n = 4) {
   const secrets = shuffle(cardIds, rnd).slice(0, n);
   return { grid, secrets };
 }
+
+// ---------- Chacun son téléphone (décision du 16 décembre 2026) ----------
+// Les deux téléphones ne se parlent pas (pas de serveur). Camarade 1 lance la partie et lit un code de 5 chiffres ;
+// camarade 2 le tape. Le code dit l'étape (2 chiffres, 00 = essai de l'enseignant), le jeu, un tirage, et un chiffre de
+// contrôle du paquet. Les deux téléphones refont alors exactement le même tirage : même grille, mêmes mots secrets.
+export const DUO_GAMES = ['taboo', 'mime', 'who', 'slip'];
+export function seeded(n) {
+  let a = n >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function deckCheck(deck) {
+  let h = 5381;
+  for (const c of deck.cards || []) for (const ch of String(c.word || '')) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
+  return h % 10;
+}
+export const makeCode = (stage, game, seed, check) => `${String(stage).padStart(2, '0')}${DUO_GAMES.indexOf(game)}${seed}${check}`;
+export function readCode(text) {
+  const s = String(text || '').replace(/\D/g, '');
+  if (s.length !== 5) return null;
+  const game = DUO_GAMES[Number(s[2])]; if (!game) return null;
+  return { stage: Number(s.slice(0, 2)), game, seed: Number(s[3]), check: Number(s[4]) };
+}
+// Le tirage commun. « who » : une grille et, pour chaque camarade, ses mots secrets (un par manche) ; « slip » : les mots
+// secrets de chacun ; « taboo » et « mime » : les mots que chacun fait deviner.
+export function duoPlan(game, ids, extra, level, seed, stage) {
+  const rnd = seeded(seed * 1009 + stage * 31 + DUO_GAMES.indexOf(game) + 1);
+  if (game === 'who') {
+    const grid = shuffle([...ids, ...extra.filter(id => !ids.includes(id))].slice(0, 12), rnd);
+    const n = Math.min(4, Math.floor(ids.length / 2)), s = shuffle(ids, rnd).slice(0, 2 * n);
+    return { grid, secrets: [s.filter((_, i) => i % 2 === 0), s.filter((_, i) => i % 2 === 1)] };
+  }
+  if (game === 'slip') return { sets: slipSets(ids, level, rnd) };
+  const list = shuffle(ids, rnd);
+  return { lists: [list.filter((_, i) => i % 2 === 0), list.filter((_, i) => i % 2 === 1)] };
+}

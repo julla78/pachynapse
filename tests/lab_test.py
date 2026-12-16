@@ -5,7 +5,7 @@ import sys, json
 from playwright.sync_api import sync_playwright
 url, out = sys.argv[1].split('#')[0], sys.argv[2]
 S = 'window.__pachynapse.state'
-FIRST = {'cross': '.cwg', 'pass': '.grid3', 'phrase': 'textarea[name=mine]', 'taboo': '.taboo', 'mime': '[data-action=du-found]', 'who': '.steps', 'slip': '[data-action=who-peek]'}
+FIRST = {'cross': '.cwg', 'pass': '.grid3', 'phrase': 'textarea[name=mine]', 'taboo': '.taboo', 'mime': '[data-action=du-found]', 'who': '[data-action=tw-begin]', 'slip': '[data-action=tw-begin]'}
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, locale='fr-FR', device_scale_factor=2); page = c.new_page(); errs = []
     page.on('pageerror', lambda e: errs.append(str(e)))
@@ -24,7 +24,7 @@ with sync_playwright() as p:
             assert page.evaluate(f"{S}.defi.preview && {S}.defi.level === '{lv}'")
             if g == 'taboo': assert page.locator('.taboo span').count() <= (6 if lv != 'A1' and lv != 'A2' else 4)
             if g == 'slip' and lv in ('B1', 'B2', 'C1'):
-                for _ in range(2): page.click('[data-action=who-peek]'); page.click('[data-action=sl-seen]')
+                page.click('[data-action=tw-begin]'); page.click('[data-action=who-peek]'); page.click('[data-action=sl-seen]')
                 assert 'pour' in page.inner_text('.defi .bub') and 'contre' in page.inner_text('.defi .bub'), 'débat à partir du B1'
             page.click('[data-action=defi-quit]'); page.wait_for_selector('[data-action=lab-go]')
     print('JEUX PAR NIVEAU:', json.dumps(seen))

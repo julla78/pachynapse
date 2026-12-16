@@ -2428,7 +2428,10 @@ function startDefi(id, stage, preview = false, lab = null) {
   const cards = lab?.cards || (preview ? deck.cards.slice(0, 10) : defiCards(deck, P, stage));
   S.defi = { id, stage, preview, deck, P, cards, phase: 'mode', errors: new Set(), resolved: new Set(), missed: [], found: 0, total: 0, timer: true, ...(lab ? { lab: true, level: lab.level } : {}) };
   S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0);
-  if (lab?.game) defiPlay(lab.game); else render();
+  // Sur la page « Tester les défis », « Qui est-ce ? » et « Les mots glissés » se lancent comme chez les étudiants : chacun son
+  // téléphone, avec un code (un second onglet sert de second téléphone).
+  if (lab?.game && ['who', 'slip'].includes(lab.game)) { const D = S.defi, seed = Math.floor(Math.random() * 10); D.phase = 'tw-code'; D.twPlan = { game: lab.game, seed, stage: 0 }; D.twCode = G.makeCode(0, lab.game, seed, G.deckCheck(deck)); render(); }
+  else if (lab?.game) defiPlay(lab.game); else render();
 }
 // Une question écrite, jugée comme dans les séances (article, accent, second essai) : réutilisée par tous les jeux.
 const writeAct = (D, card) => buildActivity(D.deck, card, 5, Math.random, { force: 'type' }) || { type: 'type', accepted: [card.bare] };
@@ -2468,6 +2471,53 @@ function tickDuo() {
     if (el) el.textContent = t('duTimer', left);
     if (!left) { clearInterval(duoClock); duoClock = null; E.swap = true; render(); }
   }, 500);
+}
+// ---------- Chacun son téléphone (décision du 16 décembre 2026) ----------
+// Camarade 1 lance la partie et lit un code ; camarade 2 le tape. Chacun joue sur son téléphone et gagne ses défenses sur
+// son téléphone. Les mots viennent de l'étape de celui qui lance (00 : essai de l'enseignant, les dix premiers mots).
+const twStage = D => (D.preview || D.lab ? 0 : D.stage);
+function twWords(deck, game, stage) {
+  if (!stage) return game === 'mime' ? labPick(deck, 'mime') : deck.cards.slice(0, 10);
+  const b = stageOf(deck, {}).bounds[stage - 1]; return b ? deck.cards.slice(b[0], b[1]) : null;
+}
+function twExtra(deck, words) {
+  const ids = new Set(words.map(c => c.id)), i = deck.cards.findIndex(c => ids.has(c.id));
+  return [...deck.cards.slice(0, Math.max(0, i)).reverse(), ...deck.cards.slice(i)].filter(c => !ids.has(c.id)).map(c => c.id);
+}
+function twGames(D, words) {
+  const all = D.lab ? ['taboo', 'mime', 'who', 'slip'] : G.duoGames(lvl(D), words);
+  return all.filter(k => k !== 'mime' || G.mimable(words).length >= 4);
+}
+function twStart(D, deck, game, stage, seed, role) {
+  const words = twWords(deck, game, stage); if (!words) return false;
+  if (deck !== D.deck) { deck.help = helpFor(deck); D.deck = deck; }
+  D.cards = words; D.game = game; D.phase = 'play'; D.found = 0; D.li2 = 0; D.wstep = null; D.fb = null; D.peek = false;
+  const ids = words.map(c => c.id), plan = G.duoPlan(game, ids, twExtra(deck, words), lvl(D), seed, stage);
+  D.two = { role, code: G.makeCode(stage, game, seed, G.deckCheck(deck)) };
+  if (game === 'who') Object.assign(D, { grid: plan.grid, secrets: plan.secrets[role], theirs: plan.secrets[1 - role], wi: 0, down: [], step: 'how', total: plan.secrets[1 - role].length });
+  else if (game === 'slip') Object.assign(D, { sets: [plan.sets[role], plan.sets[1 - role]], step: 'a', glisse: [], total: plan.sets[0].length + plan.sets[1].length });
+  else Object.assign(D, { list: plan.lists[role], their: plan.lists[1 - role].length, li: 0, manche: 1, turn: role ? 'you' : 'me', mineDone: false, pdone: false, swap: false, step: 'play',
+    until: !role && D.timer ? Date.now() + 60000 : 0, total: plan.lists[0].length + plan.lists[1].length });
+  if (['taboo', 'mime'].includes(game) && !D.list.length) D.mineDone = true;
+  tickDuo(); render(); return true;
+}
+// Tour suivant de « Fais deviner » et « Mime » à deux téléphones.
+function twNext(D) {
+  D.swap = false;
+  if (D.mineDone && D.pdone) { D.step = 'count'; D.until = 0; }
+  else if (D.turn === 'me') D.turn = D.pdone ? 'me' : 'you';
+  else D.turn = D.mineDone ? 'you' : 'me';
+  if (D.step !== 'count' && D.turn === 'me') { D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; } else D.until = 0;
+  tickDuo(); render();
+}
+function twJoin(D, text) {
+  const c = G.readCode(text); D.twErr = '';
+  if (!c) { D.twErr = 'twBad'; render(); return; }
+  let deck = D.deck;
+  if (G.deckCheck(deck) !== c.check) { const demo = D.lab || D.preview ? demoForLab() : null; if (demo && !c.stage && G.deckCheck(demo) === c.check) deck = demo; else { D.twErr = 'twOther'; render(); return; } }
+  const words = twWords(deck, c.game, c.stage);
+  if (!words || (c.game === 'mime' && G.mimable(words).length < 4) || words.length < 4) { D.twErr = 'twOther'; render(); return; }
+  twStart(D, deck, c.game, c.stage, c.seed, 1);
 }
 // Fin du défi : défenses gagnées ou non. Rien n'est enregistré dans l'aperçu de l'enseignant.
 function defiEnd() {
@@ -2513,6 +2563,7 @@ const tilesHtml = (cells, cls = 'tiles') => `<div class="${cls}" aria-hidden="tr
 const legendLetters = () => `<p class="legend"><span class="t g s">A</span> ${t('crIn')} <span class="t y s">A</span> ${t('crElse')} <span class="t x s">A</span> ${t('crOut')}</p>`;
 // Après deux essais : le mot, toujours avec un exemple (jamais un mot seul dans un retour).
 const showWord = (D, card) => `<div class="feedback no"><p><b>${t('crWas')}</b> <span class="word" lang="${D.deck.lang}">${esc(card.word)}</span></p>${card.examples[0] ? `<p class="ex" lang="${D.deck.lang}">${esc(card.examples[0])}</p>` : ''}</div>`;
+const DUO_NAMES = { taboo: ['duTaboo', 'duTabooSub'], mime: ['duMime', 'duMimeSub'], who: ['duWho', 'duWhoSub'], slip: ['duSlip', 'duSlipSubA'] };
 function defiView() {
   const D = S.defi; if (!D) return home();
   const L = D.deck.lang;
@@ -2528,15 +2579,34 @@ function defiView() {
   }
   if (D.phase === 'duo') {
     const list = G.duoGames(lvl(D), D.cards), adv = G.advanced(lvl(D));
-    const names = { taboo: ['duTaboo', 'duTabooSub'], mime: ['duMime', 'duMimeSub'], who: ['duWho', 'duWhoSub'], slip: ['duSlip', adv ? 'duSlipSubB' : 'duSlipSubA'] };
+    const one = ['taboo', 'mime'].filter(k => k === 'taboo' || list.includes('mime'));
     return `${dfBar(D)}<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('duBub')}</p></div>
-      ${list.map(k => `<button class="choice" data-action="defi-game" data-v="${k}"><b>${t(names[k][0])}</b><span>${t(names[k][1])}</span></button>`).join('')}
+      <h2>${t('twTitle')}</h2><p class="hintline">${t('twLead')}</p>
+      <button class="choice" data-action="tw-launch"><b>${t('twLaunch')}</b><span>${t('twLaunchSub')}</span></button>
+      <button class="choice" data-action="tw-join"><b>${t('twJoin')}</b><span>${t('twJoinSub')}</span></button>
+      <h2>${t('oneTitle')}</h2><p class="hintline">${t('oneLead')}</p>
+      ${one.map(k => `<button class="choice" data-action="defi-game" data-v="${k}"><b>${t(DUO_NAMES[k][0])}</b><span>${t(DUO_NAMES[k][1])}</span></button>`).join('')}
       <label class="switch"><input type="checkbox" data-action="defi-timer" ${D.timer ? 'checked' : ''}> ${t('duTimerOn')}</label>
       <p class="hintline">${t('dfHonor')}</p><button class="link" data-action="defi-back">← ${t('dfBack')}</button></section>`;
   }
+  if (D.phase === 'tw-pick') {
+    const adv = G.advanced(lvl(D)), stage = twStage(D);
+    const games = G.DUO_GAMES.filter(k => { const w = twWords(D.deck, k, stage); return w && twGames(D, w).includes(k); });
+    return `${dfBar(D)}<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('twPick')}</p></div>
+      ${games.map(k => `<button class="choice" data-action="tw-game" data-v="${k}"><b>${t(DUO_NAMES[k][0])}</b><span>${t(k === 'slip' && adv ? 'duSlipSubB' : DUO_NAMES[k][1])}</span></button>`).join('')}
+      <label class="switch"><input type="checkbox" data-action="defi-timer" ${D.timer ? 'checked' : ''}> ${t('duTimerOn')}</label>
+      <button class="link" data-action="defi-mode" data-v="duo">← ${t('dfBack')}</button></section>`;
+  }
+  if (D.phase === 'tw-code') return `${dfBar(D)}<section class="card defi big1">${plover(56)}<p class="label">${t('twCode')}</p>
+      <p class="huge twcode" aria-label="${esc(D.twCode.split('').join(' '))}">${esc(D.twCode)}</p><p>${t('twCodeSay')}</p>
+      <button class="primary" data-action="tw-begin" autofocus>${t('twBegin')}</button><button class="link" data-action="tw-launch">← ${t('dfBack')}</button></section>`;
+  if (D.phase === 'tw-join') return `${dfBar(D)}<section class="card defi">${plover(48)}
+      <form data-submit="twjoin" class="answer"><label>${t('twJoinAsk')} <input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="off" class="twcode" autofocus></label>
+      ${D.twErr ? `<p class="again" role="alert">${t(D.twErr)}</p>` : ''}<button class="primary">${t('twJoinGo')}</button></form>
+      <button class="link" data-action="defi-mode" data-v="duo">← ${t('dfBack')}</button></section>`;
   if (D.phase === 'write') return `${dfBar(D)}${lianeBar(D)}${writeView(D)}`;
   if (D.phase === 'done') return defiDone(D);
-  return dfBar(D) + (['cross', 'pass', 'phrase'].includes(D.game) ? lianeBar(D) : '') + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: duoCardView, mime: duoCardView, who: whoView, slip: slipView }[D.game] || (() => ''))(D, L);
+  return dfBar(D) + (['cross', 'pass', 'phrase'].includes(D.game) ? lianeBar(D) : '') + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: D.two ? twCardView : duoCardView, mime: D.two ? twCardView : duoCardView, who: D.two ? twWhoView : whoView, slip: slipView }[D.game] || (() => ''))(D, L);
 }
 // Les mots qui restent (hors grille, hors scène, sans phrase) : un par un, le sens et le champ.
 function writeView(D) {
@@ -2609,7 +2679,7 @@ function duoCardView(D, L) {
     <p class="label">${t(tb ? 'duTabooSay' : 'duMimeSay')}</p><p class="huge" lang="${L}">${esc(c.word)}</p>
     ${tb ? `<p class="taboo" lang="${L}">${tb.words.map(w => `<span>${esc(w)}</span>`).join('')}</p>${tb.family ? `<p class="meta">${t('duFamily', esc(tb.family))}</p>` : ''}` : c.image ? `<img class="mimeimg" src="${esc(c.image)}" alt="">` : ''}</section>
     <div class="row2"><button class="secondary" data-action="du-pass">${t('duPass')}</button><button class="primary" data-action="du-found">${t('duFound')}</button></div>
-    <p class="hintline">${t(D.game === 'taboo' ? 'duHowTaboo' : 'duHowMime')}</p>`;
+    <p class="hintline">${t(D.two ? 'twHowMe' : D.game === 'taboo' ? 'duHowTaboo' : 'duHowMime')}</p>`;
 }
 // « Qui est-ce ? » (revu le 16 décembre 2026, l'écran n'était pas clair) : les rôles sont nommés à chaque écran
 // (camarade 1 et camarade 2, qui s'échangent à chaque manche), une règle en trois temps s'affiche au début, et des idées
@@ -2631,14 +2701,41 @@ function whoView(D, L) {
     <div class="grid3">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
     <button class="primary" data-action="who-guess" ${up.length === 1 ? '' : 'disabled'}>${up.length === 1 ? t('whoPropose', esc(D.deck.byId[up[0]].word)) : t('whoOne')}</button></section>`;
 }
+// « Fais deviner » et « Mime », chacun son téléphone : à mon tour, mes mots et le chrono ; au tour de mon camarade, je devine.
+function twCardView(D, L) {
+  if (D.step === 'count') return `<section class="card defi big1">${plover(56)}<p>${t('twCountMine', D.found, D.list.length)}</p><p>${t('twCount')}</p>
+    <div class="grid3">${Array.from({ length: D.their + 1 }, (_, n) => `<button type="button" class="w" data-action="tw-count" data-v="${n}">${n}</button>`).join('')}</div></section>`;
+  if (D.swap) return `<section class="card defi big1">${plover(56)}<h2>${t('duTime')}</h2><p>${t('twMeNext')}</p><button class="primary" data-action="tw-turn" autofocus>${t('twGoYou')}</button></section>`;
+  if (D.turn === 'you') return `<section class="card defi big1">${plover(56)}<h2>${t('twYou')}</h2><p class="hintline">${t('twYouSub')}</p>
+    ${D.mineDone ? `<p>${t('twMineDone')}</p>` : `<button class="primary" data-action="tw-turn">${t('twTurnBack')}</button>`}
+    <button class="secondary" data-action="tw-pdone">${t('twPDone')}</button></section>`;
+  return duoCardView(D, L);
+}
+// « Qui est-ce ? », chacun son téléphone : mon mot secret (caché par défaut), la grille où je barre, et ma proposition.
+function twWhoView(D, L) {
+  const theirs = D.deck.byId[D.theirs[D.wi]], mine = D.deck.byId[D.secrets[D.wi]];
+  if (D.step === 'how') return `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('whoHowTitle')}</p></div>
+    <ol class="steps">${['twWho1', 'twWho2', 'twWho3', 'twWho4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>
+    <button class="primary" data-action="tw-who-go" autofocus>${t('whoStart')}</button></section>`;
+  if (D.step === 'res') return `<section class="card defi big1"><p class="${D.lastOk ? 'win' : 'again'}">${t(D.lastOk ? 'whoYes' : 'whoNo', esc(theirs.word))}</p><p>${t('twWait')}</p>
+    <button class="primary" data-action="who-next" autofocus>${t('dfNext')}</button></section>`;
+  const down = new Set(D.down), up = D.grid.filter(id => !down.has(id));
+  return `<section class="card defi"><p class="meta">${t('whoRound', D.wi + 1, D.theirs.length)} · ${tn('whoLeft', up.length)}</p>
+    <p class="twsecret"><span class="label">${t('twSecret')}</span> ${D.peek ? `<b lang="${L}">${esc(mine.word)}</b> <button class="link" data-action="tw-peek">${t('twHide')}</button>` : `<button class="secondary" data-action="tw-peek">${t('twShow')}</button>`}</p>
+    <p class="who-role">${t('twAsk')}</p>
+    <details class="ideas"><summary>${t('whoIdeas')}</summary><ul>${t('whoQs').split('|').map(q => `<li lang="${L}">${q}</li>`).join('')}</ul></details>
+    <p>${t('twTap')}</p>
+    <div class="grid3">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
+    <button class="primary" data-action="who-guess" ${up.length === 1 ? '' : 'disabled'}>${up.length === 1 ? t('whoPropose', esc(D.deck.byId[up[0]].word)) : t('whoOne')}</button></section>`;
+}
 function slipView(D, L) {
   const adv = G.advanced(lvl(D)), words = k => D.sets[k].map(id => `<span class="chip" lang="${L}">${esc(D.deck.byId[id].word)}</span>`).join(' ');
   if (D.step === 'a' || D.step === 'b') { const k = D.step === 'a' ? 0 : 1;
-    return `<section class="card defi big1">${plover(56)}<p>${t(k ? 'slB' : 'slA')}</p>${D.peek ? `<p class="secretw">${words(k)}</p><button class="primary" data-action="sl-seen" autofocus>${t('slSeen')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`; }
+    return `<section class="card defi big1">${plover(56)}<p>${t(D.two ? 'twSlA' : k ? 'slB' : 'slA')}</p>${D.peek ? `<p class="secretw">${words(k)}</p><button class="primary" data-action="sl-seen" autofocus>${t('slSeen')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`; }
   if (D.step === 'talk') return `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t(adv ? 'slTalkB' : 'slTalkA', esc(String(D.deck.name).replace(/\s*\([^)]*\)\s*$/, '')))}</p></div>
     <p class="hintline">${t('slTime')}</p><button class="primary" data-action="sl-stop" autofocus>${t('slStop')}</button></section>`;
   const on = new Set(D.glisse);
-  return `<section class="card defi"><p>${t('slReveal')}</p>${[0, 1].map(k => `<p class="label">${t('slMine', k + 1)}</p><div class="grid3">${D.sets[k].map(id => `<button type="button" class="w${on.has(id) ? ' ok' : ''}" data-action="sl-tick" data-v="${esc(id)}" lang="${L}" aria-pressed="${on.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>`).join('')}
+  return `<section class="card defi"><p>${t('slReveal')}</p>${[0, 1].map(k => `<p class="label">${D.two ? t(k ? 'twTheirs' : 'twMine') : t('slMine', k + 1)}</p><div class="grid3">${D.sets[k].map(id => `<button type="button" class="w${on.has(id) ? ' ok' : ''}" data-action="sl-tick" data-v="${esc(id)}" lang="${L}" aria-pressed="${on.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>`).join('')}
     <button class="primary" data-action="sl-done">${t('slDone')}</button></section>`;
 }
 function defiDone(D) {
@@ -2727,7 +2824,7 @@ function defiAction(action, b) {
   const D = S.defi; if (!D || S.view !== 'defi') return false;
   const v = b.dataset.v;
   if (action === 'defi-quit') { clearInterval(duoClock); S.defi = null; S.view = D.lab ? 'defis' : D.preview ? 'teacher' : 'home'; render(); return true; }
-  if (action === 'defi-mode') { D.phase = v === 'duo' ? 'duo' : 'pick'; render(); return true; }
+  if (action === 'defi-mode') { D.phase = v === 'duo' ? 'duo' : 'pick'; D.two = null; render(); return true; }
   if (action === 'defi-back') { D.phase = 'mode'; render(); return true; }
   if (action === 'defi-timer') { D.timer = b.checked; return true; }
   if (action === 'defi-game') { if (b.disabled) return true; defiPlay(v); return true; }
@@ -2742,15 +2839,27 @@ function defiAction(action, b) {
   if (action === 'ps-next') { D.ri++; D.picked = []; D.shown = false; if (D.ri >= D.rounds.length) defiLeft(); else render(); return true; }
   if (action === 'ph-say' || action === 'ph-slow') { sayText(D.items[D.pi].text, D.deck.lang, { rate: action === 'ph-slow' ? 0.6 : 0.9 }); return true; }
   if (action === 'ph-next') { D.pi++; D.tries = 0; D.diff = null; D.pairs = []; D.draft = ''; D.fb = null; if (D.pi >= D.items.length) defiLeft(); else { render(); sayText(D.items[D.pi].text, D.deck.lang, { auto: true }); } return true; }
-  if (action === 'du-found' || action === 'du-pass') { if (action === 'du-found') D.found++; D.li++; if (D.li >= D.list.length) defiEnd(); else render(); return true; }
+  if (action === 'du-found' || action === 'du-pass') { if (action === 'du-found') D.found++; D.li++;
+    if (D.li < D.list.length) { render(); return true; }
+    if (!D.two) { defiEnd(); return true; }
+    D.mineDone = true; twNext(D); return true; }
+  if (action === 'tw-launch') { D.phase = 'tw-pick'; render(); return true; }
+  if (action === 'tw-join') { D.phase = 'tw-join'; D.twErr = ''; render(); return true; }
+  if (action === 'tw-game') { const seed = Math.floor(Math.random() * 10), stage = twStage(D); D.twPlan = { game: v, seed, stage }; D.twCode = G.makeCode(stage, v, seed, G.deckCheck(D.deck)); D.phase = 'tw-code'; render(); return true; }
+  if (action === 'tw-begin') { const P2 = D.twPlan; if (P2) twStart(D, D.deck, P2.game, P2.stage, P2.seed, 0); return true; }
+  if (action === 'tw-turn') { twNext(D); return true; }
+  if (action === 'tw-pdone') { D.pdone = true; if (D.turn === 'you') D.turn = D.mineDone ? 'you' : 'me'; if (D.mineDone) { D.step = 'count'; D.until = 0; tickDuo(); render(); } else { D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); render(); } return true; }
+  if (action === 'tw-count') { D.found += Math.max(0, Math.min(D.their, Number(v) || 0)); defiEnd(); return true; }
+  if (action === 'tw-peek') { D.peek = !D.peek; render(); return true; }
+  if (action === 'tw-who-go') { D.step = 'grid'; D.down = []; D.peek = false; render(); return true; }
   if (action === 'du-swap') { D.swap = false; D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); render(); return true; }
   if (action === 'who-start') { D.step = 'secret'; render(); return true; }
   if (action === 'who-peek') { D.peek = true; render(); return true; }
   if (action === 'who-hidden') { D.peek = false; D.step = 'grid'; D.down = []; render(); return true; }
   if (action === 'who-flip') { const i = D.down.indexOf(v); if (i >= 0) D.down.splice(i, 1); else D.down.push(v); render(); return true; }
-  if (action === 'who-guess') { const up = D.grid.filter(id => !D.down.includes(id)); if (up.length !== 1) return true; D.lastOk = up[0] === D.secrets[D.wi]; if (D.lastOk) D.found++; D.step = 'res'; render(); return true; }
-  if (action === 'who-next') { D.wi++; D.step = 'secret'; D.peek = false; if (D.wi >= D.secrets.length) defiEnd(); else render(); return true; }
-  if (action === 'sl-seen') { D.peek = false; D.step = D.step === 'a' ? 'b' : 'talk'; render(); return true; }
+  if (action === 'who-guess') { const up = D.grid.filter(id => !D.down.includes(id)); if (up.length !== 1) return true; D.lastOk = up[0] === (D.two ? D.theirs : D.secrets)[D.wi]; if (D.lastOk) D.found++; D.step = 'res'; render(); return true; }
+  if (action === 'who-next') { D.wi++; D.step = D.two ? 'grid' : 'secret'; D.peek = false; D.down = []; if (D.wi >= (D.two ? D.theirs : D.secrets).length) defiEnd(); else render(); return true; }
+  if (action === 'sl-seen') { D.peek = false; D.step = D.step === 'a' && !D.two ? 'b' : 'talk'; render(); return true; }
   if (action === 'sl-stop') { D.step = 'reveal'; render(); return true; }
   if (action === 'sl-tick') { const i = D.glisse.indexOf(v); if (i >= 0) D.glisse.splice(i, 1); else D.glisse.push(v); render(); return true; }
   if (action === 'sl-done') { D.found = D.glisse.length; defiEnd(); return true; }
@@ -2764,6 +2873,7 @@ function cwAdvance() {
 }
 function defiSubmit(kind, form) {
   const D = S.defi; if (!D || S.view !== 'defi') return;
+  if (kind === 'twjoin') { twJoin(D, form.code.value); return; }
   if (kind === 'cw') {
     const id = D.cur, card = D.deck.byId[id], tr = D.tries[id] ??= {}, value = form.answer.value;
     const r = judgeWrite(D, card, value, !!tr.second); if (r.empty) return;
@@ -3967,7 +4077,7 @@ app.addEventListener('submit', e => {
     if (raw && !days) { S.notice = { bad: true, text: t('errDays', PLAN_DAYS.min, PLAN_DAYS.max) }; toast(S.notice.text); return; }
     if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
   }
-  else if (kind === 'cw' || kind === 'defi-write' || kind === 'ph') defiSubmit(kind, e.target);
+  else if (kind === 'cw' || kind === 'defi-write' || kind === 'ph' || kind === 'twjoin') defiSubmit(kind, e.target);
   else if (kind === 'gap' && !S.feedback) submitGap(e.target.answer.value);
   else if (kind === 'typed' && !S.feedback) submitTyped(e.target.answer2 ? [e.target.answer.value, e.target.answer2.value] : e.target.answer.value);
 });
