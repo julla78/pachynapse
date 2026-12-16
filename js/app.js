@@ -2447,7 +2447,7 @@ function defiPlay(game) {
   else if (game === 'pass') { const pr = G.passRounds(D.deck, ids, known, Math.random); Object.assign(D, { rounds: pr.rounds, ri: 0, picked: [], shown: false, left: pr.left }); D.total = ids.length; }
   else if (game === 'phrase') { const items = D.cards.map(c => ({ id: c.id, text: G.phraseFor(c) })).filter(x => x.text); Object.assign(D, { items, pi: 0, tries: 0, diff: null, pairs: [], draft: '', left: D.cards.filter(c => !G.phraseFor(c)).map(c => c.id) }); D.total = ids.length; }
   else if (game === 'taboo' || game === 'mime') { const list = game === 'mime' ? G.mimable(D.cards) : D.cards; Object.assign(D, { list: shuffleIds(list.map(c => c.id)), li: 0, manche: 1, until: D.timer ? Date.now() + 60000 : 0, swap: false }); D.total = D.list.length; }
-  else if (game === 'who') { const w = G.whoRounds(ids, known, Math.random, 4); Object.assign(D, { grid: w.grid, secrets: w.secrets, wi: 0, down: [], step: 'secret' }); D.total = w.secrets.length; }
+  else if (game === 'who') { const w = G.whoRounds(ids, known, Math.random, 4); Object.assign(D, { grid: w.grid, secrets: w.secrets, wi: 0, down: [], step: 'how' }); D.total = w.secrets.length; }
   else if (game === 'slip') { const sets = G.slipSets(ids, D.deck.level, Math.random); Object.assign(D, { sets, step: 'a', glisse: [] }); D.total = sets[0].length + sets[1].length; }
   D.li2 = 0; D.wstep = null; D.fb = null;
   tickDuo(); render();
@@ -2582,14 +2582,24 @@ function duoCardView(D, L) {
     <div class="row2"><button class="secondary" data-action="du-pass">${t('duPass')}</button><button class="primary" data-action="du-found">${t('duFound')}</button></div>
     <p class="hintline">${t(D.game === 'taboo' ? 'duHowTaboo' : 'duHowMime')}</p>`;
 }
+// « Qui est-ce ? » (revu le 16 décembre 2026, l'écran n'était pas clair) : les rôles sont nommés à chaque écran
+// (camarade 1 et camarade 2, qui s'échangent à chaque manche), une règle en trois temps s'affiche au début, et des idées
+// de questions aident les A1 à formuler leurs questions fermées.
 function whoView(D, L) {
-  const secret = D.deck.byId[D.secrets[D.wi]];
-  if (D.step === 'secret') return `<section class="card defi big1">${plover(56)}<p class="meta">${t('whoRound', D.wi + 1, D.secrets.length)}</p><p>${t('whoHide')}</p>
-    ${D.peek ? `<p class="huge" lang="${L}">${esc(secret.word)}</p><button class="primary" data-action="who-hidden" autofocus>${t('whoHidden')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`;
+  const secret = D.deck.byId[D.secrets[D.wi]], A = D.wi % 2 ? 2 : 1, B = 3 - A;
+  if (D.step === 'how') return `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('whoHowTitle')}</p></div>
+    <ol class="steps">${['whoHow1', 'whoHow2', 'whoHow3', 'whoHow4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>
+    <button class="primary" data-action="who-start" autofocus>${t('whoStart')}</button></section>`;
+  if (D.step === 'secret') return `<section class="card defi big1">${plover(56)}<p class="meta">${t('whoRound', D.wi + 1, D.secrets.length)}</p>
+    <p class="who-role">${t('whoRoles', A, B)}</p><p>${t('whoHide', A, B)}</p>
+    ${D.peek ? `<p class="huge" lang="${L}">${esc(secret.word)}</p><button class="primary" data-action="who-hidden" autofocus>${t('whoHidden', B)}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`;
   const down = new Set(D.down), up = D.grid.filter(id => !down.has(id));
-  if (D.step === 'res') return `<section class="card defi big1"><p class="${D.lastOk ? 'win' : 'again'}">${t(D.lastOk ? 'whoYes' : 'whoNo', esc(secret.word))}</p><button class="primary" data-action="who-next" autofocus>${t('dfNext')}</button></section>`;
-  return `<section class="card defi"><p class="meta">${t('whoRound', D.wi + 1, D.secrets.length)} · ${tn('whoLeft', up.length)}</p><p>${t('whoAsk')}</p>
-    <div class="grid3">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
+  if (D.step === 'res') return `<section class="card defi big1"><p class="${D.lastOk ? 'win' : 'again'}">${t(D.lastOk ? 'whoYes' : 'whoNo', esc(secret.word))}</p>${D.wi + 1 < D.secrets.length ? `<p>${t('whoSwap')}</p>` : ''}<button class="primary" data-action="who-next" autofocus>${t('dfNext')}</button></section>`;
+  return `<section class="card defi"><p class="meta">${t('whoRound', D.wi + 1, D.secrets.length)} · ${tn('whoLeft', up.length)}</p>
+    <p class="who-role">${t('whoAsk', B, A)}</p>
+    <details class="ideas"><summary>${t('whoIdeas')}</summary><ul>${t('whoQs').split('|').map(q => `<li lang="${L}">${q}</li>`).join('')}</ul></details>
+    <p>${t('whoTap', B)}</p>
+    <div class="grid3">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
     <button class="primary" data-action="who-guess" ${up.length === 1 ? '' : 'disabled'}>${up.length === 1 ? t('whoPropose', esc(D.deck.byId[up[0]].word)) : t('whoOne')}</button></section>`;
 }
 function slipView(D, L) {
@@ -2638,6 +2648,7 @@ function defiAction(action, b) {
   if (action === 'ph-next') { D.pi++; D.tries = 0; D.diff = null; D.pairs = []; D.draft = ''; D.fb = null; if (D.pi >= D.items.length) defiLeft(); else { render(); sayText(D.items[D.pi].text, D.deck.lang, { auto: true }); } return true; }
   if (action === 'du-found' || action === 'du-pass') { if (action === 'du-found') D.found++; D.li++; if (D.li >= D.list.length) defiEnd(); else render(); return true; }
   if (action === 'du-swap') { D.swap = false; D.manche++; D.until = D.timer ? Date.now() + 60000 : 0; tickDuo(); render(); return true; }
+  if (action === 'who-start') { D.step = 'secret'; render(); return true; }
   if (action === 'who-peek') { D.peek = true; render(); return true; }
   if (action === 'who-hidden') { D.peek = false; D.step = 'grid'; D.down = []; render(); return true; }
   if (action === 'who-flip') { const i = D.down.indexOf(v); if (i >= 0) D.down.splice(i, 1); else D.down.push(v); render(); return true; }

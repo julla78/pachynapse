@@ -110,13 +110,15 @@ with sync_playwright() as p:
     page.click('[data-action=sl-done]'); page.wait_for_selector('.done'); assert 'relevé' in page.inner_text('.done'); page.click('.done [data-action=home]')
     ready(page); page.evaluate(f"{S}.decks.find(x => x.demo).level = 'A1'"); open_defi(page); page.click('[data-action=defi-mode][data-v=duo]')
     assert page.locator('[data-action=defi-game][data-v=who]').count() == 1 and page.locator('[data-action=defi-game][data-v=slip]').count() == 0
-    page.click('[data-action=defi-game][data-v=who]')
+    page.click('[data-action=defi-game][data-v=who]'); page.wait_for_selector('.steps'); page.screenshot(path=f'{out}/defi-15a-quiestce-regle.png', full_page=True); page.click('[data-action=who-start]')
     for r in range(4):
-        page.click('[data-action=who-peek]'); page.click('[data-action=who-hidden]'); page.wait_for_selector('[data-action=who-flip]')
+        page.click('[data-action=who-peek]')
+        if r == 0: page.screenshot(path=f'{out}/defi-15b-quiestce-secret.png', full_page=True)
+        page.click('[data-action=who-hidden]'); page.wait_for_selector('[data-action=who-flip]')
         sec = page.evaluate(f"(() => {{ const D = {S}.defi; return D.secrets[D.wi]; }})()")
         for x in page.evaluate(f"{S}.defi.grid"):
             if x != sec: page.click(f'[data-action=who-flip][data-v="{x}"]')
-        if r == 0: page.screenshot(path=f'{out}/defi-15-quiestce.png', full_page=True)
+        if r == 0: page.click('details.ideas > summary'); page.screenshot(path=f'{out}/defi-15-quiestce.png', full_page=True)
         page.click('[data-action=who-guess]'); page.click('[data-action=who-next]')
     page.wait_for_selector('.done'); assert 'relevé' in page.inner_text('.done')
     page.screenshot(path=f'{out}/defi-16-gagne-deux.png', full_page=True)

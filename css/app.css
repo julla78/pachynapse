@@ -1165,3 +1165,9 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .defi form.answer input[name=answer] { width: 100%; box-sizing: border-box; }
 .defi form.answer > .primary { width: 100%; margin-top: 10px; }
 .defi > .primary, .defi .primary[data-action] { min-width: 50%; }
+.defi .steps { margin: 0 0 14px; padding-left: 26px; list-style: decimal; } .defi .steps li::marker { font-weight: 800; color: var(--brand-text); } .defi .steps li { margin: 0 0 8px; line-height: 1.45; }
+.defi .who-role { font-weight: 800; color: var(--brand-text); }
+.defi .ideas { margin: 0 0 10px; } .defi .ideas summary { cursor: pointer; color: var(--brand-text); font-weight: 700; }
+.defi .ideas ul { margin: 6px 0 0; padding-left: 20px; }
+.grid3 .w.down { position: relative; }
+.grid3 .w .x { position: absolute; top: 4px; right: 8px; font-size: .8rem; text-decoration: none; }
