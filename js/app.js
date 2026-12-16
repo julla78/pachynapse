@@ -374,7 +374,7 @@ async function load() {
     } catch { S.notice = { bad: true, text: t('errLink') }; }
   }
   if (TEACHER) S.tuto = cleanTuto(await store.get('tuto'));      // pas à pas en cours : relu champ par champ
-  if (TEACHER && location.hash !== '#accueil') S.view = 'teacher';
+  if (TEACHER && location.hash !== '#accueil') S.view = location.hash === '#defis' ? 'defis' : 'teacher';
 }
 // Démonstration intacte : exactement les fiches livrées avec l'application. Seule celle-là peut être retirée d'office
 // quand un autre paquet arrive ; une démonstration que l'enseignant a illustrée, classée ou modifiée est son travail.
@@ -1017,7 +1017,7 @@ function teacherView() {
   const levels = cur => `<option value="">${t('choose')}</option>${LEVELS.map(l => opt(l, cur, l)).join('')}`;
   // Les trois nombres du contrôle, sous le nom du paquet ; un nombre à zéro ne s'affiche pas.
   return `<header class="thead"><button class="link" data-action="home">${t('asStudent')} →</button>
-    <h1 tabindex="-1">${t('tTitle')}</h1><p class="lead">${t('tuLead')}</p></header>
+    <h1 tabindex="-1">${t('tTitle')}</h1><p class="lead">${t('tuLead')}</p><button class="secondary" data-action="defis">${tusks(20)} ${t('labTitle')}</button></header>
     ${banners()}
     <section class="card tcreate"><h2>${t('tuCreate')}</h2><p>${t('tuCreateLead')}</p>
       ${T ? `<div class="turesume"><p>${fill('tuAt', `<b>${esc(tuLabel(T))}</b>`, tuScreen(T).step)}</p><button type="button" class="primary" data-action="tuto-open">${t('tuResume')}</button></div>
@@ -2416,15 +2416,17 @@ function soloOffers(D) {
     phrase: canSay(D.deck) && D.cards.filter(c => G.phraseFor(c)).length >= 3,
   };
 }
-function startDefi(id, stage, preview = false) {
+const lvl = D => D.level || D.deck.level;      // niveau du paquet, ou celui choisi pour l'essai (page « Tester les défis »)
+function startDefi(id, stage, preview = false, lab = null) {
   if (!preview && isDone(id)) return;
   if (preview && !TEACHER) return;
   const deck = S.decks.find(d => d.id === id); if (!deck) return;
   deck.help = helpFor(deck);
   const P = preview ? structuredClone(S.progress[id] || {}) : S.progress[id];
   const cards = preview ? deck.cards.slice(0, 10) : defiCards(deck, P, stage);
-  S.defi = { id, stage, preview, deck, P, cards, phase: 'mode', errors: new Set(), missed: [], found: 0, total: 0, timer: true };
-  S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0); render();
+  S.defi = { id, stage, preview, deck, P, cards, phase: 'mode', errors: new Set(), missed: [], found: 0, total: 0, timer: true, ...(lab ? { lab: true, level: lab.level } : {}) };
+  S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0);
+  if (lab?.game) defiPlay(lab.game); else render();
 }
 // Une question écrite, jugée comme dans les séances (article, accent, second essai) : réutilisée par tous les jeux.
 const writeAct = (D, card) => buildActivity(D.deck, card, 5, Math.random, { force: 'type' }) || { type: 'type', accepted: [card.bare] };
@@ -2448,7 +2450,7 @@ function defiPlay(game) {
   else if (game === 'phrase') { const items = D.cards.map(c => ({ id: c.id, text: G.phraseFor(c) })).filter(x => x.text); Object.assign(D, { items, pi: 0, tries: 0, diff: null, pairs: [], draft: '', left: D.cards.filter(c => !G.phraseFor(c)).map(c => c.id) }); D.total = ids.length; }
   else if (game === 'taboo' || game === 'mime') { const list = game === 'mime' ? G.mimable(D.cards) : D.cards; Object.assign(D, { list: shuffleIds(list.map(c => c.id)), li: 0, manche: 1, until: D.timer ? Date.now() + 60000 : 0, swap: false }); D.total = D.list.length; }
   else if (game === 'who') { const w = G.whoRounds(ids, known, Math.random, 4); Object.assign(D, { grid: w.grid, secrets: w.secrets, wi: 0, down: [], step: 'how' }); D.total = w.secrets.length; }
-  else if (game === 'slip') { const sets = G.slipSets(ids, D.deck.level, Math.random); Object.assign(D, { sets, step: 'a', glisse: [] }); D.total = sets[0].length + sets[1].length; }
+  else if (game === 'slip') { const sets = G.slipSets(ids, lvl(D), Math.random); Object.assign(D, { sets, step: 'a', glisse: [] }); D.total = sets[0].length + sets[1].length; }
   D.li2 = 0; D.wstep = null; D.fb = null;
   tickDuo(); render();
 }
@@ -2498,7 +2500,7 @@ function defiView() {
       <p class="hintline">${t('dfSame')}</p><button class="link" data-action="defi-back">← ${t('dfBack')}</button></section>`;
   }
   if (D.phase === 'duo') {
-    const list = G.duoGames(D.deck.level, D.cards), adv = G.advanced(D.deck.level);
+    const list = G.duoGames(lvl(D), D.cards), adv = G.advanced(lvl(D));
     const names = { taboo: ['duTaboo', 'duTabooSub'], mime: ['duMime', 'duMimeSub'], who: ['duWho', 'duWhoSub'], slip: ['duSlip', adv ? 'duSlipSubB' : 'duSlipSubA'] };
     return `${dfBar(D)}<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t('duBub')}</p></div>
       ${list.map(k => `<button class="choice" data-action="defi-game" data-v="${k}"><b>${t(names[k][0])}</b><span>${t(names[k][1])}</span></button>`).join('')}
@@ -2574,7 +2576,7 @@ function phraseView(D) {
 }
 function duoCardView(D, L) {
   if (D.li >= D.list.length) return '';
-  const c = D.deck.byId[D.list[D.li]], tb = D.game === 'taboo' ? G.tabooOf(c, D.deck.level) : null;
+  const c = D.deck.byId[D.list[D.li]], tb = D.game === 'taboo' ? G.tabooOf(c, lvl(D)) : null;
   if (D.swap) return `<section class="card defi big1">${plover(56)}<h2>${t('duTime')}</h2><p>${t('duRound', D.manche, D.found)}</p><button class="primary" data-action="du-swap" autofocus>${t('duGo')}</button></section>`;
   return `<section class="card defi big1"><p class="meta">${t('duRound', D.manche, D.found)}${D.until ? ` · <span data-clock>${t('duTimer', Math.max(0, Math.ceil((D.until - Date.now()) / 1000)))}</span>` : ''}</p>
     <p class="label">${t(tb ? 'duTabooSay' : 'duMimeSay')}</p><p class="huge" lang="${L}">${esc(c.word)}</p>
@@ -2603,7 +2605,7 @@ function whoView(D, L) {
     <button class="primary" data-action="who-guess" ${up.length === 1 ? '' : 'disabled'}>${up.length === 1 ? t('whoPropose', esc(D.deck.byId[up[0]].word)) : t('whoOne')}</button></section>`;
 }
 function slipView(D, L) {
-  const adv = G.advanced(D.deck.level), words = k => D.sets[k].map(id => `<span class="chip" lang="${L}">${esc(D.deck.byId[id].word)}</span>`).join(' ');
+  const adv = G.advanced(lvl(D)), words = k => D.sets[k].map(id => `<span class="chip" lang="${L}">${esc(D.deck.byId[id].word)}</span>`).join(' ');
   if (D.step === 'a' || D.step === 'b') { const k = D.step === 'a' ? 0 : 1;
     return `<section class="card defi big1">${plover(56)}<p>${t(k ? 'slB' : 'slA')}</p>${D.peek ? `<p class="secretw">${words(k)}</p><button class="primary" data-action="sl-seen" autofocus>${t('slSeen')}</button>` : `<button class="secondary" data-action="who-peek" autofocus>${t('whoPeek')}</button>`}</section>`; }
   if (D.step === 'talk') return `<section class="card defi"><div class="dfhead">${plover(48)}<p class="bub">${t(adv ? 'slTalkB' : 'slTalkA', esc(String(D.deck.name).replace(/\s*\([^)]*\)\s*$/, '')))}</p></div>
@@ -2624,14 +2626,49 @@ function defiDone(D) {
     <p>${stat}</p>
     ${!duo && D.missed.length ? `<p><span class="label">${t('doneAgain')}</span><br>${D.missed.map(id => `<span class="chip" lang="${deck.lang}">${esc(deck.byId[id].word)}</span>`).join(' ')}</p>` : ''}
     ${D.preview ? `<p class="quip">${t('pvNote')}</p>` : `<p class="quip">${t('chNote')}</p>`}
-    <div class="row">${D.won || D.preview ? '' : `<button class="secondary" data-action="challenge" data-id="${deck.id}" data-stage="${D.stage}">${t('chRetry')}</button>`}<button class="primary" data-action="${D.preview ? 'teacher' : 'home'}" autofocus>${t(D.preview ? 'eBack' : 'home')}</button></div></div>`;
+    <div class="row">${D.won || D.preview ? '' : `<button class="secondary" data-action="challenge" data-id="${deck.id}" data-stage="${D.stage}">${t('chRetry')}</button>`}<button class="primary" data-action="${D.lab ? 'defis' : D.preview ? 'teacher' : 'home'}" autofocus>${t(D.lab ? 'labBack' : D.preview ? 'eBack' : 'home')}</button></div></div>`;
 }
 
+
+// ---------- Tester les défis (espace enseignant, 16 décembre 2026) ----------
+// Une page directe (enseignant.html#defis) : chaque jeu du défi, à chaque niveau, se lance tout de suite avec les dix premiers
+// mots du paquet choisi, sans refaire le parcours. Rien n'est enregistré (aperçu).
+const LAB_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+function defisView() {
+  const deck = S.decks.find(d => d.id === S.lab?.id) || S.decks[0];
+  if (!deck) return `<div class="card"><p>${t('labNone')}</p><button class="primary" data-action="teacher">${t('eBack')}</button></div>`;
+  const level = S.lab?.level || (LAB_LEVELS.includes(deck.level) ? deck.level : 'A2');
+  const D = { deck, cards: deck.cards.slice(0, 10), P: structuredClone(S.progress[deck.id] || {}), level };
+  const o = soloOffers(D), duo = G.duoGames(level, D.cards), adv = G.advanced(level);
+  const why = { cross: 'labWhyCross', pass: 'labWhyPass', phrase: 'labWhyPhrase', mime: 'labWhyMime', who: 'labWhyWho', slip: 'labWhySlip' };
+  const btn = (k, name, on, sub) => `<button class="choice" data-action="lab-go" data-v="${k}" ${on ? '' : 'disabled'}><b>${t(name)}</b><span>${on ? t(sub) : t(why[k])}</span></button>`;
+  return `<header class="thead"><button class="link" data-action="teacher">← ${t('eBack')}</button><h1 tabindex="-1">${t('labTitle')}</h1><p class="lead">${t('labLead')}</p></header>
+    <section class="card defi"><label>${t('labDeck')} <select data-action="lab-deck">${S.decks.map(d => `<option value="${esc(d.id)}"${d.id === deck.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>
+      <p class="label">${t('labLevel')}</p><div class="seg" role="group" aria-label="${esc(t('labLevel'))}">${LAB_LEVELS.map(l => `<button type="button" data-action="lab-level" data-v="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div>
+      <p class="hintline">${t('labWords', D.cards.length)}</p>
+      <button class="secondary" data-action="lab-go" data-v="">${t('labFull')}</button></section>
+    <section class="card defi"><h2>${t('dfSolo')}</h2>
+      ${btn('cross', 'gCross', o.cross, 'gCrossSub')}${btn('pass', 'gPass', o.pass, 'gPassSub')}${btn('phrase', 'gPhrase', o.phrase, 'gPhraseSub')}</section>
+    <section class="card defi"><div class="dfhead">${plover(40)}<h2>${t('dfDuo')}</h2></div>
+      ${btn('taboo', 'duTaboo', true, adv ? 'labTabooB' : 'duTabooSub')}${btn('mime', 'duMime', duo.includes('mime'), 'duMimeSub')}
+      ${btn('who', 'duWho', duo.includes('who'), 'duWhoSub')}${btn('slip', 'duSlip', duo.includes('slip'), adv ? 'duSlipSubB' : 'duSlipSubA')}
+      <p class="hintline">${t('labDuoNote')}</p></section>
+    <p class="sethint">${t('labUrl')}</p>`;
+}
+function labAction(action, b) {
+  if (!TEACHER) return false;
+  if (action === 'defis') { clearInterval(duoClock); S.defi = null; S.view = 'defis'; S.focusTitle = true; window.scrollTo?.(0, 0); render(); return true; }
+  if (S.view !== 'defis') return false;
+  const deck = S.decks.find(d => d.id === S.lab?.id) || S.decks[0]; if (!deck) return false;
+  if (action === 'lab-level') { S.lab = { id: deck.id, level: b.dataset.v }; render(); return true; }
+  if (action === 'lab-go') { if (b.disabled) return true; const level = S.lab?.level || (LAB_LEVELS.includes(deck.level) ? deck.level : 'A2'); startDefi(deck.id, 1, true, { level, game: b.dataset.v || null }); return true; }
+  return false;
+}
 // ---------- Gestes ----------
 function defiAction(action, b) {
   const D = S.defi; if (!D || S.view !== 'defi') return false;
   const v = b.dataset.v;
-  if (action === 'defi-quit') { clearInterval(duoClock); S.defi = null; S.view = D.preview ? 'teacher' : 'home'; render(); return true; }
+  if (action === 'defi-quit') { clearInterval(duoClock); S.defi = null; S.view = D.lab ? 'defis' : D.preview ? 'teacher' : 'home'; render(); return true; }
   if (action === 'defi-mode') { D.phase = v === 'duo' ? 'duo' : 'pick'; render(); return true; }
   if (action === 'defi-back') { D.phase = 'mode'; render(); return true; }
   if (action === 'defi-timer') { D.timer = b.checked; return true; }
@@ -3551,11 +3588,11 @@ function paint() {
   if (S.locked) { document.documentElement.lang = 'fr'; app.innerHTML = gateView(); app.querySelector('[autofocus]')?.focus({ preventScroll: true }); return; }
   document.documentElement.lang = uiLang();
   const open = [...app.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k);      // volets ouverts de l'accueil : ils le restent quand la page se redessine
-  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'defi' && S.defi ? defiView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
+  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'defi' && S.defi ? defiView() : S.view === 'defis' && TEACHER ? defisView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
   for (const d of app.querySelectorAll('details[data-k]')) if (open.includes(d.dataset.k)) d.open = true;
   holdRelease();
   if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });
-  if (S.focusTitle) { S.focusTitle = false; if (S.view === 'tuto' || S.view === 'teacher') app.querySelector('h1')?.focus({ preventScroll: true }); }      // écran nouveau du pas à pas : même règle      // écran nouveau : le titre est annoncé, le clavier repart de lui
+  if (S.focusTitle) { S.focusTitle = false; if (S.view === 'tuto' || S.view === 'teacher' || S.view === 'defis') app.querySelector('h1')?.focus({ preventScroll: true }); }      // écran nouveau du pas à pas : même règle      // écran nouveau : le titre est annoncé, le clavier repart de lui
   if (S.view === 'session' || S.view === 'done' || S.view === 'defi') {
     app.querySelector('[autofocus]')?.focus({ preventScroll: true });
     app.querySelector('.feedback')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
@@ -3577,6 +3614,7 @@ app.addEventListener('click', e => {
   if (action !== 'drop' && action !== 'drop-yes') S.dropId = null;
   if (action !== 'reset-ask' && action !== 'reset-yes') S.resetFrom = null;
   if (tutoAction(action, b)) return;
+  if (labAction(action, b)) return;
   if (defiAction(action, b)) return;
   if (action === 'start') startSession(id);
   else if (action === 'sb-on') { if (S.sandbox) { S.view = 'home'; S.notice = null; window.scrollTo?.(0, 0); render(); } else setSandbox(true); }
@@ -3885,6 +3923,7 @@ app.addEventListener('error', e => {
 }, true);
 app.addEventListener('change', e => {
   if (S.locked || sbBusy) return;
+  if (e.target.dataset.action === 'lab-deck' && TEACHER) { S.lab = { id: e.target.value }; return render(); }      // page « Tester les défis » : un autre paquet
   if (e.target.dataset.file === 'tuanswer') { const f = e.target.files?.[0]; e.target.value = ''; return tuFile(f); }      // la réponse de l'IA, en fichier
   if (e.target.dataset.file) return attach(e.target);
   if (e.target.dataset.imw !== undefined) return imToggle(e.target);      // pas à pas : un mot à dessiner coché ou décoché
