@@ -19,6 +19,13 @@ export const duoWon = (found, total) => total > 0 && found >= Math.ceil(total * 
 // Pour chaque lettre écrite : « g » bien placée, « y » présente ailleurs dans le mot, « x » absente. Une lettre n'est comptée
 // présente qu'autant de fois qu'elle figure dans le mot attendu (deux « o » écrits pour un seul « o » : le second est gris).
 export const letters = s => noAcc(norm(apos(s))).replace(/[^a-z]/g, '').toUpperCase();
+// Les mêmes lettres, avec leurs accents (É, È, Ç...), une par case : pour afficher un mot trouvé tel qu'il s'écrit
+// (décision du 16 décembre 2026 : l'accent est exigé, la grille le montre). Une ligature (œ) reste en deux lettres.
+export function accented(s) {
+  const out = [];
+  for (const ch of norm(apos(s))) { const b = noAcc(ch.toLowerCase()).replace(/[^a-z]/g, ''); if (b.length === 1) out.push(ch.toUpperCase()); else out.push(...b.toUpperCase()); }
+  return out;
+}
 export function colours(guess, target) {
   const g = [...letters(guess)], tg = [...letters(target)], out = g.map(() => 'x'), left = {};
   tg.forEach((ch, i) => { if (g[i] === ch) out[i] = 'g'; else left[ch] = (left[ch] || 0) + 1; });

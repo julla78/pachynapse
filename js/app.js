@@ -2659,6 +2659,7 @@ function writeView(D) {
       : `<input name="answer" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="${esc(t('crAsk'))}" autofocus>`}${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>`}
     </section>`;
 }
+const accentsOf = e => { const card = S.defi.deck.byId[e.id], a = G.accented(noArtWord(card.bare || card.word)); return a.length === e.key.length ? a : [...e.key]; };
 function crossView(D) {
   const g = D.grids[D.gi], L = D.deck.lang, done = D.done, cur = g.entries.find(e => e.id === D.cur) || g.entries[0];
   const at = new Map(g.cells.map(x => [x.r + ',' + x.c, x])), nums = new Map(g.entries.map(e => [e.r + ',' + e.c, e.n]));
@@ -2668,7 +2669,10 @@ function crossView(D) {
     const x = at.get(r + ',' + c);
     if (!x) { grid += '<span class="cw no"></span>'; continue; }
     const shown = x.ids.some(id => done[id]);
-    grid += `<span class="cw${shown ? ' ok' : ''}${inCur(r, c) && !done[cur.id] ? ' act' : ''}">${nums.has(r + ',' + c) ? `<sup>${nums.get(r + ',' + c)}</sup>` : ''}${shown ? x.ch : ''}</span>`;
+    // La lettre avec son accent, si les mots trouvés qui passent par cette case l'écrivent de la même façon.
+    const marks = [...new Set(x.ids.filter(id => done[id]).map(id => { const e = g.entries.find(z => z.id === id); return e ? accentsOf(e)[e.dir === 'H' ? c - e.c : r - e.r] : x.ch; }))];
+    const ch = marks.length === 1 && marks[0] && G.letters(marks[0]) === x.ch ? marks[0] : x.ch;
+    grid += `<span class="cw${shown ? ' ok' : ''}${inCur(r, c) && !done[cur.id] ? ' act' : ''}">${nums.has(r + ',' + c) ? `<sup>${nums.get(r + ',' + c)}</sup>` : ''}${shown ? esc(ch) : ''}</span>`;
   }
   const card = D.deck.byId[cur.id], tr = D.tries[cur.id] || {};
   const clues = g.entries.map(e => `<li class="${done[e.id] ? 'd' : e.id === cur.id ? 'on' : ''}"><button type="button" class="clue" data-action="cw-pick" data-v="${esc(e.id)}" ${done[e.id] ? 'disabled' : ''}><b>${e.n} ${e.dir === 'H' ? '→' : '↓'}</b> ${esc(meaning(D.deck.byId[e.id], D.deck.help))} <i>(${G.letters(e.key).length})</i></button></li>`).join('');
