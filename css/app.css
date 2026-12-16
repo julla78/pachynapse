@@ -259,7 +259,7 @@ legend { font-weight: 700; padding: 0 6px; font-size: .92rem; }
 .quip, .oopsrow { color: var(--muted); }
 .seg button { min-height: 44px; } .link { min-height: 44px; } .icon { width: 48px; height: 48px; }
 .option .mark { font-weight: 700; margin-left: 6px; }
-.done { text-align: left; justify-items: start; } .done > .mascot { justify-self: center; } .done h2, .done .big { justify-self: center; text-align: center; }
+.done { text-align: left; justify-items: start; } .done > .mascot, .done > .plover { justify-self: center; } .done h2, .done .big { justify-self: center; text-align: center; }
 .done .row { justify-content: flex-start; }
 p { max-width: 68ch; }
 
@@ -1130,7 +1130,7 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .legend { font-size: .85rem; color: var(--muted); margin: 4px 0 10px; line-height: 2; }
 .legend .t.s { width: 20px; height: 20px; font-size: .7rem; vertical-align: middle; margin: 0 2px 0 6px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
-.grid3 .w { background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px 4px; font: inherit; font-weight: 700; font-size: .92rem; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.grid3 .w { background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px 4px; font: inherit; font-weight: 700; font-size: .92rem; color: var(--ink); cursor: pointer; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; line-height: 1.25; }
 .grid3 .w.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text); }
 .grid3 .w.ok { background: #e3f5ec; border-color: #1f8a5b; color: #176b47; }
 .grid3 .w.no { background: #fde4dc; border-color: #ff7a59; color: #a8391f; }
@@ -1170,6 +1170,10 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .defi .ideas { margin: 0 0 10px; } .defi .ideas summary { cursor: pointer; color: var(--brand-text); font-weight: 700; }
 .defi .ideas ul { margin: 6px 0 0; padding-left: 20px; }
 .grid3 .w.down { position: relative; }
+/* Qui est-ce ? : la grille entière tient sur un petit téléphone (iPhone SE dans Safari, décision du 16 décembre 2026). */
+.grid3.who { gap: 6px; }
+.grid3.who .w { padding: 8px 4px; min-height: 48px; font-size: .9rem; }
+@media (max-height: 700px) { .pbar svg { max-height: 54px; } .pbar { margin-bottom: 8px; } }
 .grid3 .w .x { position: absolute; top: 4px; right: 8px; font-size: .8rem; text-decoration: none; }
 .liane { margin: 0 0 12px; } .liane svg { display: block; width: 100%; height: auto; }
 .liane .lsky { fill: #f3efe6; } .liane .lgrass { fill: #dfe9cf; }

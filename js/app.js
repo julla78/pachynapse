@@ -757,7 +757,7 @@ function planStatus(d, P) {
 // Bouton « Plus » d'un paquet de l'accueil (page de l'étudiant) : un petit menu, puis la confirmation dans la carte elle-même.
 // Le menu est une simple liste de boutons : la touche de tabulation suffit, Échap le ferme et rend le focus au bouton.
 const DOTS = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></svg>';
-const MI = { fin: ic('<circle cx="12" cy="12" r="8.500"/><path d="M8.300 12.300l2.600 2.600 4.800-5.400"/>'), back: ic('<path d="M5 12.500a7 7 0 1 0 2.200-5.600"/><path d="M6.400 2.800v4.600h4.600"/>'), drop: ic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>') };
+const MI = { fin: ic('<circle cx="12" cy="12" r="8.500"/><path d="M8.300 12.300l2.600 2.600 4.800-5.400"/>'), back: ic('<path d="M5 12.500a7 7 0 1 0 2.200-5.600"/><path d="M6.400 2.800v4.600h4.600"/>'), drop: ic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'), join: ic('<circle cx="8.500" cy="8.500" r="3"/><circle cx="16" cy="9.500" r="2.500"/><path d="M3 19c.6-3.200 2.800-5 5.500-5s4.900 1.800 5.500 5M14.500 14.200c2.600-.4 5.200.9 6 4.300"/>') };
 const dropAsk = d => `<div class="ask" role="group" tabindex="-1" aria-label="${esc(t('dropAsk') + ' ' + t('dropWarn'))}"><p><b>${t('dropAsk')}</b> ${t('dropWarn')}</p>
   <div class="askrow"><button type="button" class="primary yes" data-action="drop-yes" data-id="${esc(d.id)}">${MI.drop} ${t('dropYes')}</button><button type="button" class="secondary" data-action="ask-no" data-id="${esc(d.id)}">${t('cancel')}</button></div></div>`;
 function moreMenu(d) {
@@ -765,7 +765,7 @@ function moreMenu(d) {
   const item = (action, icon, label, cls = '') => `<li><button type="button" class="moreitem${cls}" data-action="${action}" data-id="${id}">${icon}<span>${t(label)}</span></button></li>`;
   // « Recommencer à zéro » garde sa confirmation (la même que dans la vue du troupeau), avec en plus « Annuler ».
   const ask = S.dropId === d.id ? dropAsk(d) : S.resetFrom === d.id && S.confirmReset === d.id ? `<div class="ask soft" role="group" tabindex="-1" aria-label="${esc(t('reset'))}"><div class="askrow">${resetLink(d, '')}<button type="button" class="secondary" data-action="ask-no" data-id="${id}">${t('cancel')}</button></div></div>` : '';
-  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
+  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${item('join-mate', MI.join, 'joinDo')}${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
 }
 // Le message qui suit « J'ai fini ce paquet », avec « Annuler » ; puis la liste des paquets finis, repliée, en bas de l'accueil.
 const finMsg = () => { const d = TEACHER ? null : S.decks.find(x => x.id === S.finUndo && S.done.includes(x.id));
@@ -2433,6 +2433,15 @@ function startDefi(id, stage, preview = false, lab = null) {
   if (lab?.game && ['who', 'slip'].includes(lab.game)) { const D = S.defi, seed = Math.floor(Math.random() * 10); D.phase = 'tw-code'; D.twPlan = { game: lab.game, seed, stage: 0 }; D.twCode = G.makeCode(0, lab.game, seed, G.deckCheck(deck)); render(); }
   else if (lab?.game) defiPlay(lab.game); else render();
 }
+// « Rejoindre un camarade » (décision du 16 décembre 2026) : l'étudiant qui n'a pas de défi ouvert (moins de dix mots ce
+// jour-là, ou défi déjà gagné) tape le code de son camarade et joue avec les mots de l'étape de celui-ci. Il ne crée jamais la
+// partie et ne gagne pas de défenses : rien n'est enregistré sur son téléphone, et son calendrier n'est pas touché.
+function startJoin(id) {
+  const deck = S.decks.find(d => d.id === id); if (!deck) return;
+  deck.help = helpFor(deck);
+  S.defi = { id, stage: null, join: true, preview: false, deck, P: S.progress[id] || {}, cards: [], phase: 'tw-join', errors: new Set(), resolved: new Set(), missed: [], found: 0, total: 0, timer: true, twErr: '' };
+  S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0); render();
+}
 // Une question écrite, jugée comme dans les séances (article, accent, second essai) : réutilisée par tous les jeux.
 const writeAct = (D, card) => buildActivity(D.deck, card, 5, Math.random, { force: 'type' }) || { type: 'type', accepted: [card.bare] };
 // Résultat d'une réponse écrite : 'ok', 'retry' (second essai permis) ou 'no'. Une erreur d'accent ou d'article corrigée au
@@ -2550,7 +2559,7 @@ function defiEnd() {
   clearInterval(duoClock); duoClock = null;
   const duo = ['taboo', 'mime', 'who', 'slip'].includes(D.game);
   D.won = duo ? (D.game === 'who' ? D.found >= D.total - 1 && D.total > 0 : G.duoWon(D.found, D.total)) : G.soloWon(D.errors.size);
-  if (D.won && !D.preview) { (S.progress[D.id]._stages ??= {})[D.stage] = Date.now(); saveProgress(D.id); }
+  if (D.won && !D.preview && !D.join) { (S.progress[D.id]._stages ??= {})[D.stage] = Date.now(); saveProgress(D.id); }
   D.phase = 'done'; sfx(D.won ? 'trumpet' : 'birds'); window.scrollTo?.(0, 0); render();
 }
 // Passe aux mots restants (écrits un par un), ou termine.
@@ -2584,7 +2593,7 @@ const settle = (D, id) => D.resolved.add(id);
 // ---------- Écrans ----------
 const GAME_NAME = { cross: 'gCross', pass: 'gPass', phrase: 'gPhrase', taboo: 'duTaboo', mime: 'duMime', who: 'duWho', slip: 'duSlip' };
 const dfName = D => { const g = D.phase === 'play' || D.phase === 'write' ? D.game : ['duo-game', 'tw-code', 'tw-join'].includes(D.phase) ? D.twGame || D.twPlan?.game : null; return g && GAME_NAME[g] ? `<span class="chip gname">${t(GAME_NAME[g])}</span>` : ''; };
-const dfBar = D => `<div class="bar"><button class="icon" data-action="defi-quit" aria-label="${t('dfQuit')}" title="${t('dfQuit')}">✕</button><p class="where"><span class="chip box">${t('challengeN', D.stage)}</span>${dfName(D)}</p></div>`;
+const dfBar = D => `<div class="bar"><button class="icon" data-action="defi-quit" aria-label="${t('dfQuit')}" title="${t('dfQuit')}">✕</button><p class="where"><span class="chip box">${D.join ? t('joinBar') : t('challengeN', D.stage)}</span>${dfName(D)}</p></div>`;
 // La progression du pluvier dans les jeux à deux (décision du 16 décembre 2026) : un galet par mot (ou par manche), le
 // pluvier saute de galet en galet ; son nid (galets et œufs, comme les vrais pluviers) marque ce qu'il faut atteindre pour gagner.
 function ploverBar(D) {
@@ -2597,7 +2606,7 @@ function ploverBar(D) {
   const stones = Array.from({ length: n }, (_, i) => `<ellipse cx="${x(i).toFixed(1)}" cy="58" rx="${Math.min(11, gap / 2.4).toFixed(1)}" ry="5" class="${i < done ? 'pst on' : 'pst'}"/>`).join('');
   const flag = !D.two || D.game !== 'taboo' && D.game !== 'mime' ? `<g transform="translate(${x(need - 1).toFixed(1)} 50)" class="pnest"><ellipse cx="0" cy="1" rx="13" ry="5" fill="#a98b6a"/><path d="M-13 0q13 9 26 0" stroke="#8a6d4f" stroke-width="1.6" fill="none"/><ellipse cx="-4" cy="-2" rx="3.6" ry="4.4" fill="#efe6d3"/><ellipse cx="4" cy="-2.4" rx="3.6" ry="4.4" fill="#e9dfca"/><circle cx="-5" cy="-3" r=".8" fill="#6b5a45"/><circle cx="3" cy="-1.5" r=".8" fill="#6b5a45"/><circle cx="5" cy="-4" r=".6" fill="#6b5a45"/></g>` : '';
   const px = at < 0 ? 4 : x(at) - 17;
-  return `<div class="pbar" role="img" aria-label="${esc(t('pbAria', done, n))}"><svg viewBox="0 0 ${W} 72" aria-hidden="true"><rect width="${W}" height="72" rx="14" class="psky"/><path d="M0 60Q${W / 2} 52 ${W} 60V72H0Z" class="pwater"/>
+  return `<div class="pbar" role="img" aria-label="${esc(t('pbAria', done, n))}"><svg viewBox="0 0 ${W} 72" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="${W}" height="72" rx="14" class="psky"/><path d="M0 60Q${W / 2} 52 ${W} 60V72H0Z" class="pwater"/>
     ${stones}${flag}<svg x="${px.toFixed(1)}" y="28" width="34" height="30" viewBox="10 10 100 86" class="pbird">${PLOVER}</svg></svg><p class="ptxt">${t('pbText', done, n)}</p></div>`;
 }
 
@@ -2639,10 +2648,10 @@ function defiView() {
   if (D.phase === 'tw-code') return `${dfBar(D)}<section class="card defi big1">${plover(56)}<p class="label">${t('twCode')}</p>
       <p class="huge twcode" aria-label="${esc(D.twCode.split('').join(' '))}">${esc(D.twCode)}</p><p>${t('twCodeSay')}</p><p class="hintline">${t('twTwoCodes')}</p>
       <button class="primary" data-action="tw-begin" autofocus>${t('twBegin')}</button><button class="link" data-action="tw-back">← ${t('dfBack')}</button></section>`;
-  if (D.phase === 'tw-join') return `${dfBar(D)}<section class="card defi">${plover(48)}
+  if (D.phase === 'tw-join') return `${dfBar(D)}<section class="card defi">${D.join ? `<div class="dfhead">${plover(48)}<p class="bub">${t('joinLead')}</p></div>` : plover(48)}
       <form data-submit="twjoin" class="answer"><label>${t('twJoinAsk')} <input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="off" class="twcode" autofocus></label>
       ${D.twErr ? `<p class="again" role="alert">${t(D.twErr, t(DUO_NAMES[D.twErrGame || 'taboo'][0]))}</p>` : ''}<button class="primary">${t('twJoinGo')}</button></form>
-      <button class="link" data-action="tw-back">← ${t('dfBack')}</button></section>`;
+      <button class="link" data-action="${D.join ? 'defi-quit' : 'tw-back'}">← ${t('dfBack')}</button></section>`;
   if (D.phase === 'write') return `${dfBar(D)}${lianeBar(D)}${writeView(D)}`;
   if (D.phase === 'done') return defiDone(D);
   return dfBar(D) + (['cross', 'pass', 'phrase'].includes(D.game) ? lianeBar(D) : '') + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: D.two ? twCardView : duoCardView, mime: D.two ? twCardView : duoCardView, who: D.two ? twWhoView : whoView, slip: slipView }[D.game] || (() => ''))(D, L);
@@ -2753,7 +2762,7 @@ function whoView(D, L) {
     <p class="who-role">${t('whoAsk', B, A)}</p>
     <details class="ideas"><summary>${t('whoIdeas')}</summary><ul>${t('whoQs').split('|').map(q => `<li lang="${L}">${q}</li>`).join('')}</ul></details>
     <p>${t('whoTap', B)}</p>
-    <div class="grid3">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
+    <div class="grid3 who">${D.grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
     <button class="primary" data-action="who-guess" ${up.length === 1 ? '' : 'disabled'}>${up.length === 1 ? t('whoPropose', esc(D.deck.byId[up[0]].word)) : t('whoOne')}</button></section>`;
 }
 // « Fais deviner » et « Mime », chacun son téléphone : à mon tour, mes mots et le chrono ; au tour de mon camarade, je devine.
@@ -2780,7 +2789,7 @@ function twWhoView(D, L) {
     <button class="primary" data-action="who-next" autofocus>${t('dfNext')}</button></section>`;
   const grid = D.grid.filter(id => id !== mine.id), down = new Set(D.down), up = grid.filter(id => !down.has(id));
   return `${ploverBar(D)}<section class="card defi twbox"><p class="meta">${t('whoRound', D.wi + 1, D.theirs.length)}</p><h2>${t('twFind')}</h2><p class="hintline">${t('twFindSub')}</p>
-      <div class="grid3">${grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
+      <div class="grid3 who">${grid.map(id => `<button type="button" class="w${down.has(id) ? ' down' : ''}" data-action="who-flip" data-v="${esc(id)}" lang="${L}" aria-pressed="${down.has(id)}">${down.has(id) ? '<span class="x" aria-hidden="true">✕</span>' : ''}${esc(D.deck.byId[id].word)}</button>`).join('')}</div>
       ${up.length === 1 ? `<button class="primary" data-action="who-guess" autofocus>${t('whoPropose', esc(D.deck.byId[up[0]].word))}</button>` : `<p class="meta">${tn('whoLeft', up.length)}</p>`}
       <details class="ideas"><summary>${t('whoIdeas')}</summary><ul>${t('whoQs').split('|').map(q => `<li lang="${L}">${q}</li>`).join('')}</ul></details>
       <p class="twremind">${D.peek ? `${t('twSecret')} <b lang="${L}">${esc(mine.word)}</b> <button class="link" data-action="tw-peek">${t('twHide')}</button>` : `<button class="link" data-action="tw-peek">${t('twRemind')}</button>`}</p></section>`;
@@ -2797,6 +2806,8 @@ function slipView(D, L) {
     <button class="primary" data-action="sl-done">${t('slDone')}</button></section>`;
 }
 function defiDone(D) {
+  if (D.join) return `<div class="card done">${plover(96)}<h2>${t('joinEnd')}</h2><p>${t('dfStatsDuo', D.found, D.total)}</p><p class="quip">${t('joinNote')}</p>
+    <div class="row"><button class="primary" data-action="home" autofocus>${t('home')}</button></div></div>`;
   const duo = ['taboo', 'mime', 'who', 'slip'].includes(D.game), deck = D.deck;
   const stat = duo ? t('dfStatsDuo', D.found, D.total) : t('dfStatsSolo', D.total - D.errors.size, D.total);
   const need = D.game === 'who' ? Math.max(0, D.total - 1) : Math.ceil(D.total * 0.8);
@@ -3981,6 +3992,7 @@ app.addEventListener('click', e => {
     S.notice = { text: t('exported', name + '.json', siteBase(), t('openPacket')) }; render();      // l'enseignant envoie lui-même son fichier : plus de dossier du site ni de lien
   }
   else if (action === 'more') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id)) return; S.menuId = menu === id ? null : id; render(); (S.menuId ? app.querySelector('.moremenu button') : moreBtn(id))?.focus({ preventScroll: true }); app.querySelector('.moremenu')?.scrollIntoView?.({ block: 'nearest' }); }
+  else if (action === 'join-mate') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id)) return; S.menuId = null; startJoin(id); }
   else if (action === 'fin') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id) || S.done.includes(id)) return; S.done = [...S.done, id]; S.finUndo = id; S.notice = null; S.confirmReset = null; saveSettings(); render(); app.querySelector('.finmsg')?.scrollIntoView?.({ block: 'nearest' }); app.querySelector('.finmsg button')?.focus({ preventScroll: true }); }
   else if (action === 'fin-undo' || action === 'resume') { if (TEACHER || !S.done.includes(id)) return; S.done = S.done.filter(x => x !== id); S.notice = null; saveSettings(); render(); const m = moreBtn(id); m?.closest('.deck')?.scrollIntoView?.({ block: 'nearest' }); m?.focus({ preventScroll: true }); }
   else if (action === 'reset-ask') { if (TEACHER || !S.decks.some(x => x.id === id) || isDone(id)) return; S.confirmReset = id; S.resetFrom = id; S.armedAt = Date.now(); render(); focusAsk(); }

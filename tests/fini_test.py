@@ -76,12 +76,12 @@ with sync_playwright() as p:
 
     # ---- 2. Le menu.
     more(page, 'Au café (A1)').click(); page.wait_for_selector('.moremenu')
-    assert [x.replace('\u00a0', ' ').strip() for x in page.locator('.moremenu button').all_inner_texts()] == ['J’ai fini ce paquet', 'Recommencer à zéro', 'Supprimer ce paquet']
+    assert [x.replace('\u00a0', ' ').strip() for x in page.locator('.moremenu button').all_inner_texts()] == ['Rejoindre un camarade', 'J’ai fini ce paquet', 'Recommencer à zéro', 'Supprimer ce paquet']
     assert more(page, 'Au café (A1)').get_attribute('aria-expanded') == 'true' and more(page, 'Les animaux (A1)').get_attribute('aria-expanded') == 'false'
-    assert focused(page).startswith('moreitem|fin|'), 'à l’ouverture, le focus va sur le premier choix'
+    assert focused(page).startswith('moreitem|join-mate|'), 'à l’ouverture, le focus va sur le premier choix'
     big_enough(page, '.moremenu button'); fits(page, 'menu ouvert')
     page.screenshot(path=f'{out}/390-menu-ouvert.png', full_page=True)
-    page.keyboard.press('ArrowDown'); assert focused(page).startswith('moreitem|reset-ask|')
+    page.keyboard.press('ArrowDown'); assert focused(page).startswith('moreitem|fin|')
     page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp'); assert focused(page).startswith('moreitem danger|drop|'), 'les flèches tournent dans le menu'
     page.keyboard.press('Escape')
     assert not page.locator('.moremenu').count() and more(page, 'Au café (A1)').get_attribute('aria-expanded') == 'false', 'Échap ferme le menu'

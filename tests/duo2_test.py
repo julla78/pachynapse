@@ -99,5 +99,44 @@ with sync_playwright() as p:
         pg.click('[data-action=sl-done]'); pg.wait_for_selector('.done'); assert D(pg, 'D.won') and stages(pg) == 1
     assert 'Tes mots' in A.content() or True
     assert not errs, errs; [c.close() for c in ctx]
+    # ---- « Rejoindre un camarade » (décision du 16 décembre 2026) : B a déjà gagné son défi, il n'a pas de bouton de défi ;
+    #      il rejoint A par le menu « Plus », joue avec les mots de A, et ne gagne rien sur son téléphone. ----
+    ctx = [b.new_context(viewport={'width': 390, 'height': 844}, locale='fr-FR') for _ in range(2)]
+    A, B = [c.new_page() for c in ctx]; errs = []
+    for pg in (A, B): pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(url); pg.wait_for_selector('.deck'); ready(pg, 'A1')
+    B.evaluate(f"(() => {{ const s = {S}, d = s.decks.find(x => x.demo) || s.decks[0]; s.progress[d.id]._stages = Object.fromEntries(Array.from({{ length: 20 }}, (_, i) => [i + 1, Date.now()])); window.__pachynapse.rerender(); }})()")
+    assert B.locator('[data-action=challenge]').count() == 0, 'pas de défi ouvert chez B'
+    B.click('.deck [data-action=more]'); B.click('[data-action=join-mate]'); B.wait_for_selector('form[data-submit=twjoin]')
+    assert 'lui seul gagne les défenses' in B.inner_text('.defi') and B.locator('[data-action=tw-launch]').count() == 0, 'B ne crée pas la partie'
+    B.screenshot(path=f'{out}/tw-13-rejoindre.png', full_page=True)
+    B.click('.defi [data-action=defi-quit]'); B.wait_for_selector('.deck'); assert B.evaluate(f'{S}.defi') is None, 'Retour ramène à l’accueil'
+    B.click('.deck [data-action=more]'); B.click('[data-action=join-mate]'); B.wait_for_selector('form[data-submit=twjoin]')
+    to_duo(A); A.click('[data-action=tw-pickgame][data-v=taboo]'); A.click('[data-action=tw-launch]'); code = A.inner_text('p.twcode').strip(); A.click('[data-action=tw-begin]')
+    B.fill('input[name=code]', '99999'); B.locator('input[name=code]').press('Enter'); B.wait_for_selector('[role=alert]')
+    B.fill('input[name=code]', code); B.locator('input[name=code]').press('Enter'); B.wait_for_selector('[data-action=du-rules]')
+    assert 'Avec ton camarade' in B.inner_text('.bar') and D(A, 'D.cards.map(c => c.id).join()') == D(B, 'D.cards.map(c => c.id).join()'), 'mots de A'
+    A.click('[data-action=du-rules]'); B.click('[data-action=du-rules]')
+    la, lb = D(A, 'D.list.length'), D(B, 'D.list.length')
+    for _ in range(la): A.click('[data-action=du-found]')
+    B.click('[data-action=tw-turn]')
+    for _ in range(lb): B.click('[data-action=du-found]')
+    A.click('[data-action=tw-pdone]'); A.click(f'[data-action=tw-count][data-v="{lb}"]'); A.wait_for_selector('.done')
+    B.click('[data-action=tw-pdone]'); B.click(f'[data-action=tw-count][data-v="{la}"]'); B.wait_for_selector('.done')
+    assert D(A, 'D.won') and stages(A) == 1, 'A gagne ses défenses'
+    assert stages(B) == 20 and 'Partie finie' in B.inner_text('.done') and 'propre défi' in B.inner_text('.done'), 'B ne gagne rien de plus'
+    assert B.evaluate(f"(() => {{ const s = {S}, d = s.decks.find(x => x.demo) || s.decks[0]; return Object.values(s.progress[d.id]).filter(p => p && p.fsrs && p.fsrs.reps === 2).length === d.cards.length; }})()"), 'calendrier de B intact'
+    B.screenshot(path=f'{out}/tw-14-rejoindre-fin.png', full_page=True)
+    assert not errs, errs; [c.close() for c in ctx]
+    # ---- Qui est-ce ? sur un petit téléphone (iPhone SE dans Safari : 375 x 553 visibles) : toute la grille sans défiler ----
+    ctx = [b.new_context(viewport={'width': 375, 'height': 553}, locale='fr-FR') for _ in range(2)]
+    A, B = [c.new_page() for c in ctx]
+    for pg in (A, B): pg.goto(url); pg.wait_for_selector('.deck'); ready(pg, 'A1'); to_duo(pg)
+    A.click('[data-action=tw-pickgame][data-v=who]'); A.click('[data-action=tw-launch]'); code = A.inner_text('p.twcode').strip(); A.click('[data-action=tw-begin]')
+    B.click('[data-action=tw-pickgame][data-v=who]'); B.click('[data-action=tw-join]'); B.fill('input[name=code]', code); B.locator('input[name=code]').press('Enter')
+    A.click('[data-action=du-rules]'); A.click('[data-action=tw-peek]'); A.click('[data-action=tw-who-go]'); A.wait_for_selector('.grid3')
+    bottom = A.evaluate("document.querySelector('.grid3').getBoundingClientRect().bottom")
+    A.screenshot(path=f'{out}/tw-15-qui-petit.png'); assert bottom <= 553, f'grille coupée sur petit téléphone ({bottom} px)'
+    for w in A.locator('.grid3 .w').all(): assert w.evaluate('e => e.scrollWidth <= e.clientWidth'), 'mot qui déborde de sa case'
+    [c.close() for c in ctx]
     b.close()
 print('jeux à deux, chacun son téléphone : ok')
