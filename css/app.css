@@ -1183,3 +1183,18 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 input.twcode { font-size: 1.6rem; text-align: center; width: 100%; }
 .twsecret { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .twsecret b { font-size: 1.25rem; }
+.twround { margin: 0 4px 8px; }
+.twbox h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.twbox.mine { background: #fff6e6; border: 2px solid #f1c27a; }
+.twbox.mine .twsecret b { font-size: 1.5rem; }
+.grid3 .mineword { display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed #f1c27a; background: #fff6e6; border-radius: 14px; padding: 8px 4px; text-align: center; font-weight: 700; color: #7a5a1e; }
+.grid3 .mineword small { font-weight: 600; font-size: .75rem; }
+@media (prefers-color-scheme: dark) { .twbox.mine { background: #3a3122; border-color: #a07a3a; } .grid3 .mineword { background: #3a3122; border-color: #a07a3a; color: #f0d29a; } }
+.chip.gname { margin-left: 6px; background: #ece9fb; color: #4f4796; font-weight: 800; }
+.pbar { margin: 0 0 12px; } .pbar svg { display: block; width: 100%; height: auto; }
+.pbar .psky { fill: #eef4f1; } .pbar .pwater { fill: #cfe6ea; }
+.pbar .pst { fill: #d9d2c5; } .pbar .pst.on { fill: #8cc497; }
+.pbar .pbird { transition: x .5s cubic-bezier(.3, 1.4, .5, 1); }
+.pbar .ptxt { margin: 4px 0 0; text-align: center; font-weight: 800; color: #4f4796; font-size: .95rem; }
+@media (prefers-color-scheme: dark) { .chip.gname { background: #35305a; color: #d6d1ff; } .pbar .psky { fill: #26302c; } .pbar .pwater { fill: #2c4549; } .pbar .pst { fill: #4a4438; } .pbar .ptxt { color: #c9c3f5; } }
+@media (prefers-reduced-motion: reduce) { .pbar .pbird { transition: none; } }

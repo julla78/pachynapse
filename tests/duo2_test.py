@@ -15,7 +15,7 @@ def ready(page, level='A1'):
     }})()""")
 def to_duo(page):
     page.locator('[data-action=challenge]').first.click(); page.wait_for_selector('.defi [data-action=defi-mode]')
-    page.click('[data-action=defi-mode][data-v=duo]'); page.wait_for_selector('[data-action=tw-launch]')
+    page.click('[data-action=defi-mode][data-v=duo]'); page.wait_for_selector('[data-action=tw-pickgame]')
 def D(page, expr): return page.evaluate(f"(() => {{ const D = {S}.defi; return {expr}; }})()")
 def stages(page): return page.evaluate(f"(() => {{ const s = {S}, d = s.decks.find(x => x.demo) || s.decks[0]; return Object.keys(s.progress[d.id]._stages || {{}}).length; }})()")
 def pair(b, game, level, shots=False):
@@ -23,12 +23,17 @@ def pair(b, game, level, shots=False):
     A, B = [c.new_page() for c in ctx]; errs = []
     for pg in (A, B): pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(url); pg.wait_for_selector('.deck'); ready(pg, level); to_duo(pg)
     if shots: A.screenshot(path=f'{out}/tw-1-a-deux.png', full_page=True)
-    A.click('[data-action=tw-launch]'); A.wait_for_selector('[data-action=tw-game]')
-    if shots: A.screenshot(path=f'{out}/tw-2-choix.png', full_page=True)
-    A.click(f'[data-action=tw-game][data-v={game}]'); A.wait_for_selector('[data-action=tw-begin]')
+    A.click(f'[data-action=tw-pickgame][data-v={game}]'); A.wait_for_selector('[data-action=tw-launch]')
+    if shots: A.screenshot(path=f'{out}/tw-2-jeu.png', full_page=True)
+    assert (A.locator('[data-action=defi-game]').count() == 1) == (game in ('taboo', 'mime')), 'un seul téléphone : fais deviner et mime seulement'
+    A.click('[data-action=tw-launch]'); A.wait_for_selector('[data-action=tw-begin]')
     code = A.inner_text('p.twcode').strip(); assert len(code) == 5 and code.isdigit(), code
     if shots: A.screenshot(path=f'{out}/tw-3-code.png', full_page=True)
-    B.click('[data-action=tw-join]'); B.wait_for_selector('form[data-submit=twjoin]')
+    other = 'taboo' if game != 'taboo' else 'mime'
+    B.click(f'[data-action=tw-pickgame][data-v={other}]'); B.click('[data-action=tw-join]'); B.wait_for_selector('form[data-submit=twjoin]')
+    B.fill('input[name=code]', code); B.locator('input[name=code]').press('Enter'); B.wait_for_selector('[role=alert]')
+    assert 'même jeu' in B.inner_text('[role=alert]'), 'code d’un autre jeu refusé'
+    B.click('[data-action=tw-back]'); B.click('[data-action=defi-mode][data-v=duo]'); B.click(f'[data-action=tw-pickgame][data-v={game}]'); B.click('[data-action=tw-join]'); B.wait_for_selector('form[data-submit=twjoin]')
     B.fill('input[name=code]', '99999'); B.locator('input[name=code]').press('Enter'); B.wait_for_selector('[role=alert]')
     B.fill('input[name=code]', code[:4] + str((int(code[4]) + 1) % 10)); B.locator('input[name=code]').press('Enter'); B.wait_for_timeout(100)
     assert 'même paquet' in B.inner_text('[role=alert]'), 'code d’un autre paquet refusé'
@@ -44,16 +49,16 @@ with sync_playwright() as p:
     assert D(A, 'D.grid.join()') == D(B, 'D.grid.join()'), 'même grille'
     assert D(A, 'D.secrets.join()') == D(B, 'D.theirs.join()') and D(B, 'D.secrets.join()') == D(A, 'D.theirs.join()')
     assert not set(D(A, 'D.secrets')) & set(D(A, 'D.theirs'))
-    A.screenshot(path=f'{out}/tw-5-qui-regles.png', full_page=True)
+    A.screenshot(path=f'{out}/tw-5-qui-regles.png', full_page=True); assert A.locator('ol.steps li').count() == 3
     for pg, k in ((A, 'a'), (B, 'b')):
-        pg.click('[data-action=tw-who-go]'); pg.wait_for_selector('.grid3')
-        assert 'Voir' in pg.inner_text('.twsecret') and D(pg, 'D.deck.byId[D.secrets[0]].word') not in pg.inner_text('.twsecret'), 'mot secret caché par défaut'
+        pg.click('[data-action=du-rules]'); pg.wait_for_selector('.grid3'); assert pg.locator('.pbar').count() == 1 and 'Qui est-ce' in pg.inner_text('.gname')
+        assert 'Voir' in pg.inner_text('.twsecret') and pg.locator('.mineword').count() == 1 and D(pg, 'D.deck.byId[D.secrets[0]].word') not in pg.inner_text('.twsecret'), 'mot secret caché par défaut'
         if k == 'a': pg.click('[data-action=tw-peek]'); pg.screenshot(path=f'{out}/tw-6-qui-grille.png', full_page=True); pg.click('[data-action=tw-peek]')
         n = D(pg, 'D.theirs.length')
         for r in range(n):
             target = D(pg, 'D.theirs[D.wi]')
             for id in D(pg, 'D.grid'):
-                if id != target and (r > 0 or True): pg.click(f'[data-action=who-flip][data-v="{id}"]')
+                if id != target and id != D(pg, 'D.secrets[D.wi]'): pg.click(f'[data-action=who-flip][data-v="{id}"]')
             if r == 0 and k == 'a': pg.screenshot(path=f'{out}/tw-7-qui-un-mot.png', full_page=True)
             pg.click('[data-action=who-guess]'); pg.wait_for_selector('[data-action=who-next]'); pg.click('[data-action=who-next]')
         pg.wait_for_selector('.done'); assert D(pg, 'D.won'), 'gagné'; assert stages(pg) == 1, 'défenses sur ce téléphone'
@@ -62,8 +67,10 @@ with sync_playwright() as p:
     # ---- Fais deviner (A1) : tour par tour, puis chacun dit le score de l'autre ----
     for game in ('taboo', 'mime'):
         ctx, A, B, errs = pair(b, game, 'A1')
+        A.click('[data-action=du-rules]'); B.click('[data-action=du-rules]')
         la, lb = D(A, 'D.list.length'), D(B, 'D.list.length')
         assert D(A, 'D.turn') == 'me' and D(B, 'D.turn') == 'you'
+        assert A.locator('.pbar').count() == 1 and B.locator('.pbar').count() == 1
         if game == 'taboo': A.screenshot(path=f'{out}/tw-9-deviner-moi.png', full_page=True); B.screenshot(path=f'{out}/tw-10-deviner-toi.png', full_page=True)
         for _ in range(la): A.click('[data-action=du-found]')
         assert D(A, 'D.turn') == 'you' and D(A, 'D.mineDone')
@@ -81,7 +88,7 @@ with sync_playwright() as p:
     ctx, A, B, errs = pair(b, 'slip', 'A2')
     assert D(A, 'D.sets[0].join()') == D(B, 'D.sets[1].join()')
     for pg in (A, B):
-        pg.click('[data-action=who-peek]'); pg.click('[data-action=sl-seen]'); pg.click('[data-action=sl-stop]')
+        pg.click('[data-action=du-rules]'); pg.click('[data-action=who-peek]'); pg.click('[data-action=sl-seen]'); pg.click('[data-action=sl-stop]')
         for id in D(pg, 'D.sets.flat()'): pg.click(f'[data-action=sl-tick][data-v="{id}"]')
         if pg is A: pg.screenshot(path=f'{out}/tw-12-glisses.png', full_page=True)
         pg.click('[data-action=sl-done]'); pg.wait_for_selector('.done'); assert D(pg, 'D.won') and stages(pg) == 1
