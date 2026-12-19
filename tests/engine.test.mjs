@@ -3109,7 +3109,7 @@ t('lot Simplification : article sorti des crochets, collages successifs, dessins
   assert.equal(auditCounts(kept).tip, auditCounts(twins).tip - 1, 'une paire écartée ne compte plus');
   const B = audit(kept); assert.equal(B.find(a => a.key === 'auTwinTr').cards.length, 0); assert.deepEqual(B.find(a => a.key === 'auTwinTr').lines, []); assert.equal(B.find(a => a.key === 'auTwinTr').pairs[0].ok, true, 'écartée, mais toujours là : l’enseignant peut la faire revenir');
   assert.deepEqual(JSON.parse(deckToJSON(kept)).ok, [key]); assert.deepEqual(deckFromJSON(deckToJSON(kept)).ok, [key], 'le choix voyage dans le paquet exporté');
-  assert.equal(prepare({ ...serialize(twins), ok: Array.from({ length: 5000 }, () => key) }).ok.length, 1); assert.ok(OK_MAX <= 400);
+  assert.equal(prepare({ ...serialize(twins), ok: Array.from({ length: 5000 }, () => key) }).ok.length, 1); assert.ok(OK_MAX <= 1500);
   const fam = deckFromJSON(pack('en', twins.cards.slice(2, 5).map(c => ({ word: c.word, pos: c.pos, definition: c.definition, translations: c.translations, examples: c.examples, family: c.word.includes('off') ? 'off' : '' }))));
   assert.equal(audit(fam).find(a => a.key === 'auNoFamily'), undefined, 'deux fiches de même famille : rien à conseiller');
   // 5. Demandes : plus aucune trace de l'ancien nom ni du mot « ancrage » ; Demande 2 autonome, bornée, sur une seule ligne par case.
@@ -3568,6 +3568,31 @@ t('défi : n’importe quel contenu ne casse aucun calcul (entrées au hasard)',
     }
     G.whoRounds(ids, ['e1'], rnd); G.slipSets(ids, 'B1', rnd); G.mimable(cards); G.duoGames('A1', cards);
   }
+});
+
+// Lot du 19 décembre 2026 : réponses justes refusées et faux signalements du contrôle du paquet.
+t('variantes collées, casse des choix, faux signalements, « Je laisse tel quel »', async () => {
+  const M = await import('../js/match.js'), D = await import('../js/deck.js');
+  assert.deepEqual(M.variants('to set the scene/stage'), ['to set the scene', 'to set the stage'], 'une barre sans espaces : deux variantes');
+  assert.deepEqual(M.variants('un serveur / une serveuse'), ['un serveur', 'une serveuse'], 'avec espaces : les deux formes, comme avant');
+  assert.deepEqual(M.swapAlts('set the scene', 'to set the scene/stage'), ['set the scene', 'set the stage']);
+  const mk = (w, e, dis, pos = 'expression') => ({ word: w, definition: 'to prepare things ' + w.length, pos, examples: [e, 'Again: ' + e], distractors: dis });
+  const d = prepare({ name: 'v', lang: 'en', level: 'B2', cards: [
+    mk('to set the scene/stage', 'A short video helped [set the scene] before the talk.', ['Break the ice', 'Make a point', 'take a seat'], 'verbe'),
+    mk('to break the ice', 'We [broke the ice] quickly.', ['set the scene', 'make a point', 'take a seat'], 'verbe'), mk('to make a point', 'He [made a point] there.', ['x y z', 'a b c', 'd e f'], 'verbe'), mk('to take a seat', 'Please [take a seat] here.', ['a b c', 'd e f', 'g h i'], 'verbe'),
+    { word: 'in the wake of (someone/something)', definition: 'immediately following and usually caused as a consequence of an important event', pos: 'expression', examples: ['[In the wake of] the storm, roads closed.'] } ] });
+  const typed = buildActivity(d, d.cards[0], 5, Math.random, { force: 'type' });
+  assert.ok(judge('to set the stage', typed, d).ok && judge('to set the scene', typed, d).ok, 'les deux variantes, à l’écrit');
+  const cl = buildActivity(d, d.cards[0], 3, () => 0, { force: 'cloze-type' }); if (cl?.cloze) assert.ok(judge('set the stage', cl, d).ok, 'dans la phrase : l’autre variante aussi');
+  for (let i = 0; i < 10; i++) { const a = buildActivity(d, d.cards[0], 1, Math.random, { force: 'cloze-choice' }); if (a?.options) assert.ok(a.options.every(o => /^\p{Ll}/u.test(o)), 'même casse : ' + a.options.join(', ')); }
+  assert.ok(!audit(d).some(f => f.key === 'auDefHasWord'), '« of » dans la définition de « in the wake of » n’est pas le mot défini');
+  const cafe = prepare(demoDeck()); assert.ok(!audit(cafe).some(f => f.key === 'auDefHasWord' || f.key === 'auTrapEcho'), '« avoir », et un piège qui est une autre fiche, ne sont plus signalés');
+  // « Je laisse tel quel » : la fiche sort du constat et du compte, et le choix voyage avec le paquet
+  const f0 = audit(d).find(f => f.cards.length && !f.pairs && f.key !== 'auDoubt'), key = D.keepKey(f0.key, f0.cards[0].id);
+  const kept = prepare({ ...serialize(d), ok: [key] }), A = audit(kept);
+  assert.ok(!(A.find(f => f.key === f0.key)?.cards || []).some(c => c.id === f0.cards[0].id) && A.kept.some(k => k.okKey === key), 'écartée, et rangée dans « Laissés tels quels »');
+  assert.deepEqual(deckFromJSON(deckToJSON(kept)).ok, [key], 'le choix voyage dans le paquet');
+  assert.deepEqual(prepare({ ...serialize(d), ok: ['c:auNoScene:inconnu', 'g:auNoScenes', 'c:x:y'] }).ok, ['g:auNoScenes'], 'une fiche inconnue ou un constat forgé sont oubliés');
 });
 
 await Promise.all(pending);

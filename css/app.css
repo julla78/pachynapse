@@ -254,7 +254,7 @@ legend { font-weight: 700; padding: 0 6px; font-size: .92rem; }
 /* ----- Accessibilité : tailles, capitales, italiques, cibles tactiles ----- */
 .meta, .brand p, .banner, .rest, .link, .hint, .chip, .herd, .import label, .typed label, .setrow, .sethint, .seg button, table, .stats, .toast, legend, .secondary.small, .ages { font-size: 1rem; }
 .label, .kicker, .hint .tag, .hint span:first-child { text-transform: none; letter-spacing: 0; font-size: 1rem; }
-.kicker { color: var(--accent-ink); }
+.kicker { color: var(--brand-text); }      /* violet des titres (19 décembre 2026) : l'orange brique se lisait comme une erreur */
 .example, .quip, .oopsrow { font-style: normal; }
 .quip, .oopsrow { color: var(--muted); }
 .seg button { min-height: 44px; } .link { min-height: 44px; } .icon { width: 48px; height: 48px; }

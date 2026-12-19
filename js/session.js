@@ -1,7 +1,7 @@
 // Pachynapse — déroulement d'une session : quelles fiches, dans quel ordre, sous quelle forme.
 // Les questions se répondent par un choix ou par une réponse courte écrite (un mot ou une expression).
 import { review, isNew, isDue, boxOf, HERD_BOX, known } from './scheduler.js';
-import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped, pieces, halves } from './match.js';
+import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped, pieces, halves, swapAlts } from './match.js';
 import { kindOf, isVerb, takesHolder, choosable, longUnit } from './kinds.js';
 export { kindOf };
 import { spec, LIMITS } from './levels.js';
@@ -541,6 +541,13 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
   const wantsArticle = v => ARTICLE_DUE.includes(lang2) && (kind === 'nom' || kind === 'autre') && v.length > 0 && v.every(x => !!articleOf(x, lang2));
   const choice = (answer, ds, extra = {}) => {
     if (!answer || ds.length < (mixed || contrast ? 1 : Math.min(2, lures))) return null;
+    // Même casse pour toutes les propositions (décision du 19 décembre 2026) : une seule majuscule désignerait la réponse, ou
+    // l'écarterait. La casse de la réponse fait foi (un nom propre garde la sienne). Pas pour un choix entre images ou phrases.
+    if (!extra.pics && !extra.situation) {
+      const up = /^\p{Lu}\p{Ll}/u.test(answer), fix = x => (typeof x !== 'string' || !x ? x : up ? x[0].toUpperCase() + x.slice(1) : /^\p{Lu}\p{Ll}/u.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
+      ds = ds.map(d => (d && typeof d.text === 'string' ? { ...d, text: fix(d.text) } : d)).filter((d, i, all) => d?.text !== answer && all.findIndex(x => x?.text === d?.text) === i);
+      if (contrast?.text) contrast = { ...contrast, text: fix(contrast.text) };
+    }
     const keep = contrast && contrast.text !== answer ? [contrast] : ds;
     const options = shuffle([answer, ...keep.map(d => d.text)], rnd);
     // Choix parmi des images : chaque proposition doit avoir la sienne. La mauvaise réponse du rattrapage (contrast) n'a pas
@@ -555,7 +562,7 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     const { pics: _, ...rest } = extra;
     return { answer, options, from: Object.fromEntries(keep.filter(d => d.id).map(d => [d.text, d.id])), ...rest, ...(pics ? { pics } : {}) };
   };
-  const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: [c.answer], wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [c.answer]), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
+  const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: swapAlts(c.answer, card.word), wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [c.answer]), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
   // Phrase à deux trous, écrite : chaque morceau a sa forme attendue, son infinitif accepté et ses autres formes (second essai).
   // Aucune forme « sans préposition » (clipped) : un seul morceau juste est une erreur ordinaire.
   const written2 = c => {
@@ -752,7 +759,7 @@ export function markGapsLater(P, now = Date.now()) { P._scenes = { ...(P._scenes
 // une autre forme du bon mot donne un second essai, comme dans toute phrase à trous (judge).
 export function gapActivity(deck, card, shown) {
   const kind = kindOf(card, deck.lang), holds = takesHolder(kind) ? { lang: String(deck.lang || '').slice(0, 2), either: card.either === true, tonic: card.tonic === true } : false;
-  return { type: 'gap', cardId: card.id, answer: shown, accepted: [shown], lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [shown]),
+  return { type: 'gap', cardId: card.id, answer: shown, accepted: swapAlts(shown, card.word), lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [shown]),
     shapes: { word: card.word, holds: !!holds, known: [shown, ...card.clozes.filter(x => !x.multi).map(x => x.answer)] }, kind, gender: '' };
 }
 // Les trous d'une scène : le premier passage de chaque mot du paquet, dans l'ordre du texte, GAPS_MAX au plus. Les autres

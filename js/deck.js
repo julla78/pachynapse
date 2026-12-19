@@ -1,5 +1,5 @@
 // Pachynapse — lecture des paquets de fiches (CSV) et modèle de données.
-import { norm, noAcc, heads, clozes, unmark, unheld, mentionFinder, tonicAsk, dativeHead } from './match.js';
+import { norm, noAcc, heads, clozes, unmark, unheld, mentionFinder, tonicAsk, dativeHead, slashAlts } from './match.js';
 import { kindOf, takesHolder, kindAllowed, choosable, longUnit, KIND_GROUPS } from './kinds.js';
 import { LIMITS } from './levels.js';
 
@@ -447,9 +447,11 @@ export function trimMarks(card, lang) {
 
 // Calcule ce qui se déduit des fiches : phrases à trous et fiches « voisines » (sens proche).
 export const TRASH_MAX = 30;
-export const OK_MAX = 400;
+export const OK_MAX = 1500;      // paires écartées et constats laissés tels quels, ensemble
 export const PAIRS_MAX = 600;
-const OK_KEY = /^(?:tr|def|fam|trap):[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}$/;
+const OK_KEY = /^(?:(?:tr|def|fam|trap):[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}|c:au[A-Za-z]{2,24}:[A-Za-z0-9_-]{1,64}|g:au[A-Za-z]{2,24})$/;
+// Identifiants de fiches que désigne une entrée : les deux d'une paire, celui d'une fiche (« c:constat:fiche »), aucun (« g:constat »).
+const okIds = k => (k.startsWith('g:') ? [] : k.startsWith('c:') ? [k.split(':')[2]] : k.split(':').slice(1));
 export const okKey = (kind, a, b) => `${kind}:${a}:${b}`;
 // Scènes (décision du 15 décembre 2026) : de courts textes où reviennent les mots du paquet, lus APRÈS la découverte de
 // ces mots. Lire un texte après avoir appris ses mots fait mieux apprendre que lire seul (Pellicer-Sánchez, Conklin et
@@ -463,7 +465,7 @@ export const sceneId = text => 's' + hash(String(text));
 // Fiches désignées par une marque : le mot de la fiche, chacune de ses formes (« un serveur / une serveuse »), avec ou sans article.
 function sceneIndex(cards) {
   const by = new Map();
-  for (const c of cards) for (const f of [c.word, ...String(c.word).split(/\s*\/\s*/)]) for (const k of [noAcc(norm(f)), sceneKey(f)]) if (k && !by.has(k)) by.set(k, c.id);
+  for (const c of cards) for (const f of [c.word, ...String(c.word).split(/\s+\/\s+/).flatMap(slashAlts), ...String(c.word).split(/\s*\/\s*/)]) for (const k of [noAcc(norm(f)), sceneKey(f)]) if (k && !by.has(k)) by.set(k, c.id);
   return by;
 }
 // Découpe d'une scène en morceaux : texte simple, ou mot du paquet ({ word, id }). Une marque qui ne désigne aucune fiche
@@ -636,7 +638,7 @@ export function prepare(deck) {
   // « C'est voulu » : les conseils que l'enseignant a écartés, paire par paire (« tr:idA:idB »). Liste bornée ; une entrée
   // qui ne désigne plus deux fiches du paquet est oubliée.
   { const ids = new Set(deck.cards.map(c => c.id));
-    const ok = (Array.isArray(deck.ok) ? deck.ok : []).filter(k => typeof k === 'string' && OK_KEY.test(k) && k.split(':').slice(1).every(id => ids.has(id)));
+    const ok = (Array.isArray(deck.ok) ? deck.ok : []).filter(k => typeof k === 'string' && OK_KEY.test(k) && okIds(k).every(id => ids.has(id)));
     deck.ok = ok.length ? [...new Set(ok)].slice(0, OK_MAX) : undefined; }
   deck.loadSeen = typeof deck.loadSeen === 'string' && /^\d{1,5}\/\d{1,2}\/[01]$/.test(deck.loadSeen) ? deck.loadSeen : undefined;
   // Doutes déjà vérifiés par l'enseignant (« Vu ») : un simple compteur pour « x sur y vérifiés », entier borné par le nombre
@@ -668,6 +670,10 @@ export const sceneLike = ex => { const p = bare1(ex), m = THE_SUBJECT.exec(p); r
 // (deux fiches trop proches, un mot piège qui reprend une autre fiche) donne aussi `pairs` : l'enseignant peut écarter une
 // paire (« C'est voulu »), elle reste alors dans `pairs` avec ok: true et sort de `cards` et de `lines`.
 const CHECK = new Set(['auDoubt', 'auFriend', 'auTonic']);
+// Mots grammaticaux et verbes « légers » d'un groupe de mots, jamais pris pour le mot à cacher dans sa définition.
+const LIGHT = new Set(('with from into onto upon over under about after before than that this what have been being does done make made take took give gave someone somebody something '
+  + 'avoir etre faire dans pour avec sans sous chez quelqu quelque chose cela cette leur leurs '
+  + 'tener estar hacer para como sobre desde hasta entre alguien algo esta este').split(' '));
 export function audit(deck) {
   const lim = LIMITS[deck.level] || {}, wc = t => (t || '').trim().split(/\s+/).filter(Boolean).length, out = [];
   const add = (key, cards, warn = true, lines, pairs) => { if (cards.length || pairs?.length) out.push({ key, cards, warn, lines, group: CHECK.has(key) ? 'check' : warn ? 'fix' : 'tip', ...(pairs ? { pairs } : {}) }); };
@@ -686,8 +692,10 @@ export function audit(deck) {
   add('auKindLang', deck.cards.filter(c => !kindAllowed(kindOf(c), deck.lang)));
   // Pour un verbe ou un mot suivi de sa préposition (« penser à quelqu'un », « se souvenir de quelque chose », « fier de quelque chose »),
   // le mot cherché est le mot lui-même, jamais la préposition qui le suit : « à » ou « de » sont dans presque toutes les définitions.
-  const headOf = c => { const w = c.key.split(' '); if (!takesHolder(kindOf(c))) return w.pop(); const h = (w.find(x => !/^(?:to|se|me|te)$/.test(x)) || '').replace(/^[sm]'/, ''); return h.length >= 4 ? h : ''; };
-  add('auDefHasWord', deck.cards.filter(c => c.definition && c.key.length >= 4 && headOf(c) && noAcc(norm(c.definition)).split(/[^\p{L}\p{N}]+/u).includes(headOf(c))));
+  // Un groupe de plusieurs mots (« in the wake of », « avoir soif ») : seuls ses mots pleins comptent. Avant le 19 décembre 2026,
+  // le dernier mot servait seul, et « of » ou « avoir » dans une définition faisaient un faux signalement.
+  const heads = c => { const w = c.key.split(' ').map(x => x.replace(/^[sdlmtnj]'/, '')).filter(x => x.length >= 4 && !LIGHT.has(x)); return c.key.includes(' ') ? w : [c.key.split(' ').pop()]; };
+  add('auDefHasWord', deck.cards.filter(c => c.definition && c.key.length >= 4 && (h => h.length && (d => h.some(x => d.includes(x)))(noAcc(norm(c.definition)).split(/[^\p{L}\p{N}]+/u)))(heads(c))));
   // « A rabbit eats carrots in the garden. » : sujet en a/an suivi d'un présent simple. Naturel pour une définition
   // (« A nurse helps sick people. »), pas pour une scène : ces phrases sont à relire par l'enseignant.
   if (deck.lang === 'en') {
@@ -700,14 +708,16 @@ export function audit(deck) {
     paired('auTwinDef', 'def', P.filter(p => p.kind === 'def'));
     paired('auTwinTr', 'tr', P.filter(p => p.kind === 'tr'));
     paired('auNoFamily', 'fam', P.filter(p => p.kind === 'fam')); }
-  // Un mot piège qui reprend le mot d'une autre fiche (« an accidental deductible » quand « a deductible » est dans le paquet) :
+  // Un mot piège qui reprend le mot d'une autre fiche dans un groupe plus long (« an accidental deductible » quand « a deductible »
+  // est dans le paquet). Le mot d'une autre fiche tel quel (« payer » parmi les choix de « commander ») est un leurre normal, de
+  // même catégorie, qui ne va pas dans la phrase : il n'est plus signalé (décision du 19 décembre 2026).
   // l'étudiant voit ce mot juste avant qu'on le lui demande, ou hésite entre deux réponses justes.
   // Paquet de 600 fiches au plus : au-delà, le contrôle ne construit rien (un paquet hostile ne doit pas coûter de temps).
   { const hits = [];
     if (deck.cards.length <= 600) {
       const art = MARK_ART[String(deck.lang || '').slice(0, 2)] || /^$/, core = c => noAcc(norm(c.bare.replace(art, '').replace(/^to\s+/i, ''))).slice(0, 80), esc = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const keys = deck.cards.map(c => ({ id: c.id, core: core(c) })).filter(k => k.core.length >= 4).map(k => ({ ...k, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(k.core)}(?:$|[^\\p{L}\\p{N}])`, 'u') }));
-      for (const c of deck.cards) for (const trap of c.distractors || []) { const t = noAcc(norm(String(trap).slice(0, 120))); for (const k of keys) if (k.id !== c.id && hits.length < 200 && t.includes(k.core) && k.re.test(t)) hits.push({ a: c.id, b: k.id, note: trap }); }
+      for (const c of deck.cards) for (const trap of c.distractors || []) { const t = noAcc(norm(String(trap).slice(0, 120))), tc = noAcc(norm(String(trap).replace(art, '').replace(/^to\s+/i, ''))).slice(0, 80); for (const k of keys) if (k.id !== c.id && hits.length < 200 && tc !== k.core && t.includes(k.core) && k.re.test(t)) hits.push({ a: c.id, b: k.id, note: trap }); }
     }
     paired('auTrapEcho', 'trap', hits.filter((h, i) => hits.findIndex(x => x.a === h.a && x.b === h.b) === i)); }
   // Doutes que l'IA (ou l'enseignant) a notés sur une fiche : à lire avant de donner le paquet aux étudiants.
@@ -749,7 +759,26 @@ export function audit(deck) {
     const inSome = new Set(L.flatMap(sc => sc.ids));
     if (L.length) add('auNoScene', deck.cards.filter(c => !inSome.has(c.id)), false);
     else if (deck.cards.length >= 8) out.push({ key: 'auNoScenes', cards: [], warn: false, group: 'tip', args: [] }); }
-  return out;
+  return keepAsIs(deck, out);
+}
+// « Je laisse tel quel » (décision du 19 décembre 2026, remplace « C'est voulu ») : l'enseignant écarte un constat fiche par
+// fiche (« c:constat:fiche »), ou un constat sans fiche en entier (« g:constat »). Ce qu'il a écarté sort des constats et des
+// nombres, et se retrouve dans `kept` (avec de quoi le remettre). Les paires gardent leur propre rangement (« tr:a:b »), les
+// doutes de l'IA leur bouton « Vu », le conseil des gros paquets son « J'ai compris ».
+export const keepKey = (fkey, id) => (id ? `c:${fkey}:${id}` : `g:${fkey}`);
+export function keepAsIs(deck, list) {
+  const ok = new Set(deck.ok || []), kept = list.kept || [], res = [];
+  for (const f of list) {
+    if (f.ack || f.pairs || f.key === 'auDoubt') { res.push(f); continue; }
+    if (!f.cards.length) { if (ok.has(keepKey(f.key))) kept.push({ key: f.key, group: f.group, okKey: keepKey(f.key), args: f.args }); else res.push(f); continue; }
+    const mine = f.cards.filter(c => ok.has(keepKey(f.key, c.id)));
+    if (!mine.length) { res.push(f); continue; }
+    for (const c of mine) kept.push({ key: f.key, group: f.group, card: c, okKey: keepKey(f.key, c.id) });
+    const open = f.cards.filter(c => !mine.includes(c));
+    if (open.length) res.push({ ...f, cards: open });
+  }
+  res.kept = kept;
+  return res;
 }
 
 // Les trois nombres du contrôle du paquet, tels que l'enseignant les lit : fiches à corriger, fiches à vérifier, conseils.

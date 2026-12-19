@@ -77,7 +77,7 @@ with sync_playwright() as p:
     assert flat(page.locator('button.link').first.inner_text()) == '← Mes paquets'
     assert chips() == ['À corriger · 1', 'À vérifier · 2', f'Conseils · {tips}'], chips()
     leads = [flat(x) for x in page.locator('.ctsec > h2 + .meta').all_inner_texts()]
-    assert leads == ['À régler avant de donner ton paquet à tes étudiants.', "Ton IA n'est pas sûre que ces fiches soient justes.", "Facultatifs. Un conseil ne s'applique pas ? Clique sur « C'est voulu »."], leads
+    assert leads == ["À régler avant de donner ton paquet à tes étudiants. Rien à changer ? Clique sur « Je laisse tel quel ».", "Ton IA n'est pas sûre que ces fiches soient justes.", "Facultatifs. Un conseil ne s'applique pas ? Clique sur « Je laisse tel quel »."], leads
     fix = block('auNoExample'); assert flat(fix.locator('h3').inner_text()) == "Phrase d'exemple manquante · 1 fiche" and flat(fix.locator('.ctrow b').inner_text()) == 'a pump'
     assert "Ouvre la fiche et ajoute des phrases d'exemple" in flat(fix.inner_text()), 'jamais de constat sans action'
     for key, title in [('auTwinDef', 'Définitions trop proches · 1 paire'), ('auTwinTr', 'Même traduction · 1 paire'), ('auTrapEcho', 'Mot piège qui reprend une autre fiche · 1 paire')]:
@@ -110,11 +110,18 @@ with sync_playwright() as p:
     # 5. « C'est voulu » : la paire sort du conseil, le choix est rangé dans le paquet ; « Remettre ce conseil » la fait revenir.
     block('auTwinTr').locator('[data-action=ct-ok]').click(); page.wait_for_timeout(100)
     assert block('auTwinTr').count() == 0 and chips()[2] == f'Conseils · {tips - 1}' and len(page.evaluate(f"{deck('Atelier')}.ok")) == 1
-    ig = page.locator('details.ctignored'); assert flat(ig.locator('summary').inner_text()) == 'Conseils ignorés (1)' and not ig.evaluate('e => e.open')
-    ig.locator('summary').click(); assert flat(ig.locator('[data-action=ct-unok]').inner_text()) == 'Remettre ce conseil' and 'a spanner' in ig.inner_text()
+    ig = page.locator('details.ctignored'); assert flat(ig.locator('summary').inner_text()) == 'Laissés tels quels (1)' and not ig.evaluate('e => e.open')
+    ig.locator('summary').click(); assert flat(ig.locator('[data-action=ct-unok]').inner_text()) == 'Remettre dans la liste' and 'a spanner' in ig.inner_text()
     ig.locator('[data-action=ct-unok]').click(); page.wait_for_timeout(100)
     assert block('auTwinTr').count() == 1 and page.locator('details.ctignored').count() == 0 and page.evaluate(f"{deck('Atelier')}.ok") is None and chips()[2] == f'Conseils · {tips}'
     assert active()['row'].startswith('p|tr:'), active()
+    # « Je laisse tel quel » sur la fiche d'un constat ordinaire (19 décembre 2026) : elle sort du constat, va dans « Laissés tels
+    # quels », et revient avec « Remettre dans la liste ».
+    k = page.locator('[data-action=ct-keep]').first; assert flat(k.inner_text()) == 'Je laisse tel quel'
+    before = page.locator('[data-action=ct-keep]').count(); k.click(); page.wait_for_timeout(150)
+    assert page.locator('[data-action=ct-keep]').count() == before - 1 and len(page.evaluate(f"{deck('Atelier')}.ok")) == 1
+    page.locator('details.ctignored summary').first.click(); page.locator('details.ctignored [data-action=ct-unok]').first.click(); page.wait_for_timeout(150)
+    assert page.locator('[data-action=ct-keep]').count() == before and page.evaluate(f"{deck('Atelier')}.ok") is None
     # Au clavier : « C'est voulu » avec la touche Entrée ; le clavier repart du titre du conseil, pas du haut de la page.
     block('auTwinTr').locator('[data-action=ct-ok]').focus(); page.keyboard.press('Enter'); page.wait_for_timeout(100)
     assert len(page.evaluate(f"{deck('Atelier')}.ok")) == 1 and active()['tag'] == 'SUMMARY', active()
@@ -145,7 +152,7 @@ with sync_playwright() as p:
     # 8. Rechargement : les doutes vus, le compteur et le conseil écarté sont gardés ; « Réglé à l'instant » ne vaut que pour la visite.
     page.goto('about:blank'); page.goto(url); page.wait_for_selector('.tdeck'); open_audit('Atelier vélo')
     assert flat(block('auDoubt').locator('.ctcount').inner_text()) == '1 sur 2 vérifiés' and block('auDoubt').locator('tbody tr').count() == 1
-    assert flat(page.locator('details.ctignored summary').inner_text()) == 'Conseils ignorés (1)' and page.locator('.solved').count() == 0 and block('auTwinDef').count() == 0
+    assert flat(page.locator('details.ctignored summary').inner_text()) == 'Laissés tels quels (1)' and page.locator('.solved').count() == 0 and block('auTwinDef').count() == 0
     # « Tout marquer comme vu » : en deux temps, dans la page ; un double-clic ne suffit pas.
     D = block('auDoubt'); assert 'Tu as déjà tout vérifié avec ton IA ?' in flat(D.locator('.ctall').inner_text())
     D.locator('[data-action=ct-all]').click(); assert flat(D.locator('.ctall b').inner_text()) == 'Effacer les doutes restants (1) ?'

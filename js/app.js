@@ -1,8 +1,8 @@
 // Pachynapse — interface : accueil, espace enseignant, session, bilan.
 import * as store from './store.js';
-import { deckFromCSV, deckFromJSON, appendCards, auditCounts, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, DEMO_SCENE_IMAGES, SCENE_GAP_WORDS, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
+import { deckFromCSV, deckFromJSON, appendCards, auditCounts, keepAsIs, keepKey, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, DEMO_SCENE_IMAGES, SCENE_GAP_WORDS, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
 import { summary, boxOf, hatched, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
-import { Session, Challenge, Tour, Placement, markSceneRead, judge as judgeGap, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
+import { hintOf, Session, Challenge, Tour, Placement, markSceneRead, judge as judgeGap, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
@@ -1692,7 +1692,7 @@ function findings(d) {
   // Gros paquet : minutes par jour au pas du cours, jours à conseiller, taille de paquet qui tiendrait (plan.js, loadAdvice).
   { const L = loadAdvice({ cards: d.cards.length, days: d.days, perNew: perNew(d), sec: startSec(d) });
     if (L && d.loadSeen !== loadSig(d)) found.push({ ack: true, key: !L.days ? (L.advise ? 'auLoadFree' : 'auLoadFreeMax') : L.advise ? 'auLoad' : 'auLoadMax', cards: [], warn: false, group: 'tip', args: [L.cards, L.days || PLAN_DAYS.min, L.avg, L.max, L.target, L.advise || PLAN_DAYS.max, L.split] }); }
-  return found;
+  return keepAsIs(d, found);      // « Je laisse tel quel » vaut aussi pour les constats calculés ici
 }
 // Les trois nombres, tels que l'enseignant les lit partout (pastilles, titres des rangements) : ceux du moteur, plus le conseil des gros paquets.
 const ctCounts = (d, items = findings(d)) => { const n = auditCounts(d, items); return { ...n, tip: n.tip + items.filter(f => f.ack).length }; };
@@ -1708,6 +1708,8 @@ const newAudit = () => ({ seen: new Map(), solved: [], order: [], confirmAll: fa
 let CT = null;      // constats de la page affichée : les gestes y retrouvent fiches et paires, sans rien croire de ce qui est écrit dans la page
 const ctFold = x => noAcc(norm(String(x ?? '')));
 const ctOpenBtn = (c, at, label = 'ctOpen', cls = 'secondary small') => `<button type="button" class="${cls}" data-action="ct-open" data-id="${esc(c.id)}" data-at="${esc(at)}" aria-label="${esc(t(label) + ' : ' + c.word)}">${t(label)}</button>`;
+// « Je laisse tel quel » : écarte un constat pour cette fiche (ou un constat sans fiche en entier). Le choix voyage avec le paquet.
+const keepBtn = (key, fh, word) => `<button type="button" class="link" data-action="ct-keep" data-key="${esc(key)}" data-fh="${esc(fh)}"${word ? ` aria-label="${esc(t('ctKeep') + ' : ' + word)}"` : ''}>${t('ctKeep')}</button>`;
 // Repères de chaque constat, pour savoir après un enregistrement ce qui vient d'être réglé : « constat|fiche » ou « p|paire ».
 function ctSnap(items) {
   const out = new Map();
@@ -1742,12 +1744,12 @@ function auditPage() {
   const plain = f => {
     const gone = new Set(solved.filter(s => s.fkey === f.key && !s.pair).map(s => s.id)), cur = new Set(f.cards.map(c => c.id));
     const rows = d.cards.filter(c => cur.has(c.id) || gone.has(c.id)).map(c => { const at = f.key + '|' + c.id, ok = !cur.has(c.id);
-      return `<li class="ctrow${ok ? ' solved' : ''}" data-row="${esc(at)}" tabindex="-1"><b lang="${lang}">${esc(c.word)}</b>${ok ? done(c, at) : ctOpenBtn(c, at)}</li>`; });
+      return `<li class="ctrow${ok ? ' solved' : ''}" data-row="${esc(at)}" tabindex="-1"><b lang="${lang}">${esc(c.word)}</b>${ok ? done(c, at) : `<span class="ctacts">${ctOpenBtn(c, at)}${keepBtn(keepKey(f.key, c.id), f.key, c.word)}</span>`}</li>`; });
     const title = Object.hasOwn(STR.fr, 'ctT_' + f.key) ? t('ctT_' + f.key) + (f.cards.length ? ` · ${tn('ctCards', f.cards.length)}` : '') :      /* tout est réglé : le titre seul, sans « 0 fiche » */ t(f.key, ...(f.args || [f.cards.length, d.cards.length, d.level]));
     return `<div class="ctblock"><h3 data-fh="${esc(f.key)}" tabindex="-1">${title}</h3>${todo(f)}
       ${f.lines?.length && !f.pairs ? `<ul class="aulines" lang="${lang}">${f.lines.slice(0, 8).map(x => `<li>${Array.isArray(x) ? t('auSceneDenseLine', ...x.map(v => +v || 0)) : esc(x)}</li>`).join('')}${f.lines.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}
       ${list(rows, f.key)}
-      ${go[f.key] || f.ack ? `<p class="row">${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}${f.ack ? `<button type="button" class="link" data-action="ack-load" data-id="${esc(d.id)}">${t('auGotIt')}</button>` : ''}</p>` : ''}</div>`;
+      ${go[f.key] || f.ack || (!f.cards.length && cur.size === 0 && !gone.size) ? `<p class="row">${go[f.key] ? `<button type="button" class="secondary small" data-action="${go[f.key][0]}" data-id="${esc(d.id)}">${t(go[f.key][1])}</button>` : ''}${f.ack ? `<button type="button" class="link" data-action="ack-load" data-id="${esc(d.id)}">${t('auGotIt')}</button>` : !f.cards.length ? keepBtn(keepKey(f.key), f.key, '') : ''}</p>` : ''}</div>`;
   };
   // Les doutes de l'IA : le tableau complet. Une ligne marquée « Vu » reste affichée, avec « Annuler », tant qu'on ne quitte pas la page.
   const doubts = () => {
@@ -1771,7 +1773,7 @@ function auditPage() {
     if (!open.length) return '';
     const rows = open.map(({ p, s }) => { const a = d.byId[p.a], b = d.byId[p.b], at = 'p|' + p.key;
       return `<li class="ctpair${s ? ' solved' : ''}" data-row="${esc(at)}" tabindex="-1"><div class="cttwo">${side(f, p, a, true)}${side(f, p, b, false)}</div>
-        <p class="row">${s ? done(has(s.by) ? d.byId[s.by] : a, at) : `${ctOpenBtn(a, at, 'ctOpen1')}${ctOpenBtn(b, at, 'ctOpen2')}<button type="button" class="link" data-action="ct-ok" data-key="${esc(p.key)}" data-fh="${esc(f.key)}" aria-label="${esc(t('ctWanted') + ' : ' + a.word + ' · ' + b.word)}">${t('ctWanted')}</button>`}</p></li>`; });
+        <p class="row">${s ? done(has(s.by) ? d.byId[s.by] : a, at) : `${ctOpenBtn(a, at, 'ctOpen1')}${ctOpenBtn(b, at, 'ctOpen2')}<button type="button" class="link" data-action="ct-ok" data-key="${esc(p.key)}" data-fh="${esc(f.key)}" aria-label="${esc(t('ctKeep') + ' : ' + a.word + ' · ' + b.word)}">${t('ctKeep')}</button>`}</p></li>`; });
     return `<div class="ctblock"><h3 data-fh="${esc(f.key)}" tabindex="-1">${t(f.key)}${open.length > gone.length ? ` · ${tn('ctPairs', open.length - gone.length)}` : ''}</h3>${todo(f)}
       ${f.key === 'auTwinDef' || f.key === 'auTwinTr' ? `<p class="ctex"><b>${t('ctEx')}</b> ${t(f.key === 'auTwinDef' ? 'ctExDef' : 'ctExTr')}</p>` : ''}
       ${list(rows, f.key, 'ctrows ctpairs')}</div>`;
@@ -1781,9 +1783,12 @@ function auditPage() {
     for (const s of solved) if (s.group === g && s.fkey !== 'auDoubt' && !mine.some(f => f.key === s.fkey)) { const at = mine.findIndex(f => A.order.indexOf(f.key) > A.order.indexOf(s.fkey)); mine.splice(at < 0 ? mine.length : at, 0, { key: s.fkey, group: g, cards: [], ...(s.pair ? { pairs: [] } : {}) }); }      // un constat entièrement réglé reste affiché, à sa place, jusqu'au départ
     const body = (g === 'check' ? doubts() : '') + mine.map(f => (f.pairs ? pairs(f) : plain(f))).join('');
     const ignored = g === 'tip' ? items.flatMap(f => (f.pairs || []).filter(p => p.ok && has(p.a) && has(p.b)).map(p => ({ f, p }))) : [];
+    const kept = (items.kept || []).filter(k => k.group === g), kname = k => (Object.hasOwn(STR.fr, 'ctT_' + k.key) ? t('ctT_' + k.key) : t(k.key, ...(k.args || [k.card ? 1 : 0, d.cards.length, d.level])));
+    const keptRows = kept.slice(0, OK_MAX).map(k => `<li class="ctrow" data-row="${esc('ok|' + k.okKey)}" tabindex="-1"><span>${k.card ? `<b lang="${lang}">${esc(k.card.word)}</b><br>` : ''}<span class="meta">${esc(kname(k))}</span></span><button type="button" class="link" data-action="ct-unok" data-key="${esc(k.okKey)}" aria-label="${esc(t('ctRestore') + (k.card ? ' : ' + k.card.word : ''))}">${t('ctRestore')}</button></li>`);
     return `<section class="card ctsec"><h2><span class="ctchip ${g}">${t(title)} · ${n[g]}</span></h2><p class="meta">${t(lead)}</p>
       ${body || `<p class="ctnone">${t(none)}</p>`}
-      ${ignored.length ? `<details class="more ctignored" data-k="ct-ignored"><summary>${t('ctIgnored', ignored.length)}</summary><ul class="ctrows">${ignored.slice(0, OK_MAX).map(({ f, p }) => `<li class="ctrow" data-row="${esc('ok|' + p.key)}" tabindex="-1"><span><b lang="${lang}">${esc(d.byId[p.a].word)}</b> · <b lang="${lang}">${esc(d.byId[p.b].word)}</b><br><span class="meta">${t(f.key)}</span></span><button type="button" class="link" data-action="ct-unok" data-key="${esc(p.key)}" aria-label="${esc(t('ctRestore') + ' : ' + d.byId[p.a].word + ' · ' + d.byId[p.b].word)}">${t('ctRestore')}</button></li>`).join('')}</ul></details>` : ''}</section>`;
+      ${ignored.length ? `<details class="more ctignored" data-k="ct-ignored"><summary>${t('ctIgnored', ignored.length + keptRows.length)}</summary><ul class="ctrows">${ignored.slice(0, OK_MAX).map(({ f, p }) => `<li class="ctrow" data-row="${esc('ok|' + p.key)}" tabindex="-1"><span><b lang="${lang}">${esc(d.byId[p.a].word)}</b> · <b lang="${lang}">${esc(d.byId[p.b].word)}</b><br><span class="meta">${t(f.key)}</span></span><button type="button" class="link" data-action="ct-unok" data-key="${esc(p.key)}" aria-label="${esc(t('ctRestore') + ' : ' + d.byId[p.a].word + ' · ' + d.byId[p.b].word)}">${t('ctRestore')}</button></li>`).join('')}${g === 'tip' ? keptRows.join('') : ''}</ul></details>` : ''}
+      ${keptRows.length && (g !== 'tip' || !ignored.length) ? `<details class="more ctignored" data-k="${esc(g === 'tip' ? 'ct-ignored' : 'ct-kept-' + g)}"><summary>${t('ctIgnored', kept.length)}</summary><ul class="ctrows">${keptRows.join('')}</ul></details>` : ''}</section>`;
   };
   return `${S.auditBack === 'tuto' ? `<button class="link" data-action="tuto-open">← ${t('ctBackTuto')}</button>` : `<button class="link" data-action="teacher">← ${t('ctBack')}</button>`}
     ${A.msg ? `<p class="banner good ctmsg" role="status"><b>${t('ctSaved')}</b> ${t('ctSavedBack')}</p>` : ''}
@@ -1851,6 +1856,13 @@ function ctAct(action, b) {
     const key = b.dataset.key, f = CT.items.find(x => (x.pairs || []).some(p => p.key === key && !p.ok)); if (!f) return;
     if ((d.ok || []).length >= OK_MAX) { ctPaint(at); return toast(t('ctOkFull')); }
     d.ok = [...(d.ok || []), key]; saveDecks(); ctPaint(at, f.key);
+  }
+  // « Je laisse tel quel » sur un constat ordinaire : la fiche (ou le constat entier) sort des constats, et le choix voyage avec le paquet.
+  else if (action === 'ct-keep') {
+    const key = b.dataset.key, fk = b.dataset.fh, f = CT.items.find(x => x.key === fk && !x.pairs && !x.ack); if (!f || typeof key !== 'string') return;
+    if (key !== keepKey(f.key) && !f.cards.some(c => key === keepKey(f.key, c.id))) return;      // seulement ce que la page montre
+    if ((d.ok || []).length >= OK_MAX) { ctPaint(at); return toast(t('ctOkFull')); }
+    d.ok = [...new Set([...(d.ok || []), key])]; saveDecks(); ctPaint(at, f.key);
   }
   else if (action === 'ct-unok') { const key = b.dataset.key; if (typeof key !== 'string' || !(d.ok || []).includes(key)) return; const rest = d.ok.filter(k => k !== key); d.ok = rest.length ? rest : undefined; saveDecks(); ctPaint('p|' + key, null); }
 }
@@ -2656,13 +2668,21 @@ function defiView() {
   if (D.phase === 'done') return defiDone(D);
   return dfBar(D) + (['cross', 'pass', 'phrase'].includes(D.game) ? lianeBar(D) : '') + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: D.two ? twCardView : duoCardView, mime: D.two ? twCardView : duoCardView, who: D.two ? twWhoView : whoView, slip: slipView }[D.game] || (() => ''))(D, L);
 }
+// Aide du second essai pour un groupe de plusieurs mots (décision du 19 décembre 2026) : les initiales de chaque mot, comme au
+// premier rattrapage des séances (« t… b… t… b… » pour « to be the breadwinner »). Rien pour un mot seul : ses lettres colorées suffisent.
+function defiAid(D, card) {
+  const a = D.acts[card.id] ??= writeAct(D, card), ans = String(a.parts ? a.accepted?.[0] || '' : a.answer || card.bare || card.word).replace(/\s\([^)]*\)/g, '').split(/\s+\/\s+/)[0].trim();
+  if (ans.split(/\s+/).length < 2) return '';
+  const hint = hintOf(ans, 'initials');
+  return `<p class="helpline"><span class="tag">${t('hintLabel')}</span> <span><span class="vh">${t('aidInitials', ans.split(/\s+/).length)} </span><span class="letters" lang="${esc(D.deck.lang)}">${esc(hint)}</span></span></p>`;
+}
 // Les mots qui restent (hors grille, hors scène, sans phrase) : un par un, le sens et le champ.
 function writeView(D) {
   const W = D.wstep, card = D.deck.byId[D.left[W.k]], L = D.deck.lang;
   return `<section class="card defi study${W.second ? ' second' : ''}">${crocSays(t('wrBub'))}<p class="meta">${t('wrN', W.k + 1, D.left.length)}</p>
     <p class="question">${esc(meaning(card, D.deck.help))}</p>
     ${W.fb === 'show' ? showWord(D, card) + `<button class="primary" data-action="defi-next" autofocus>${t('dfNext')}</button>` : `
-    ${W.second ? (W.colours ? tilesHtml(W.colours) : '') + `<p class="again">${t(W.accent ? 'cwAccent' : W.near ? 'crNear' : W.colours ? 'crWrong' : 'wrAgain')}</p>` : ''}
+    ${W.second ? (W.colours ? tilesHtml(W.colours) : '') + `<p class="again">${t(W.accent ? 'cwAccent' : W.near ? 'crNear' : W.colours ? 'crWrong' : 'wrAgain')}</p>` + defiAid(D, card) : ''}
     <form data-submit="defi-write" class="answer">${(D.acts[card.id] ??= writeAct(D, card)).parts
       ? `<div class="pair">${[0, 1].map(i => `<label>${t(i ? 'part2' : 'part1')} <input name="${i ? 'answer2' : 'answer'}" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" ${i ? '' : 'autofocus'}></label>`).join('')}</div>`
       : `<input name="answer" lang="${L}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="${esc(t('crAsk'))}" autofocus>`}${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>`}
@@ -3447,6 +3467,8 @@ const KEYS = { fr: 'éèàêçùâîôûëïüœ', es: 'áéíóúüñ¿¡' }, K
 function accentKeys(deck) {
   const owner = S.session || deck;
   if (keyCache.has(owner)) return keyCache.get(owner);
+  // Anglais (décision du 19 décembre 2026) : aucune touche. L'accent d'un mot emprunté y est facultatif (« cafe » vaut « café »).
+  if (String(deck.lang || '').slice(0, 2) === 'en') { keyCache.set(owner, []); return []; }
   const keys = [...(KEYS[String(deck.lang || '').slice(0, 2)] || '')];
   for (const c of deck.cards || []) {
     if (keys.length >= KEYS_MAX) break;

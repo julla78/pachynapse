@@ -51,10 +51,33 @@ function held(v) {
 
 // Formes acceptées pour une fiche : « Un patron / une patronne », « Être recruté(e) », « En (durée) ».
 // holds : la fiche est d'une catégorie où le complément s'écrit avec un mot d'attente, jamais exigé.
+// Variantes collées (décision du 19 décembre 2026) : « to set the scene/stage » se lit « to set the scene » ou « to set the
+// stage ». Une barre oblique SANS espaces entre deux mots fait des variantes d'un même mot ; entourée d'espaces, elle sépare les
+// deux formes d'une fiche (« un serveur / une serveuse »). Huit écritures au plus, pour qu'un mot forgé ne coûte rien.
+const ALT = /([\p{L}'’-]+(?:\/[\p{L}'’-]+)+)/gu, ALT_MAX = 8;
+export function slashAlts(text) {
+  const t = String(text ?? ''), groups = [...t.matchAll(ALT)];
+  if (!groups.length || groups.length > 3) return [t];
+  let out = [''], at = 0;
+  for (const g of groups) {
+    const lead = t.slice(at, g.index), opts = g[0].split('/').filter(Boolean).slice(0, 4);
+    out = out.flatMap(o => opts.map(x => o + lead + x)).slice(0, ALT_MAX); at = g.index + g[0].length;
+  }
+  return out.map(o => o + t.slice(at));
+}
+// Une forme écrite dans une phrase (« set the scene »), et ses variantes d'après le mot de la fiche (« set the stage »).
+export function swapAlts(text, word) {
+  const t = String(text ?? ''), out = new Set([t]);
+  for (const g of String(word ?? '').match(ALT) || []) {
+    const opts = g.split('/').filter(Boolean).slice(0, 4);
+    for (const o of opts) { const re = new RegExp(`(^|[^\\p{L}])${o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}])`, 'iu'); if (re.test(t)) for (const x of opts) if (x !== o && out.size < ALT_MAX) out.add(t.replace(re, (m, pre) => pre + x)); }
+  }
+  return [...out];
+}
 export function variants(word, holds = false) {
   const out = new Set();
   const add = v => { for (const x of holds ? held(v) : [v]) out.add(x); };
-  for (let part of String(word).split(/\s+\/\s+/)) {
+  for (let part of String(word).split(/\s+\/\s+/).flatMap(slashAlts)) {
     const base = part.replace(/\s\([^)]*\)/g, '').trim();   // glose entre parenthèses
     if (/\([^)\s]+\)/.test(base)) {                          // suffixe facultatif collé : (e)
       add(norm(base.replace(/\(([^)\s]+)\)/g, '')));

@@ -254,7 +254,7 @@ with sync_playwright() as p:
     assert not page.locator('.appetite').count() and page.locator('.deck').count() == 2 and page.locator('.pacepick[data-action=pace-new]').count() == 3 and page.locator('.pacepick[data-action=pace]').count() == 3
     cards = page.locator('.deck'); plain = [i for i in range(2) if not cards.nth(i).locator('.pathbtn').count()]
     assert len(plain) == 1 and 'min' in cards.nth(plain[0]).locator('[data-action=start]').inner_text() and not cards.nth(plain[0]).locator('.status').count()
-    assert 'Défi dans' in cards.nth(plain[0]).locator('.chlock').inner_text(), 'ligne du défi raccourcie pour tous les paquets'
+    assert 'à découvrir' in cards.nth(plain[0]).locator('.chlock').inner_text(), 'ligne du défi raccourcie pour tous les paquets'
     cards.nth(plain[0]).locator('[data-action=start]').click(); page.wait_for_selector('.intro'); page.click('[data-action=quit]')
     page.set_viewport_size({'width': 1100, 'height': 800}); page.wait_for_selector('.deck'); page.screenshot(path=out + '/plan-7-large.png', full_page=True)
 
