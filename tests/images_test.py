@@ -68,10 +68,11 @@ with sync_playwright() as p:
     # ---- 0. Jusqu'au choix des images.
     page.goto(url); page.click('[data-action=tuto-start]'); page.wait_for_selector('[data-tu=topic]')
     page.select_option('[data-tu=lang]', 'en'); page.select_option('[data-tu=level]', 'B1'); page.fill('[data-tu=topic]', 'At the phone shop'); page.fill('[data-tu=words]', '\n'.join(WORDS))
+    page.click('[data-action=tu-done]'); page.fill('[data-tu=goal]', 'parler de son travail à un collègue'); 
     for part in ('Copie', 'dans ton IA', 'Colle ici'): page.click('[data-action=tu-done]'); go(page, part)
     page.evaluate(PASTE, ANSWER); page.wait_for_selector('.tugot'); until(page, f"{S}.tuto.deckId !== ''")
     assert page.evaluate(f"{DECK}.cards.filter(c => c.sheet).length") == 7 and page.evaluate(f"{DECK}.cards.filter(c => c.draw).length") == 7
-    page.click('.tuacts [data-action=tu-done]'); go(page, 'Relis'); page.click('[data-action=tu-done]'); go(page, 'images')
+    page.click('.tuacts [data-action=tu-done]'); go(page, 'Relis'); page.click('[data-action=tu-done]'); go(page, 'scènes'); page.click('[data-action=tu-scskip]'); go(page, 'images')
     page.click('[data-action=tu-pick][data-v=ai]'); go(page, 'Change les mots')
 
     # ---- 1. Les mots à dessiner.

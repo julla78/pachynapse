@@ -32,6 +32,8 @@ Page.click = _next
 AUTO_REVEAL = """(() => { const go = () => { const b = document.querySelector('.gate [data-action=reveal]'); if (b) b.click(); };
   new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""
 
+# 5. Depuis le 24 décembre 2026, un paquet sans jours conseillés demande son délai à la première séance : AUTO_WORD choisit les
+#    séances libres. nv_test.py vérifie cet écran.
 # 4. Depuis le 15 décembre 2026, la fiche de découverte montre le sens d'abord, puis le mot au toucher de « Voir le mot ».
 #    Les parcours écrits avant cette date visent la fiche entière : AUTO_WORD touche ce bouton dès qu'il paraît.
 #    gt_test.py vérifie les deux temps eux-mêmes.
@@ -39,5 +41,5 @@ AUTO_REVEAL = """(() => { const go = () => { const b = document.querySelector('.
 #    sc_test.py vérifie les scènes elles-mêmes.
 #    Depuis le 16 décembre 2026, une scène lue un autre jour peut revenir en tête de séance avec des trous (lot « Scène à
 #    trous ») : AUTO_WORD la remet à plus tard. st_test.py vérifie la scène à trous elle-même.
-AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]') || document.querySelector('.scene [data-action=scene-next]') || document.querySelector('.gaps [data-action=gap-later]'); if (b) b.click(); };
+AUTO_WORD = """(() => { const go = () => { const b = document.querySelector('.intro [data-action=showword]') || document.querySelector('.scene [data-action=scene-next]') || document.querySelector('.gaps [data-action=gap-later]') || document.querySelector('[data-action=delay-free]'); if (b) b.click(); };
   new MutationObserver(() => setTimeout(go, 0)).observe(document, { childList: true, subtree: true }); })();"""

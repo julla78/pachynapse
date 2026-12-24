@@ -66,7 +66,76 @@ Laisse blanches les cases vides.
 ${boards}`;
 }
 
-export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20, words = '', grid = '3x3', examples = 4, langs = '' }) {
+// ---------- Objectif (24 décembre 2026) ----------
+// Ce que l'enseignant a décidé : ce que les étudiants devront savoir FAIRE, avec qui, où, et les limites du vocabulaire.
+export const BELOW = { A1: 'A1', A2: 'A1', B1: 'A2', B2: 'B1', C1: 'B2', C2: 'C1' };
+export const VARIETIES = { en: ['', 'uk', 'us', 'au', 'ca', 'ie'], es: ['', 'es', 'la'], fr: ['', 'fr', 'ca', 'be'] };
+const VAR_NAME = { uk: 'britannique', us: 'américain', au: 'australien', ca: 'canadien', ie: 'irlandais', es: "d'Espagne", la: "d'Amérique latine", fr: 'de France', be: 'de Belgique' };
+const WHO = { univ: "Étudiants d'université, jeunes adultes, francophones ou vivant en France.", adult: 'Adultes en formation, francophones ou vivant en France.', teen: 'Adolescents, francophones ou vivant en France.', child: 'Enfants, francophones ou vivant en France : situations et mots de leur âge.' };
+export const BRIEF = { who: Object.keys(WHO), kind: ['voc', 'acts', 'both'], need: ['base', 'deep'], spec: ['general', 'work', 'expert'] };
+const flatText = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029`]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+export function briefLines(b, { lang, level }) {
+  const goal = flatText(b?.goal, 400); if (!goal) return null;
+  const L = NAMES[lang] || lang, one = (v, list) => (list.includes(v) ? v : list[0]), kind = one(b.kind, BRIEF.kind), need = one(b.need, BRIEF.need), spec = one(b.spec, BRIEF.spec), v = (VARIETIES[lang] || []).includes(b.variety) && b.variety ? VAR_NAME[b.variety] : '';
+  const acts = lang === 'en' ? '« Nice to meet you. » à la première rencontre, « Nice meeting you. » en se quittant' : lang === 'es' ? '« Encantado de conocerte. » à la première rencontre, « Me ha gustado conocerte. » en se quittant' : '« Enchanté. » à la première rencontre, « Ravi de vous avoir rencontré. » en se quittant';
+  const lines = [`À la fin, les étudiants doivent pouvoir : ${goal}${/[.!?]$/.test(goal) ? '' : '.'} Choisis et illustre chaque mot en fonction de cet objectif, pas du titre seul.`];
+  const ctx = flatText(b.ctx, 200); if (ctx) lines.push(`Situation précise (où, avec qui, pour quoi faire) : ${ctx}. Les phrases d'exemple se passent là.`);
+  if (kind === 'acts') lines.push(`Ce paquet apprend des ACTES DE PAROLE, ce que l'on dit pour agir dans une conversation. Chaque fiche est une phrase entière, prête à dire ("pos" : "formule"), et son champ "situation" est toujours rempli : qui parle, à qui, à quel moment. Couvre toutes les étapes utiles de l'échange (ouvrir, demander, confirmer, faire répéter, réagir, remercier, conclure), avec plusieurs phrases par étape. Distingue celles que l'on confond (${acts}).`);
+  if (kind === 'both') lines.push(`Ce paquet mêle du vocabulaire et des ACTES DE PAROLE. Environ un tiers des fiches sont des phrases entières, prêtes à dire ("pos" : "formule", champ "situation" toujours rempli : qui parle, à qui, à quel moment). Distingue celles que l'on confond (${acts}).`);
+  lines.push(need === 'base' ? "Besoin : l'essentiel, pour se débrouiller tout de suite. Rien de décoratif." : 'Besoin : approfondir. Les nuances entre termes proches comptent : chaque définition dit ce qui les distingue.');
+  lines.push(spec === 'general' ? 'Spécialisation : langue générale, sans terme de spécialiste.' : spec === 'work' ? "Spécialisation : langue professionnelle courante du domaine, celle qu'un collègue d'un autre service comprend." : "Spécialisation : langue de spécialiste, précise. Chaque terme existe avec CE sens dans les ouvrages, normes ou articles du domaine ; si tu n'en es pas certain, écris-le dans \"doubt\".");
+  lines.push(b.jargon ? 'Le jargon du métier est bienvenu quand les professionnels le disent vraiment ("register" : "jargon").' : 'Pas de jargon : choisis le mot que tout le monde comprend dans cette situation.');
+  if (lang !== 'fr') lines.push(b.clear ? 'Les mots transparents pour un francophone sont acceptés.' : `N'écris pas de fiche pour un mot qu'un francophone comprend déjà parce que le français l'emploie tel quel avec le même sens${lang === 'en' ? ' (en informatique : cloud, backend, API, sprint, dashboard, firewall)' : ''}, sauf s'il est dans la liste imposée.`);
+  lines.push(v ? `Variété : ${L} ${v}. Quand un mot se dit autrement ailleurs, écris l'autre mot dans "doubt" seulement si tu hésites ; sinon, précise le pays entre parenthèses dans la définition.` : `Variété : ${L} compris partout. Un mot propre à un pays porte ce pays entre parenthèses dans sa définition.`);
+  const like = flatText(b.like, 300); if (like) lines.push(`Exemples de ce que l'enseignant veut : ${like}. Reste dans cet esprit.`);
+  const avoid = flatText(b.avoid, 300); if (avoid) lines.push(`À éviter : ${avoid}.`);
+  return { who: WHO[one(b.who, BRIEF.who)], acts: kind === 'acts', text: lines.map(x => '- ' + x).join('\n') };
+}
+// Une définition aide, ou elle freine (24 décembre 2026) : la langue du niveau juste en dessous du mot, une situation concrète, et des
+// mots à soi. Une définition au-dessus du niveau du lecteur, ou vague, ajoute un second mot à comprendre au lieu d'expliquer le premier.
+function defLevel(level, lang) {
+  const ex = lang === 'en' ? '« to be concerned with the organisation of something » est vague ; « to choose the date, the place and the people for an event » se comprend' : lang === 'es' ? '« relativo a la organización de algo » est vague ; « elegir el día, el lugar y las personas para una fiesta » se comprend' : '« relatif à l\'organisation de quelque chose » est vague ; « choisir le jour, le lieu et les invités d\'une fête » se comprend';
+  return `Langue de la définition : ${level === 'A1' ? 'niveau A1, avec les mots les plus simples et les plus fréquents' : `niveau ${BELOW[level] || 'A2'}, juste en dessous du mot`}. AUCUN mot de la définition n'est plus difficile que le mot expliqué. Elle est concrète : elle dit qui fait quoi, ou dans quelle situation on emploie le mot (${ex}). Jamais un seul synonyme, jamais « relatif à », « le fait de » ou « une sorte de » sans dire ce qui le distingue. Écris-la avec TES PROPRES mots : ne recopie et ne paraphrase de près aucun dictionnaire ni aucun manuel. Contrôle : un étudiant qui ne connaît pas le mot peut, avec cette seule définition, donner un exemple juste.`;
+}
+
+// Règles des scènes : les mêmes quand elles sont demandées avec les fiches ou, dans le pas à pas, une fois les fiches validées.
+const sceneMarks = lang => (lang === 'en' ? { a: '« [a coffee] »', b: '« [orders|to order] », « [coffees|a coffee] »' } : lang === 'es' ? { a: '« [un café] »', b: '« [pide|pedir] », « [los cafés|un café] »' } : { a: '« [un café] »', b: '« [commande|commander] », « [les cafés|un café] »' });
+function sceneRules({ lang, level, n, target }) {
+  const SM = sceneMarks(lang), SL = level === 'A1' ? [90, 120, 4, 5] : level === 'A2' ? [100, 140, 5, 6] : [120, 170, 6, 8];
+  const nScenes = Math.max(1, Math.ceil(n / SL[3])), short = ['A1', 'A2'].includes(level);
+  return `SCÈNES ("scenes")
+Après la dernière fiche, écris "scenes" : environ ${nScenes} scènes en ${target}, où reviennent les mots du paquet. L'étudiant lit une scène une fois qu'il a découvert tous ses mots, et touche un mot pour revoir sa fiche. Un autre jour, la même scène revient avec des trous à la place des mots du paquet : il doit pouvoir les retrouver grâce au texte.
+1. Chaque scène fait ${SL[0]} à ${SL[1]} mots et reprend ${SL[2]} à ${SL[3]} mots du paquet : au plus UN mot du paquet pour 20 mots de texte. Chaque mot du paquet apparaît dans au moins une scène.
+2. ${short ? 'Des phrases courtes' : 'Des phrases de longueur variée'}, aux temps du niveau ${level}.
+2b. Autour de chaque mot du paquet, la phrase ou la phrase voisine donne un indice clair (une cause, une conséquence, un contraire, un geste, un lieu), pour qu'un lecteur puisse deviner le mot s'il était effacé. Un seul mot du paquet par phrase.
+2c. Un mot du paquet n'apparaît qu'une fois dans sa scène, entre crochets : jamais une deuxième fois sans crochets, ni sous une forme de la même famille. Dans une même scène, deux mots du paquet de même sens (« la note », « l'addition ») ne vont que dans un dialogue où un personnage qui apprend la langue demande le sens de l'un : le mot qu'on lui DONNE s'écrit avec un signe égal, [=la note], et n'est jamais effacé ; l'autre s'écrit entre crochets normaux (« Je ne connais pas ce mot. C'est comme [l'addition] ? »). Un personnage étranger qui apprend la langue peut aussi apparaître dans d'autres scènes : il pose les questions que se pose l'étudiant.
+3. En dehors des mots du paquet, seulement des mots très courants d'un niveau INFÉRIEUR à ${level === 'A1' ? 'la moyenne du A1' : level}${level === 'A1' ? '' : ` (${BELOW[level]} ou moins)`} : les mots du paquet sont déjà les seuls mots difficiles du texte, tous les autres doivent être connus. Pas de mot rare, pas d'expression imagée qui ne soit pas dans la liste.
+4. Une petite histoire suivie, tirée de la vie d'étudiants : les mêmes deux ou trois personnages d'une scène à l'autre, avec des prénoms courts. Chaque phrase est celle qu'un locuteur natif dirait vraiment, grammaticalement irréprochable.
+5. Une vraie petite histoire, avec des actions : ni liste de mots, ni phrases sans lien entre elles.
+6. Marques : entoure chaque mot du paquet de crochets, tel qu'il apparaît dans la scène, avec son article s'il en a un : ${SM.a}. Si la forme n'est pas exactement le "word" de sa fiche (verbe conjugué, pluriel, féminin, autre article), écris la forme, une barre verticale, puis le "word" EXACT de la fiche : ${SM.b}. Ne mets entre crochets que des mots du paquet.
+7. Chaque scène est une seule chaîne de texte, sans retour à la ligne et sans guillemet droit.`;
+}
+// Demande des scènes (24 décembre 2026) : écrite d'après les fiches VALIDÉES, avec la liste exacte des mots. « only » : les mots absents.
+export function buildSceneRequest({ lang = 'fr', level = 'B1', name = '', goal = '', cards = [], only = null }) {
+  const target = NAMES[lang] || lang, clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const list = (only || cards).slice(0, 500).map(c => `- ${clip(c.word, 120)}${c.definition ? ` : ${clip(c.definition, 200)}` : ''}`); if (!list.length) return '';
+  return `${SOLO_HEAD} Écris du texte, directement dans la conversation, sans outil ni question.
+
+Écris de courtes histoires en ${target} pour des étudiants de niveau ${level} du CECRL qui apprennent les mots ci-dessous dans l'application Pachynapse.
+Paquet : ${clip(name, 80)}.${goal ? ` Objectif : ${clip(goal, 400)}` : ''}
+
+LES MOTS (${list.length}), écrits exactement comme sur leurs fiches :
+${list.join('\n')}
+
+${sceneRules({ lang, level, n: list.length, target }).replace('Après la dernière fiche, écris "scenes" : environ', 'Écris environ').replace(goal ? "tirée de la vie d'étudiants" : '\u0000', "située dans le contexte de l'objectif")}
+
+AVANT DE RÉPONDRE, vérifie sans l'écrire : chaque mot de la liste est entre crochets dans au moins une scène ; après chaque barre verticale, le mot est recopié à l'identique depuis la liste ; aucune scène ne contient plus d'un mot de la liste pour 20 mots.
+
+RÉPONSE ATTENDUE : un seul bloc de code JSON, sans rien autour :
+{"scenes":["première scène","deuxième scène"]}`;
+}
+
+export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20, words = '', grid = '3x3', examples = 4, langs = '', brief = null, extra = 0, scenes = true }) {
   // Nombre de phrases d'exemple par fiche, choisi par l'enseignant : de deux à cinq, quatre par défaut. C'est un nombre exact.
   // Deux au moins : l'appli montre d'abord la première phrase, toujours la même, puis fait tourner les autres.
   const nEx = Math.min(5, Math.max(2, Math.round(+examples) || 4)), numEx = ['', 'une', 'deux', 'trois', 'quatre', 'cinq'][nEx];
@@ -74,7 +143,7 @@ export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20
   const target = NAMES[lang] || lang, tr = TRANSLATIONS[lang] || ['fr'], W = WRITING[level] || WRITING.A2, G = gridOf(grid);
   const de = /^[aeiouh]/.test(target) ? "d'" : 'de ';
   const list = words.trim().split(/\n+/).map(w => w.trim()).filter(Boolean);
-  const n = list.length || count, sitLang = ['B2', 'C1', 'C2'].includes(level) ? target : 'français';
+  const more = list.length ? Math.min(200, Math.max(0, Math.round(+extra) || 0)) : 0, n = list.length ? list.length + more : count, B = briefLines(brief, { lang, level }), sitLang = ['B2', 'C1', 'C2'].includes(level) ? target : 'français';
   const theme = topic.trim() || '(à préciser)', title = JSON.stringify(`${topic.trim() || 'Thème'} (${level})`).slice(1, -1);      // le titre entre dans un modèle JSON : guillemets et barres obliques inverses y sont échappés
   const trJson = tr.length ? '{' + tr.map(k => `"${k}":""`).join(',') + '}' : '{}';
   const gendered = lang === 'fr' || lang === 'es';      // langues où le genre d'un nom compte dans les exercices
@@ -125,7 +194,7 @@ export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20
   };
   const FX = Object.hasOwn(FFX, lang) ? FFX[lang] : FFX.fr;
   const FRIEND = `- "falseFriend" : [], sauf si le mot RESSEMBLE à un mot d'une langue que des étudiants peuvent parler, ici ${trapList}, sans avoir toujours le même sens. Écris alors une liste, avec un objet par langue concernée. Deux cas. (1) FAUX AMI sûr et connu, les deux mots n'ont jamais le même sens : "lang", le code de la langue ; "word", le mot qui ressemble, écrit dans cette langue ; "right", le mot ${target} qui dit ce que ce mot veut dire. Exemple pour ${FX[0]} : [${FX[1]}]. (2) MOTS À NE PAS CONFONDRE, les deux mots ont le même sens dans un cas seulement : "lang", "word", "partial":true, puis "same", le mot de la fiche dans le sens commun aux deux mots, avec une précision entre parenthèses si elle aide ; "other", le mot de la fiche dans son autre sens, avec une précision entre parenthèses ; "alt", le mot de l'autre langue pour cet autre sens. Exemple pour ${FX[2]} : [${FX[3]}]. Dans ce second cas, le mot n'est PAS un faux ami : ne l'écris nulle part. Un mot transparent, qui a le même sens dans les deux langues, garde []. N'écris une note que si un étudiant de niveau ${level} peut VRAIMENT confondre les deux mots : ils se ressemblent assez, à l'écrit ou à l'oral, pour qu'il donne à l'un le sens de l'autre. Une ressemblance lointaine, ou un mot rare qu'il ne connaît sans doute pas dans sa propre langue, garde []. Si le mot "right" est au-dessus du niveau ${level}, garde la note et dis-le dans "doubt" : l'enseignant décidera. Ne signale que ce qu'un dictionnaire bilingue confirme : une note inventée apprendrait une chose fausse. Dans le doute, écris [] et dis-le dans "doubt". L'enseignant confirmera chaque note dans l'application : tant qu'il ne l'a pas fait, les étudiants ne la voient pas. N'écris donc jamais de champ "checked".`;
-  const shape = `{"pachynapse":1,"name":"${title}","lang":"${lang}","level":"${level}","grid":"${grid}","cards":[\n{"word":"","definition":"","translations":${trJson},"pos":""${gendered ? ',"gender":""' : ''},"examples":[${exShape}],"situation":"","distractors":["","",""],"theme":"","register":"","family":"","ipa":"","image":"","image2":"","draw":"","literal":false,"falseFriend":[],"doubt":""}\n],"scenes":["",""]}`;
+  const shape = `{"pachynapse":1,"name":"${title}","lang":"${lang}","level":"${level}","grid":"${grid}","cards":[\n{"word":"","definition":"","translations":${trJson},"pos":""${gendered ? ',"gender":""' : ''},"examples":[${exShape}],"situation":"","distractors":["","",""],"theme":"","register":"","family":"","ipa":"","image":"","image2":"","draw":"","literal":false,"falseFriend":[],"doubt":""}\n]${scenes ? ',"scenes":["",""]' : ''}}`;
   // Demande autonome : le prompt doit donner le même travail quel que soit le compte où il est collé. Certains comptes ont une
   // mémoire, des instructions, un projet ou des « skills » personnels qui se déclenchent sur une demande de conception et font
   // consulter un référentiel que les autres enseignants n'ont pas. Le prompt les écarte.
@@ -138,16 +207,19 @@ export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20
 Tu es enseignant ${de}${target} langue étrangère à l'université et concepteur de tests de langue. Crée un paquet de ${n} fiches de vocabulaire pour l'application Pachynapse.
 
 PUBLIC
-Étudiants d'université, jeunes adultes, francophones ou vivant en France. Niveau ${level} du CECRL.
-
+${B ? B.who : "Étudiants d'université, jeunes adultes, francophones ou vivant en France."} Niveau ${level} du CECRL.
+${B ? `
+OBJECTIF
+${B.text}
+` : ''}
 CONTENU
-Thème : ${theme}.
-${list.length ? `Mots imposés, dans cet ordre :\n${list.map(w => '- ' + w).join('\n')}` : `Choisis ${n} mots ou expressions utiles pour ce thème à ce niveau : ${W.words}. Mélange noms, verbes, adjectifs et expressions.`}
+${B ? 'Titre du paquet' : 'Thème'} : ${theme}.
+${list.length ? `Mots imposés, dans cet ordre :\n${list.map(w => '- ' + w).join('\n')}${more ? `\nCette liste est à COMPLÉTER : après ces mots, ajoute ${more} mots ou expressions du même type, que l'objectif rend nécessaires et qui n'y sont pas.` : ''}` : `Choisis ${n} mots ou expressions utiles pour ce thème à ce niveau : ${W.words}. ${B?.acts ? '' : `Mélange noms, verbes, adjectifs et expressions.`} Aucune fiche seule dans sa catégorie : trois ou quatre fiches au moins par catégorie employée ("pos"), sinon range l'idée sous une autre forme. L'application ne propose ensemble que des mots de même catégorie.`}
 ORDRE DES FICHES : ${list.length ? `les fiches du paquet suivent exactement l'ordre de la liste ci-dessus. Ne la trie pas, ne la regroupe pas par catégorie ou par thème, ne déplace aucun mot.` : `tous les mots choisis sont utiles et fréquents dans ce domaine : écarte un mot rare ou anecdotique au lieu de le ranger à la fin. Commence par ceux dont l'étudiant a besoin en premier, sans les regrouper par catégorie.`} L'application fait découvrir les mots dans l'ordre du paquet : c'est l'ordre de priorité de l'enseignant.
 
 CHAQUE FICHE
 - "word" : le mot ou l'expression en ${target}, à la forme du dictionnaire, avec son article indéfini si c'est un nom.${holdRule}${gendered ? ` Un nom ou un adjectif qui change de forme au féminin s'écrit avec ses deux formes, masculin d'abord, séparées par une barre oblique entourée d'espaces : ${lang === 'es' ? '« un camarero / una camarera », « caro / cara »' : '« un serveur / une serveuse », « cher / chère »'}. L'application n'en demandera jamais qu'une à la fois, en disant laquelle. N'emploie cette barre pour rien d'autre : deux synonymes font deux fiches.` : ''}
-- "definition" : en ${target}. ${W.def[0].toUpperCase() + W.def.slice(1)}. Elle ne contient ni le mot, ni un mot de sa famille, ni aucun autre mot de la liste (même pas le mot d'une fiche de sens proche) ; pour une expression ou un proverbe, elle n'en reprend aucun mot plein (nom, verbe, adjectif, adverbe). Elle ne convient qu'à CE mot : aucune autre fiche du paquet ne pourrait porter la même définition. Pour deux mots proches (${twinsEx}), chaque définition dit ce qui distingue le mot de son voisin : qui fait l'action, dans quelle situation, avec quel registre. Toutes les définitions d'une même catégorie ont la même forme (${defForm}), pour qu'aucune ne se repère à sa tournure.
+- "definition" : en ${target}, écrite pour AIDER l'étudiant à comprendre un mot qu'il ne connaît pas. ${W.def[0].toUpperCase() + W.def.slice(1)}. ${defLevel(level, lang)} Elle ne contient ni le mot, ni un mot de sa famille, ni aucun autre mot de la liste (même pas le mot d'une fiche de sens proche) ; pour une expression ou un proverbe, elle n'en reprend aucun mot plein (nom, verbe, adjectif, adverbe). Elle ne convient qu'à CE mot : aucune autre fiche du paquet ne pourrait porter la même définition. Pour deux mots proches (${twinsEx}), chaque définition dit ce qui distingue le mot de son voisin : qui fait l'action, dans quelle situation, avec quel registre. Toutes les définitions d'une même catégorie ont la même forme (${defForm}), pour qu'aucune ne se repère à sa tournure.
 - "translations" : ${tr.length ? 'la traduction en ' + tr.map(k => NAMES[k]).join(' et en ') + ', telle qu\'un dictionnaire la donnerait, avec l\'article si le mot en a un.' + ` Elle convient au THÈME du paquet et au sens de la fiche : parmi les traductions du dictionnaire, choisis celle que l'on emploie pour ce thème (${trTheme}). Deux fiches du paquet n'ont JAMAIS la même traduction. Pour deux mots de sens proche, ajoute entre parenthèses ce qui les sépare VRAIMENT dans l'usage, sans écrire le mot ${target} : le pays, le registre, ou ce à quoi le mot s'applique (${trTwins}). N'invente jamais une différence pour séparer deux mots : si tu n'es pas sûr de ce qui les sépare, écris la précision la plus probable et dis-le dans "doubt", en nommant les deux mots.` : 'laisse {} : ce paquet est tout en français.'}
 - "pos" : OBLIGATOIRE, jamais vide. La catégorie du mot, écrite exactement comme l'un de ces noms, en français, quelle que soit la langue du paquet : ${kindList}. Une locution verbale (« avoir du travail ») est un verbe, un nom précédé de son article est un nom.${kindRules} Des mots grammaticaux que l'étudiant doit choisir l'un contre l'autre parce qu'ils occupent la même place dans la phrase reçoivent la même catégorie : ${slotEx} sont tous rangés dans « préposition ». L'application ne devine jamais la catégorie et ne propose jamais ensemble deux mots de catégories différentes : une fiche sans "pos", ou presque seule de sa catégorie, n'a aucune question à choix : l'étudiant l'écrit. ${list.length ? "Ne retire et n'ajoute aucun mot à la liste de l'enseignant pour cette raison, et ne change pas une catégorie juste pour l'atteindre : la catégorie exacte passe avant." : 'Quand tu choisis toi-même les mots, vise au moins quatre fiches par catégorie.'}
 ${gendered ? `- "gender" : OBLIGATOIRE pour tout nom, jamais vide : "m", "f", ou "mf" si le nom a les deux genres sans changer de forme. Donne-le aussi, et surtout, quand l'article ne le montre pas (« l' », « les », « des ») : vérifie-le, ne le déduis pas de la terminaison. Pour les autres catégories, écris "".
@@ -218,7 +290,7 @@ RÈGLES ÉLIMINATOIRES
 Une fiche qui enfreint une seule de ces règles ne doit pas être livrée : corrige-la d'abord.
 A. "pos" est rempli${gendered ? ', et "gender" aussi pour chaque nom' : ''}.
 B. La définition, lue seule, ne désigne qu'un mot du paquet. L'application la montre seule, sans le mot ni phrase d'exemple, chaque fois que l'étudiant doit écrire le mot de tête (première question, preuve d'un mot qu'il dit déjà savoir, mot redemandé le jour même) : si elle convient à deux mots, une bonne réponse sera comptée fausse.
-C. Dans la PREMIÈRE phrase d'exemple, aucun autre mot du paquet ni aucun mot piège ne peut remplacer le mot entre crochets : une seule bonne réponse.
+C. Dans la PREMIÈRE phrase d'exemple, aucun autre mot du paquet ni aucun mot piège ne peut remplacer le mot entre crochets : une seule bonne réponse. Les autres phrases aussi portent un indice : aucun autre mot du paquet n'y convient.
 D. Chaque mot piège a la même catégorie${gendered ? ', le même genre' : ''}, le même nombre, le même nombre de mots et le même début (voyelle ou consonne) que le mot entre crochets : rien ne s'élimine par la grammaire, l'orthographe, la majuscule ou la longueur.
 E. Chaque phrase est celle qu'une personne dirait vraiment.
 F. Tout doute est écrit dans "doubt".
@@ -271,23 +343,7 @@ Rédige directement le paquet, sans tableau préalable et sans attendre d'accord
   // Scènes (décision du 15 décembre 2026) : de courts textes suivis, lus par l'étudiant APRÈS la découverte de leurs mots.
   // Un texte n'est compris sans aide que si l'on en connaît presque tous les mots (Hu et Nation, 2000) : hors du paquet,
   // seulement des mots très courants. Les marques relient chaque mot à sa fiche (deck.js, sceneParts).
-  const SM = lang === 'en' ? { a: '« [a coffee] »', b: '« [orders|to order] », « [coffees|a coffee] »' } : lang === 'es' ? { a: '« [un café] »', b: '« [pide|pedir] », « [los cafés|un café] »' } : { a: '« [un café] »', b: '« [commande|commander] », « [les cafés|un café] »' };
-  // Décision du 16 décembre 2026 : des scènes plus longues, un mot du paquet pour 20 mots au moins. La même scène revient un autre
-  // jour avec des trous à la place de ces mots : il faut assez de texte autour pour comprendre, et pour deviner le mot (Hu et Nation,
-  // 2000 ; un contexte riche en indices fait mieux retenir le sens, Webb, 2008). Longueurs et nombre de mots par niveau : choix pratique.
-  const SL = level === 'A1' ? [90, 120, 4, 5] : level === 'A2' ? [100, 140, 5, 6] : [120, 170, 6, 8];
-  const nScenes = Math.max(1, Math.ceil(n / SL[3])), short = ['A1', 'A2'].includes(level);
-  const SCENES = `SCÈNES ("scenes")
-Après la dernière fiche, écris "scenes" : environ ${nScenes} scènes en ${target}, où reviennent les mots du paquet. L'étudiant lit une scène une fois qu'il a découvert tous ses mots, et touche un mot pour revoir sa fiche. Un autre jour, la même scène revient avec des trous à la place des mots du paquet : il doit pouvoir les retrouver grâce au texte.
-1. Chaque scène fait ${SL[0]} à ${SL[1]} mots et reprend ${SL[2]} à ${SL[3]} mots du paquet : au plus UN mot du paquet pour 20 mots de texte. Chaque mot du paquet apparaît dans au moins une scène.
-2. ${short ? 'Des phrases courtes' : 'Des phrases de longueur variée'}, aux temps du niveau ${level}.
-2b. Autour de chaque mot du paquet, la phrase ou la phrase voisine donne un indice clair (une cause, une conséquence, un contraire, un geste, un lieu), pour qu'un lecteur puisse deviner le mot s'il était effacé. Un seul mot du paquet par phrase.
-2c. Un mot du paquet n'apparaît qu'une fois dans sa scène, entre crochets : jamais une deuxième fois sans crochets, ni sous une forme de la même famille. Dans une même scène, deux mots du paquet de même sens (« la note », « l'addition ») ne vont que dans un dialogue où un personnage qui apprend la langue demande le sens de l'un : le mot qu'on lui DONNE s'écrit avec un signe égal, [=la note], et n'est jamais effacé ; l'autre s'écrit entre crochets normaux (« Je ne connais pas ce mot. C'est comme [l'addition] ? »). Un personnage étranger qui apprend la langue peut aussi apparaître dans d'autres scènes : il pose les questions que se pose l'étudiant.
-3. En dehors des mots du paquet, seulement des mots très courants qu'un étudiant de niveau ${level} connaît déjà : il doit comprendre presque tout sans aide (au moins 95 mots sur 100). Pas de mot rare.
-4. Une petite histoire suivie, tirée de la vie d'étudiants : les mêmes deux ou trois personnages d'une scène à l'autre, avec des prénoms courts. Chaque phrase est celle qu'un locuteur natif dirait vraiment, grammaticalement irréprochable.
-5. Une vraie petite histoire, avec des actions : ni liste de mots, ni phrases sans lien entre elles.
-6. Marques : entoure chaque mot du paquet de crochets, tel qu'il apparaît dans la scène, avec son article s'il en a un : ${SM.a}. Si la forme n'est pas exactement le "word" de sa fiche (verbe conjugué, pluriel, féminin, autre article), écris la forme, une barre verticale, puis le "word" EXACT de la fiche : ${SM.b}. Ne mets entre crochets que des mots du paquet.
-7. Chaque scène est une seule chaîne de texte, sans retour à la ligne et sans guillemet droit.
+  const SM = sceneMarks(lang), SCENES = sceneRules({ lang, level, n, target }) + `
 Si le paquet est livré en plusieurs blocs, écris "scenes" dans le DERNIER bloc seulement ; dans les autres, écris "scenes":[].`;
   return {
     // Demande 1 : les fiches seules, en texte, dans la conversation. L'enseignant colle la réponse dans Pachynapse.
@@ -300,9 +356,9 @@ ${LITERAL}
 ${steps}
 
 ${rules}
-
+${scenes ? `
 ${SCENES}
-
+` : ''}
 RÉPONSE ATTENDUE
 Le paquet seul, dans UN SEUL bloc de code, en JSON valide, une fiche par ligne, exactement sous cette forme :
 ${shape}
@@ -318,7 +374,7 @@ Pour chaque fiche, vérifie et corrige :
 2 ter. Aucune fiche ne donne la réponse d'une autre : dans chaque fiche, une phrase au moins (de préférence la première) ne contient aucun AUTRE mot du paquet, et la définition n'en contient aucun, sauf si elle devenait plus difficile que le mot. Réécris ce qui ne convient pas, sans jamais sacrifier le naturel.
 2 quater. Mots qui ressemblent : garde un objet de "falseFriend" seulement si un dictionnaire bilingue le confirme (le mot "word" existe dans la langue indiquée ; "right", ou "same", "other" et "alt", sont justes) ; sinon retire-le. N'en ajoute que de sûrs, et n'appelle jamais « faux ami » un mot dont un sens est commun aux deux langues. Retire une note dont les deux mots se ressemblent trop peu pour qu'un étudiant de niveau ${level} les confonde vraiment. Si "right" est au-dessus du niveau ${level}, garde la note et dis-le dans "doubt".${tr.length ? `
 2 quinquies. Chaque traduction se dit bien pour le thème du paquet, et deux fiches n'ont jamais la même : pour deux mots proches, la précision entre parenthèses dit un vrai usage (${trTwins}), jamais une différence inventée.` : ''}
-3. La définition respecte ce format : ${W.def}. Elle ne contient ni le mot ni un mot de sa famille ; pour une expression ou un proverbe, elle n'en reprend aucun mot plein (nom, verbe, adjectif, adverbe). Lue seule, elle ne désigne qu'un mot du paquet (l'application la montre seule quand l'étudiant doit écrire le mot de tête) : si elle convient aussi à un autre (${twinsEx}), réécris-la pour dire ce qui les distingue, et donne aux deux fiches la même "family".
+3. La définition respecte ce format : ${W.def}. ${defLevel(level, lang)} Elle ne contient ni le mot ni un mot de sa famille ; pour une expression ou un proverbe, elle n'en reprend aucun mot plein (nom, verbe, adjectif, adverbe). Lue seule, elle ne désigne qu'un mot du paquet (l'application la montre seule quand l'étudiant doit écrire le mot de tête) : si elle convient aussi à un autre (${twinsEx}), réécris-la pour dire ce qui les distingue, et donne aux deux fiches la même "family".
 3 bis. Chaque fiche a son "pos", pris dans cette liste et écrit en français : ${kindList}.${lang === 'en' ? ' Deux verbes à particule de même verbe ont la même "family".' : ' Aucune fiche ne porte « modal ».'} Le complément d'un verbe ou d'une expression est écrit par un mot d'attente en toutes lettres (${KX ? KX.who + ', ' + KX.what : '« quelqu\'un », « quelque chose »'}), jamais abrégé. Des mots grammaticaux que l'on choisit l'un contre l'autre (${slotEx}) ont la même catégorie.${gendered ? `
 3 ter. Chaque nom a son "gender" ("m", "f" ou "mf"), vérifié, y compris quand l'article ne le montre pas (« l' », « les », « des »).` : ''}
 4. Une fiche "expression", "proverbe", "formule" ou "mot + préposition" n'a pas de mots pièges : n'en ajoute pas. Pour les autres fiches, aucun des trois mots pièges ne conviendrait dans la première phrase. Chacun est de la même catégorie grammaticale${gendered ? ', du même genre' : ''} et du même thème que le mot, compte le même nombre de mots que lui et commence comme lui (voyelle ou consonne) : un étudiant ne doit pouvoir en écarter aucun par la grammaire, par l'orthographe ou par la longueur.

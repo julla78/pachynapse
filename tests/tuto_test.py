@@ -64,7 +64,7 @@ with sync_playwright() as p:
     assert err.is_visible() and flat(err.inner_text()) == 'Choisis le niveau.' and title(page) == 'Décris ton paquet', 'sans niveau : refus'
     assert page.evaluate("document.activeElement?.dataset.tu") == 'level', 'le champ fautif reçoit le focus'
     page.select_option('[data-tu=lang]', 'en'); page.select_option('[data-tu=level]', 'B1'); assert err.is_hidden()
-    page.click('[data-action=tu-done]'); assert flat(err.inner_text()) == 'Écris le thème.'
+    page.click('[data-action=tu-done]'); assert flat(err.inner_text()) == 'Écris le nom du paquet.'
     page.fill('[data-tu=topic]', 'At the bike shop'); page.fill('[data-tu=words]', 'a flat tyre\nto pump up')
     assert flat(page.inner_text('p[data-tucount]')) == '2 mots'
     page.click('[data-action=tu-done]'); assert 'au moins 3 mots' in flat(err.inner_text())
@@ -74,7 +74,7 @@ with sync_playwright() as p:
     page.click('.tumore summary'); page.select_option('[data-tu=examples]', '2'); assert page.is_visible('[data-exwarn]')
     page.select_option('[data-tu=examples]', '4'); assert page.is_hidden('[data-exwarn]'); assert page.locator('[data-tu=grid] option').count() == 5
     shots(page, 'tuto-1-decrire')
-    page.locator('[data-action=tu-done]').focus(); page.keyboard.press('Enter'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Copie')")      # « C'est fait » au clavier
+    page.locator('[data-action=tu-done]').focus(); page.keyboard.press('Enter'); page.wait_for_selector('[data-tu=goal]'); page.click('[data-action=tu-done]'); assert 'doivent pouvoir faire' in flat(page.inner_text('[data-tuerr]')); shots(page, 'tuto-1b-objectif'); page.fill('[data-tu=goal]', 'réparer un vélo avec un collègue'); page.locator('[data-action=tu-done]').focus(); page.keyboard.press('Enter'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Copie')")      # « C'est fait » au clavier
 
     # ---- 2. Copier la Demande 1.
     assert on_title(page) and 'geste 1 sur 2' in flat(page.inner_text('.tuwhere')) and flat(page.inner_text('.tufrise li.done')) == '✓ Décris (faite)'
@@ -113,7 +113,7 @@ with sync_playwright() as p:
     page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Colle ici')")
 
     # ---- 4. La réponse de l'IA.
-    assert 'geste 1 sur 3' in flat(page.inner_text('.tuwhere')); n0 = page.evaluate(f"{S}.decks.length")
+    assert 'geste 1 sur 5' in flat(page.inner_text('.tuwhere')); n0 = page.evaluate(f"{S}.decks.length")
     page.click('[data-action=tu-read]'); page.wait_for_selector('.tubad'); assert "Colle d'abord la réponse" in flat(page.inner_text('.tubad'))
     page.evaluate(PASTE, 'Bonjour ! Je ne peux pas écrire ces fiches aujourd’hui. { pas du JSON }'); page.wait_for_selector('.tubad')      # réponse illisible
     assert 'Je ne trouve pas de fiches' in flat(page.inner_text('.tubad')) and page.evaluate(f"{S}.decks.length") == n0 and page.locator('.tubad [data-case=notcards]').count() == 1
@@ -174,7 +174,7 @@ with sync_playwright() as p:
     # Le contrôle ouvert depuis « Mes paquets » ne ramène pas au pas à pas ; « Reprendre » retrouve l'écran quitté.
     assert controle(page, 'At the bike shop') == after and links() == [('← Mes paquets', 'teacher')] and page.evaluate(f"{S}.auditBack") is None, links()
     retour(page); assert 'étape 3 sur 4' in flat(page.inner_text('.turesume')); page.click('[data-action=tuto-open]'); page.wait_for_selector('.tucard h1'); assert title(page) == 'Relis ton paquet' and tunums() == after
-    page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('images')")
+    page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('scènes')"); page.click('[data-action=tu-scskip]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('images')")
 
     # ---- 6. Images : trois choix.
     assert page.locator('[data-action=tu-pick]').count() == 3 and page.locator('.tuacts [data-action=tu-done]').count() == 0 and 'Choisis pour continuer.' in flat(page.inner_text('.tuacts'))
@@ -182,7 +182,7 @@ with sync_playwright() as p:
     page.click('[data-action=tu-pick][data-v=own]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('propres images')")      # le choix mène à l'écran d'images du pas à pas, plus à la page « Images »
     assert page.evaluate(f"{S}.view") == 'tuto'; page.click('[data-action=tu-back]'); assert title(page) == 'Veux-tu ajouter des images ?'
     assert page.get_attribute('[data-action=tu-pick][data-v=own]', 'aria-pressed') == 'true' and page.locator('.tuacts [data-action=tu-done]').count() == 1
-    page.click('[data-action=tu-back]'); assert title(page) == 'Relis ton paquet'; page.click('[data-action=tu-done]')
+    page.click('[data-action=tu-back]'); assert title(page) == 'Colle les scènes'; page.click('[data-action=tu-back]'); page.click('[data-action=tu-back]'); assert title(page) == 'Relis ton paquet'; page.click('[data-action=tu-done]'); page.click('[data-action=tu-scskip]')
     page.click('[data-action=tu-pick][data-v=none]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Exporte')")
 
     # ---- 7. Exporter et envoyer.
@@ -221,14 +221,14 @@ with sync_playwright() as p:
     assert page.evaluate(KV, 'tuto') is None and page.locator('.tdeck', has_text='At the bike shop').count() == 1 and 'est prêt' in flat(page.inner_text('.banner.good'))
 
     # ---- 8. Fichier déposé, nom déjà pris, puis collage hostile (autre pas à pas).
-    page.click('[data-action=tuto-start]'); describe(page, 'At the bike shop'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]')
+    page.click('[data-action=tuto-start]'); describe(page, 'At the bike shop'); page.click('[data-action=tu-done]'); page.wait_for_selector('[data-tu=goal]'); page.fill('[data-tu=goal]', 'parler de son travail à un collègue'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]')
     until(page, "document.querySelector('.tucard h1')?.textContent.includes('Colle ici')")
     page.evaluate(DROP, ['image.png', 'x']); page.wait_for_selector('.tubad'); assert 'Ce fichier ne convient pas' in flat(page.inner_text('.tubad'))
     page.evaluate(DROP, ['reponse.md', answer(CARDS)]); page.wait_for_selector('.tugot'); got = flat(page.inner_text('.tugot'))
     assert got.startswith('5 fiches reçues sur 5.') and 'Le nouveau s\'appelle « At the bike shop (2) »' in got, got      # le premier paquet n'est pas écrasé
     assert sorted(x['name'] for x in page.evaluate(KV, 'decks') if x['name'].startswith('At the bike')) == ['At the bike shop', 'At the bike shop (2)']
     page.click('[data-action=tuto-quit]'); page.click('[data-action=tuto-new]'); page.wait_for_timeout(900); page.click('[data-action=tuto-new-yes]'); page.wait_for_selector('[data-tu=topic]')
-    describe(page, 'Hostile'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Colle ici')")
+    describe(page, 'Hostile'); page.click('[data-action=tu-done]'); page.wait_for_selector('[data-tu=goal]'); page.fill('[data-tu=goal]', 'parler de son travail à un collègue'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]'); page.click('[data-action=tu-done]'); until(page, "document.querySelector('.tucard h1')?.textContent.includes('Colle ici')")
     evil = '<img src=x onerror="window.__pwn=1">'
     bad = json.dumps({'__proto__': {'pwn': 1}, 'name': evil, 'lang': evil, 'cards': [{'word': evil + str(i), 'definition': evil, 'translations': {'__proto__': 'x', 'fr': evil}, 'examples': [evil], '__proto__': {'pwn': 1}} for i in range(3)]})
     t0 = time.time(); page.evaluate(PASTE, bad + '\n' + 'x{"a":[' * 10 + 'y' * (4_999_000 - len(bad))); page.wait_for_selector('.tugot, .tubad'); took = time.time() - t0

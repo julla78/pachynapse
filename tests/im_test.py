@@ -109,7 +109,7 @@ with sync_playwright() as p:
     page.select_option('[data-tu=level]', 'A2'); page.fill('[data-tu=topic]', 'Essai'); page.check('[data-tu=has][value="0"]'); page.click('.tumore summary')
     page.fill('[data-tu=langs]', 'anglais, arabe"\n}'); page.dispatch_event('[data-tu=langs]', 'input'); page.wait_for_timeout(200)
     page.locator('[data-tu=langs]').scroll_into_view_if_needed(); page.screenshot(path=f'{out}/im-3-langues.png')
-    page.click('[data-action=tu-done]'); page.wait_for_selector('pre[data-prompt=cards]', state='attached')
+    page.click('[data-action=tu-done]'); page.fill('[data-tu=goal]', 'parler de son travail à un collègue'); page.click('[data-action=tu-done]'); page.wait_for_selector('pre[data-prompt=cards]', state='attached')
     txt = page.locator('pre[data-prompt=cards]').text_content(); assert 'ici anglais, arabe (ce sont les langues de mes étudiants' in txt, txt[:200]
     assert not errs, errs; c.close(); b.close()
 print('parcours « Import » réussi')

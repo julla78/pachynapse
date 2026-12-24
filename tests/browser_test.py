@@ -263,10 +263,10 @@ with sync_playwright() as p:
     page.click('[data-action=tuto-start]'); page.wait_for_selector('[data-tu=level]')
     page.select_option('[data-tu=lang]', 'en'); page.select_option('[data-tu=level]', 'B2')
     page.fill('[data-tu=topic]', 'Job interviews'); page.check('[data-tu=has][value="0"]'); page.fill('[data-tu=count]', '120')
-    page.click('[data-action=tu-done]'); page.wait_for_selector('pre[data-prompt=cards]', state='attached')
+    page.click('[data-action=tu-done]'); page.fill('[data-tu=goal]', 'parler de son travail à un collègue'); page.click('[data-action=tu-done]'); page.wait_for_selector('pre[data-prompt=cards]', state='attached')
     pr = page.locator('pre[data-prompt=cards]').text_content(); assert '120 fiches' in pr
     assert 'niveau B2' in pr and 'Job interviews' in pr and '"lang":"en","level":"B2"' in pr and '"translations":{"fr":""}' in pr, pr[:200]
-    page.click('[data-action=tu-back]'); assert page.input_value('[data-tu=topic]') == 'Job interviews'
+    page.click('[data-action=tu-back]'); page.click('[data-action=tu-back]'); assert page.input_value('[data-tu=topic]') == 'Job interviews'
     page.click('[data-action=tuto-quit]'); page.wait_for_selector('.tdeck')
     page.screenshot(path=f'{out}/teacher.png', full_page=True)
     page.click('details[data-k=tmanual] > summary'); page.wait_for_selector('.models')

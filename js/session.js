@@ -12,8 +12,12 @@ const pick = (a, rnd) => a[Math.floor(rnd() * a.length)];
 // Sens affiché comme question : la définition en langue cible, sinon une traduction.
 export const gloss = (c, help) => c.translations?.[help] || '';
 // Une définition s'affiche avec une majuscule (24 décembre 2026) ; la fiche, elle, n'est pas modifiée (son identifiant en dépend).
-const capDef = s => String(s).replace(/^([«"“(¿¡\s]*)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase());
-export const meaning = (c, help) => (c.definition ? capDef(c.definition) : '') || gloss(c, help) || Object.values(c.translations || {})[0] || '';
+export const capDef = s => String(s).replace(/^([«"“(¿¡\s]*)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase());
+// Sens dans la langue de l'étudiant (24 décembre 2026) : la traduction d'abord, la définition ensuite. Réglé pour toute une séance, et
+// seulement quand chaque fiche du paquet a sa traduction : dans un choix, tous les sens sont alors dans la même langue.
+let ownFirst = false; export const senseFirst = on => { ownFirst = !!on; };
+export const senseOwn = c => ownFirst && !!c.definition;
+export const meaning = (c, help) => (ownFirst && gloss(c, help) ? gloss(c, help) : '') || (c.definition ? capDef(c.definition) : '') || gloss(c, help) || Object.values(c.translations || {})[0] || '';
 
 // Nouvelles fiches du jour. Deux fiches de sens proche ne sont jamais introduites ensemble ;
 // avec un champ « famille » explicite, la suivante attend que la première ait atteint la boîte 3.
@@ -629,6 +633,12 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
       const own = first ? [...new Set((card.distractors || []).map(fit))].filter(w => w && w.toLowerCase() !== first.answer.toLowerCase() && w.trim().split(/\s+/).length === first.answer.trim().split(/\s+/).length && (!tightGap(first, deck.lang) || startOf(w, deck.lang) === startOf(first.answer, deck.lang))).slice(0, lures) : [];
       // « Adjectif ou nom + préposition », expression : aucun choix, même avec des mots pièges écrits pour la fiche. Verbe prépositionnel :
       // un trou qui ne prend que le verbe laisse la préposition dans la phrase, et elle désigne la réponse (« Il ___ des soldes. »).
+      // Après la première réussite, la phrase change (décision du 19 décembre 2026) : revoir le mot dans des phrases variées le fait mieux
+      // retenir que revoir toujours la même (Pagán et Nation, 2019). Les leurres sont alors des mots du paquet déjà découverts.
+      if (own.length && known && box > ANCHOR_BOX && cl && cl !== first && !cl.multi && !bad(idxOf(cl)) && choosable(kindOf(card, deck.lang)) && whole(cl)) {
+        const answer = lowerFirst(cl.answer, card.word), ds = distractors(deck, card, lures, rnd, d => (d.id === card.id ? answer : formFor(answer, d)), prefer, { known, form: true, strict: tightGap(cl, deck.lang), gender: kindOf(card, deck.lang) === 'nom' && genderGap(cl, deck.lang), number: kindOf(card, deck.lang) === 'nom', sense: mean });
+        if (ds.length === lures && ds.every(d => known.has(d.id))) { const a = choice(answer, ds, { cloze: cl }); if (a) return a; }
+      }
       const c = own.length && (!bad(0) || !cl || bad(idxOf(cl))) ? first : cl; if (!c || !choosable(kindOf(card, deck.lang)) || !whole(c)) return null;
       if (c.multi && (!discontinuous || holds)) return null;      // verbe en deux morceaux (« To turn something on », « To turn … on ») : pas de choix, comme avant ; les autres fiches notées en deux morceaux (« Either … or ») gardent le leur
       const answer = lowerFirst(c.answer, card.word), mine = shuffle(own, rnd).map(text => ({ text }));

@@ -2,11 +2,13 @@
 import * as store from './store.js';
 import { deckFromCSV, deckFromJSON, appendCards, auditCounts, keepAsIs, keepKey, OK_MAX, DECK_LIMITS, deckFromAnki, mergeDecks, audit, REGISTERS, safeKey, deckToJSON, looksJSON, levelIn, prepare, serialize, loadSig, hash, demoDeck, MODELS, safeUrl, safeAudio, DEMO_IMAGES, DEMO_IMAGES2, DEMO_SCENE_IMAGES, SCENE_GAP_WORDS, LEVELS, PLAN_DAYS, adviseDays, normFriends, friendReady, FRIEND_MAX, friendLang, deckLangs, buildScenes, SCENE_LIMITS } from './deck.js';
 import { summary, boxOf, hatched, dueInDays, isNew, isDue, stageOf, HERD_BOX, shiftProgress, nextDueIn } from './scheduler.js';
-import { hintOf, Session, Challenge, Tour, Placement, markSceneRead, judge as judgeGap, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
+import { senseFirst, capDef, hintOf, Session, Challenge, Tour, Placement, markSceneRead, judge as judgeGap, meaning, gloss, pickNew, judge, roomFor, buildActivity, ANCHOR_BOX, SELF, SPLIT_FIELDS, kindOf, suggestKind, genderOf, needsGender, GENDERED_LANGS, cleanFirst, formsOf, faceOf } from './session.js';
 import { clozeParts, norm, noAcc, noArt, diffParts, remark, spoken, slug, wordMisses, letterMisses, tonicAsk } from './match.js';
 import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, canBeLiteral, choosable, takesHolder } from './kinds.js';
 import { unzip, typeOf } from './zip.js';
-import { buildPrompts, buildSheets, sheetCount, GRIDS, gridOf, sceneImagePrompt } from './prompts.js';
+import { readXlsx, readCsv, guessCols, bestSheet, pickRows, valuesOf, copied, XL } from './excel.js';
+import { readScenes, linkScenes, relink, sceneState } from './scenes.js';
+import { buildPrompts, buildSceneRequest, BRIEF, VARIETIES, buildSheets, sheetCount, GRIDS, gridOf, sceneImagePrompt } from './prompts.js';
 import { gridCells } from './sheets.js';
 import * as G from './games.js';
 import { openSqlite } from './sqlite.js';
@@ -34,7 +36,7 @@ const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '')
 const plainSp = s => String(s).replace(/\u00a0/g, ' ');      // espaces insécables de l'interface ramenées à des espaces simples
 const colon = () => (uiLang() === 'fr' ? '\u00a0:' : ':');      // « Exemple : » en français, « Example: » en anglais et en espagnol
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { locked: GATED, lang: 'auto', minutes: 5, maxNew: 3, help: 'fr', sound: true, voice: true, remind: { time: '18:00', days: 'daily' }, savedAt: 0, decks: [], progress: {}, view: 'home', notice: null, toast: null, confirmReset: null, confirmDel: null, editId: null, cardId: null, draft: {}, local: null, gate: false, sheets: [], loose: [], perm: 0, sandbox: false, sbDays: 0, confirmSb: false, measure: emptyMeasure(), planId: null, stepAt: 0, langs: [], langsAsked: [], langsOther: false, langsFor: null, hello: null, helloDue: null, done: [], noDemo: false, menuId: null, dropId: null, resetFrom: null, finUndo: null, finOpen: false };
+const S = { sense: 'auto', locked: GATED, lang: 'auto', minutes: 5, maxNew: 3, help: 'fr', sound: true, voice: true, remind: { time: '18:00', days: 'daily' }, savedAt: 0, decks: [], progress: {}, view: 'home', notice: null, toast: null, confirmReset: null, confirmDel: null, editId: null, cardId: null, draft: {}, local: null, gate: false, sheets: [], loose: [], perm: 0, sandbox: false, sbDays: 0, confirmSb: false, measure: emptyMeasure(), planId: null, stepAt: 0, langs: [], langsAsked: [], langsOther: false, langsFor: null, hello: null, helloDue: null, done: [], noDemo: false, menuId: null, dropId: null, resetFrom: null, finUndo: null, finOpen: false };
 // Langue des consignes et du feedback. En mode automatique : français jusqu'au niveau B1,
 // langue apprise à partir de B2 (règle fixée par la responsable du projet). L'étudiant peut toujours choisir lui-même.
 function uiLang() {
@@ -320,7 +322,7 @@ async function load() {
   // num : seuls un nombre ou un texte se convertissent ; toute autre valeur (un grand entier forgé ferait planter « + ») vaut « rien ».
   const num = v => (typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN), oneOf = (v, list, d) => (list.includes(v) ? v : d), rem = set.remind && typeof set.remind === 'object' ? set.remind : {};
   const remDaysIn = Array.isArray(rem.days) ? rem.days.filter(x => typeof x === 'string' && x.length <= 10).slice(0, 7) : typeof rem.days === 'string' && rem.days.length <= 20 ? rem.days : 'daily';
-  Object.assign(S, { lang: oneOf(set.lang, ['auto', ...Object.keys(LANG_NAMES)], 'auto'), minutes: oneOf(num(set.minutes), [3, 5, 10, 15], 5), maxNew: oneOf(num(set.maxNew), [3, 5, 8], 3), help: oneOf(set.help, ['none', ...Object.keys(LANG_NAMES)], 'fr'), sound: set.sound !== false, voice: set.voice !== false, remind: { time: typeof rem.time === 'string' && /^\d\d:\d\d$/.test(rem.time) ? rem.time : '18:00', days: remDaysIn }, savedAt: Number.isFinite(num(set.savedAt)) ? num(set.savedAt) : 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
+  Object.assign(S, { sense: oneOf(set.sense, ['auto', 'target', 'own'], 'auto'), lang: oneOf(set.lang, ['auto', ...Object.keys(LANG_NAMES)], 'auto'), minutes: oneOf(num(set.minutes), [3, 5, 10, 15], 5), maxNew: oneOf(num(set.maxNew), [3, 5, 8], 3), help: oneOf(set.help, ['none', ...Object.keys(LANG_NAMES)], 'fr'), sound: set.sound !== false, voice: set.voice !== false, remind: { time: typeof rem.time === 'string' && /^\d\d:\d\d$/.test(rem.time) ? rem.time : '18:00', days: remDaysIn }, savedAt: Number.isFinite(num(set.savedAt)) ? num(set.savedAt) : 0, langs: langList(set.langs), langsAsked: langList(set.langsAsked), langsOther: set.langsOther === true, done: doneList(set.done), noDemo: set.noDemo === true });
   // Accueil de Pachy : une animation à la première ouverture du jour, jamais dans l'espace enseignant, jamais si l'appareil
   // demande moins d'animations. Le sac des animations reste sur l'appareil, hors de la sauvegarde ; il ne dépend d'aucun résultat.
   if (!TEACHER && !reduced()) { const g = await store.get('pachy'), was = g && typeof g === 'object' && !Array.isArray(g) ? g : {}; if (was.day !== localDay()) S.helloDue = was; }
@@ -394,13 +396,13 @@ function keepDoubts(deck) {
   for (const c of deck.cards) if (c.tonic === 'ask' && old.lang === deck.lang && Object.hasOwn(old.byId, c.id) && old.byId[c.id].word === c.word && old.byId[c.id].tonic === true) c.tonic = true;
 }
 const saveDecks = () => store.set('decks', S.decks.map(serialize));
-const saveSettings = () => store.set('settings', { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, sound: S.sound, voice: S.voice, remind: S.remind, savedAt: S.savedAt, langs: S.langs, langsAsked: S.langsAsked, langsOther: S.langsOther, done: S.done, noDemo: S.noDemo });
+const saveSettings = () => store.set('settings', { sense: S.sense, lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, sound: S.sound, voice: S.voice, remind: S.remind, savedAt: S.savedAt, langs: S.langs, langsAsked: S.langsAsked, langsOther: S.langsOther, done: S.done, noDemo: S.noDemo });
 // « Autres langues que je parle » : une liste courte de codes ou de noms de langue, relue champ par champ.
 function langList(v) { return [...new Set((Array.isArray(v) ? v.slice(-400) : []).map(friendLang).filter(Boolean))].slice(-60); }      // les soixante dernières : une langue nouvelle n'est jamais refusée
 // Mode essai (espace enseignant seulement) : la progression d'essai est rangée sous une autre clé que la vraie.
 // Tant qu'il est actif, rien de ce que fait l'application ne lit ni n'écrit la vraie progression.
 const pkey = id => (S.sandbox ? 'essai:' : 'progress:') + id;
-const saveProgress = id => store.set(pkey(id), S.progress[id]);
+const saveProgress = id => (id === '~mix' ? Promise.all((S.session?.deck?.mixed || []).filter(x => S.progress[x]).map(x => store.set(pkey(x), S.progress[x]))) : store.set(pkey(id), S.progress[id]));      // révision mélangée : chaque paquet garde la sienne
 const saveSandbox = () => store.set('essai', { on: S.sandbox, days: S.sbDays });
 // Mesure locale du plan personnel (durée d'une étape, part de premières réponses justes). Comme la progression, celle du
 // mode essai est rangée à part : un enseignant qui teste ne fausse pas sa propre mesure.
@@ -475,6 +477,14 @@ function sandboxBar(full) {
 }
 
 // Langue des traductions affichées pour un paquet, selon le réglage de l'étudiant et ce que le paquet contient.
+// A1 et A2 : le sens est d'abord donné dans la langue de l'étudiant. Une définition en langue apprise y coûte un effort de lecture de plus,
+// et les gloses en langue première font apprendre davantage de mots (méta-analyse de Yanagisawa, Webb et Uchihara, 2020). À partir du B1,
+// la définition vient d'abord. L'étudiant peut toujours choisir (réglages).
+function setHelp(deck) {
+  deck.help = helpFor(deck);
+  const all = !!deck.help && deck.cards.every(c => gloss(c, deck.help));
+  senseFirst(all && (S.sense === 'own' || (S.sense === 'auto' && ['A1', 'A2'].includes(deck.level)))); return deck.help;
+}
 function helpFor(deck) {
   if (S.help === 'none') return null;
   return deck.helpLangs.includes(S.help) ? S.help : deck.helpLangs.includes('*') ? '*' : null;
@@ -538,7 +548,7 @@ const live = () => (TEACHER ? S.decks : S.decks.filter(d => !S.done.includes(d.i
 const openedAt = d => +S.progress[d.id]?._open?.at || 0;
 const recent = () => live().map((d, i) => ({ d, i })).sort((a, b) => openedAt(b.d) - openedAt(a.d) || a.i - b.i).map(x => x.d);
 // Le nom donné par l'étudiant survit à la réouverture du même paquet (lien de partage, fichier reçu de nouveau).
-function myName(deck) { const n = TEACHER ? '' : S.progress[deck.id]?._name?.name; if (n) deck.name = n; }
+function myName(deck) { const D = TEACHER ? 0 : adviseDays(S.progress[deck.id]?._days?.n); if (D && !deck.days) deck.days = D; const n = TEACHER ? '' : S.progress[deck.id]?._name?.name; if (n) deck.name = n; }
 function markOpen(id) { const P = S.progress[id]; if (P) { P._open = { at: Date.now() }; saveProgress(id); } }
 const started = id => { const P = S.progress[id] || {}; return !!P._plan || Object.keys(P).some(k => !k.startsWith('_')); };
 const resetLink = (d, label) => (S.confirmReset === d.id
@@ -619,6 +629,49 @@ function choosePace(id, pace, days = 0, quiet = false) {
 // ---------- « Déjà su » : test de positionnement avant le premier choix du pas (version 15c) ----------
 // L'étudiant coche les mots qu'il pense déjà savoir écrire ; chacun reçoit aussitôt une question écrite (Placement).
 // Rien n'est obligatoire : il peut passer, et le plan se calcule alors sur tous les mots.
+// Paquet sans jours conseillés (décision du 19 décembre 2026) : l'étudiant choisit lui-même son délai, avec une durée recommandée et des
+// bornes ; positionnement et plan suivent, comme pour les autres paquets. Il peut préférer des séances libres. Durée recommandée : un
+// choix pratique, environ huit mots nouveaux par jour dans la première moitié du plan.
+const wiseDays = d => Math.min(PLAN_DAYS.max, Math.max(PLAN_DAYS.min, Math.ceil(d.cards.length / 4)));
+const wantsDelay = d => !TEACHER && !planned(d) && !!S.progress[d.id] && !started(d.id) && !S.progress[d.id]._free && d.cards.length >= 8;
+function openDelay(id) { const d = S.decks.find(x => x.id === id); if (!d || planned(d) || TEACHER || isDone(id)) return; S.delay = { id, n: wiseDays(d) }; S.view = 'delay'; S.notice = null; window.scrollTo?.(0, 0); render(); }
+function delayView() {
+  const d = S.decks.find(x => x.id === S.delay.id), n = S.delay.n, best = wiseDays(d), a = Math.ceil(d.cards.length / Math.ceil(n / 2));
+  return `<button class="link" data-action="home">← ${t('back')}</button><h1>${t('dlTitle')}</h1><p class="lead" lang="${d.lang}">${esc(d.name)} · ${tn('finWords', d.cards.length)}</p>
+    <section class="card ownbox"><div class="stepper"><button type="button" class="secondary" data-action="delay-step" data-v="-1" aria-label="${esc(t('plOwnLess'))}"${n <= PLAN_DAYS.min ? ' disabled' : ''}>−</button><b class="ownn" aria-live="polite">${t('plOwnN', n)}</b><button type="button" class="secondary" data-action="delay-step" data-v="1" aria-label="${esc(t('plOwnMore'))}"${n >= PLAN_DAYS.max ? ' disabled' : ''}>+</button></div>
+      <p class="ownsays">${t('dlSays', a)}</p><p class="pacenote">${n < best ? t('dlShort', best) : t('dlBest', best)}</p>
+      <button class="primary" data-action="delay-go">${t('dlGo')}</button><button class="link" data-action="delay-free">${t('dlFree')}</button></section>`;
+}
+function delayGo(free) {
+  const d = S.decks.find(x => x.id === S.delay?.id), P = d && S.progress[d.id]; if (!P || planned(d)) return;
+  if (free) { P._free = { on: 1 }; saveProgress(d.id); S.delay = null; return startSession(d.id); }
+  const n = adviseDays(S.delay.n); if (!n) return; P._days = { n }; d.days = n; saveProgress(d.id); saveDecks(); S.delay = null; openPlace(d.id);
+}
+// ---------- Réviser plusieurs paquets ensemble (24 décembre 2026) ----------
+// Un paquet virtuel : les fiches à revoir aujourd'hui, venues de plusieurs paquets de la même langue. Chaque réponse s'enregistre dans
+// la progression du paquet d'origine : le calendrier de chaque mot reste le sien. Aucun mot nouveau, aucune révision avancée.
+const MIX = '~mix', MIX_MAX = 60;
+const mixDue = d => { const P = S.progress[d.id]; return P ? d.cards.filter(c => isDue(P[c.id], dayEnd(Date.now()))) : []; };
+const mixDecks = () => live().filter(d => S.progress[d.id] && started(d.id) && d.cards.some(c => !isNew(S.progress[d.id][c.id])));
+const mixOffer = () => { const by = {}; for (const d of mixDecks()) (by[d.lang] ??= []).push(d); return Object.values(by).filter(L => L.length > 1).sort((a, b) => b.length - a.length)[0] || []; };
+function openMix() { const L = mixOffer(); if (L.length < 2 || TEACHER) return; S.mix = { ids: L.filter(d => mixDue(d).length).map(d => d.id) }; S.view = 'mix'; S.notice = null; window.scrollTo?.(0, 0); render(); }
+function mixView() {
+  const L = mixOffer(), on = new Set(S.mix.ids), n = L.filter(d => on.has(d.id)).reduce((k, d) => k + mixDue(d).length, 0);
+  return `<button class="link" data-action="home">← ${t('back')}</button><h1>${t('mxTitle')}</h1><p class="lead">${t('mxLead')}</p>
+    <ul class="placelist mixlist">${L.map(d => { const k = mixDue(d).length; return `<li><button type="button" class="pick" data-action="mix-pick" data-id="${esc(d.id)}" aria-pressed="${on.has(d.id)}"${k ? '' : ' disabled'} lang="${d.lang}">${esc(d.name)} <span class="meta" lang="${uiLang()}">${k ? t('plRevN', k) : t('mxNone')}</span></button></li>`; }).join('')}</ul>
+    <div class="stack">${n ? `<button class="primary" data-action="mix-go">${tn('mxGo', Math.min(n, MIX_MAX))}</button>` : `<p class="rest">${t('mxRest')}</p>`}</div>`;
+}
+function startMix() {
+  const L = mixOffer().filter(d => S.mix?.ids.includes(d.id) && mixDue(d).length); if (!L.length) return;
+  const P = {}, cards = [], ranks = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  L.forEach((d, k) => { const id = x => `${k}~${x}`; for (const c of d.cards) { cards.push({ ...c, id: id(c.id), neighbours: (c.neighbours || []).map(id), echoes: undefined, family: c.family ? `${k}~${c.family}` : '' }); Object.defineProperty(P, id(c.id), { enumerable: true, get: () => S.progress[d.id]?.[c.id], set: v => { S.progress[d.id][c.id] = v; } }); } });
+  const due = new Set(L.flatMap((d, k) => mixDue(d).map(c => `${k}~${c.id}`)));
+  const deck = { id: MIX, name: t('mxTitle'), lang: L[0].lang, level: L.map(d => d.level).sort((a, b) => ranks.indexOf(a) - ranks.indexOf(b))[0], cards, homographs: new Set(L.flatMap(d => [...(d.homographs || [])])), twins: [], pairs: [], sceneList: [], scenes: [], helpLangs: L[0].helpLangs.filter(h => L.every(d => d.helpLangs.includes(h))), mixed: L.map(d => d.id) };
+  deck.byId = Object.assign(Object.create(null), Object.fromEntries(cards.map(c => [c.id, c]))); setHelp(deck); S.progress[MIX] = P;
+  S.stageBefore = summary(deck, P).stage;
+  S.session = new Session(deck, P, { minutes: S.minutes, maxNew: 0, audio: canListen(deck), plan: { fresh: 0, dueBy: dayEnd(Date.now()), chunk: { fresh: 0, rev: MIX_MAX } } });
+  if (!due.size) return; S.view = 'session'; S.notice = null; S.stepAt = 0; advance();
+}
 function openPlace(id, asked = false) {
   if (isDone(id)) return;
   const d = S.decks.find(x => x.id === id), P = S.progress[id]; if (!d || !planned(d) || !P) return;
@@ -637,7 +690,7 @@ function placeView() {
 }
 function startPlacement() {
   const d = S.decks.find(x => x.id === S.placeId), P = S.progress[S.placeId]; if (!d || !P || P._plan || !S.placePick?.size) return;
-  d.help = helpFor(d);
+  setHelp(d);
   S.session = new Placement(d, P, [...S.placePick]); S.placePick = new Set();
   S.view = 'session'; S.notice = null; S.stepAt = 0; advance();
 }
@@ -775,7 +828,7 @@ function moreMenu(d) {
   const item = (action, icon, label, cls = '') => `<li><button type="button" class="moreitem${cls}" data-action="${action}" data-id="${id}">${icon}<span>${t(label)}</span></button></li>`;
   // « Recommencer à zéro » garde sa confirmation (la même que dans la vue du troupeau), avec en plus « Annuler ».
   const ask = S.nameId === d.id ? nameAsk(d) : S.dropId === d.id ? dropAsk(d) : S.resetFrom === d.id && S.confirmReset === d.id ? `<div class="ask soft" role="group" tabindex="-1" aria-label="${esc(t('reset'))}"><div class="askrow">${resetLink(d, '')}<button type="button" class="secondary" data-action="ask-no" data-id="${id}">${t('cancel')}</button></div></div>` : '';
-  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${Object.keys(S.progress[d.id]?._stages || {}).length ? item('defi-again', tusks(22), 'chReplay') : ''}${item('join-mate', MI.join, 'joinDo')}${item('name-ask', MI.pen, 'renameDo')}${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
+  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${Object.keys(S.progress[d.id]?._stages || {}).length ? item('defi-again', tusks(22), 'chReplay') : ''}${item('join-mate', MI.join, 'joinDo')}${!planned(d) ? item('delay', ICON.cal, 'dlMenu') : ''}${item('name-ask', MI.pen, 'renameDo')}${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
 }
 // Le message qui suit « J'ai fini ce paquet », avec « Annuler » ; puis la liste des paquets finis, repliée, en bas de l'accueil.
 const finMsg = () => { const d = TEACHER ? null : S.decks.find(x => x.id === S.finUndo && S.done.includes(x.id));
@@ -987,12 +1040,13 @@ function home() {
       ${begun ? '' : `<p class="tagline">${t('tagline')}</p>`}
       <button class="rulesbtn" data-action="rules" aria-label="${esc(t('rules'))}" title="${esc(t('rules'))}">${TROMPE}</button>${SAVANNA}</header>
     ${S.sandbox ? sandboxBar(true) : ''}${banners()}
-    ${finMsg()}<section class="decks">${recent().map(deckCard).join('')}</section>${!TEACHER && !live().length ? `<p class="nodeck">${t('finNone')}</p>` : ''}
+    ${finMsg()}${!TEACHER && mixOffer().length > 1 ? `<button class="secondary mixbtn" data-action="mix">${AGAIN} ${t('mxTitle')}</button>` : ''}<section class="decks">${recent().map(deckCard).join('')}</section>${!TEACHER && !live().length ? `<p class="nodeck">${t('finNone')}</p>` : ''}
     <section class="tools" aria-label="${t('toolsLabel')}">
     <details class="card settings" data-k="set"><summary>${ICON.gear} ${t('settings')}</summary>
       ${setrow('appLang', seg('lang', S.lang, [['auto', t('auto')], ...Object.entries(LANG_NAMES)]))}
       <p class="sethint">${t('autoHint')}</p>
       ${setrow('help', seg('help', S.help, [['none', t('helpNone')], ...Object.entries(LANG_NAMES)]))}
+      ${S.help !== 'none' && live().some(d => d.cards.length && d.cards.every(c => c.definition && gloss(c, helpFor(d)))) ? setrow('senseSet', seg('sense', S.sense, [['auto', t('auto')], ['target', t('senseTarget')], ['own', t('senseOwn')]])) + `<p class="sethint">${t('senseHint')}</p>` : ''}
       ${S.langsAsked.length ? `<div class="setrow"><span id="lgset">${t('lgTitle')}</span><div class="placelist" role="group" aria-labelledby="lgset">${S.langsAsked.map(l => `<button type="button" class="pick" data-action="lang-set" data-value="${esc(l)}" aria-pressed="${S.langs.includes(l)}"${ownLang(l)}>${esc(ownName(l))}</button>`).join('')}<button type="button" class="pick" data-action="lang-other" aria-pressed="${S.langsOther}">${t('lgOther')}</button></div></div>` : ''}
       ${live().some(d => !planned(d)) ? setrow('duration', seg('minutes', S.minutes, [3, 5, 10, 15].map(m => [m, t('min', m)]))) : ''}
       ${setrow('sound', seg('sound', S.sound ? '1' : '0', [['1', t('on')], ['0', t('off')]]))}
@@ -1084,9 +1138,11 @@ const modKey = () => (MAC ? 'Cmd' : 'Ctrl');
 const TU_MAX = 5e6, TU_WORDS = 500;      // une réponse collée ou déposée : cinq millions de caractères au plus ; une liste : 500 mots
 const TU_STEPS = ['tuStep1', 'tuStep2', 'tuStep3', 'tuStep4'];
 const tuFresh = () => ({ copy: {}, err: '', help: false, paste: null, shown: '', confirmNew: false, all: false, note: null, out: new Map() });      // ce qui ne s'enregistre pas : messages de l'écran en cours
-const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '', want: null, got: [], seen: [] });
+const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '', want: null, got: [], seen: [], brief: briefBlank(), extra: 0, src: [], linked: 0 });
+const briefBlank = () => ({ goal: '', ctx: '', who: 'univ', kind: 'voc', need: 'base', spec: 'general', jargon: false, clear: false, variety: '', like: '', avoid: '' });
 const tuWords = T => String(T.words || '').split(/\n+/).map(w => w.trim()).filter(Boolean);
-const tuExpect = T => (T.has ? tuWords(T).length : T.count);
+const tuExpect = T => (T.has ? tuWords(T).length + T.extra : T.count);
+const tuGoalErr = T => (T.brief.goal.trim().length < 12 ? ['tuErrGoal', 'goal'] : null);
 const tuDeck = (T = S.tuto) => (T?.deckId && S.decks.find(d => d.id === T.deckId)) || null;
 const tuLabel = T => tuDeck(T)?.name || T.topic.trim() || t('tuNoName');
 const tuDescribeErr = T => (!LEVELS.includes(T.level) ? ['tuErrLevel', 'level'] : !T.topic.trim() ? ['tuErrTopic', 'topic'] : T.has && tuWords(T).length < 3 ? ['tuErrWords', 'words'] : T.has && tuWords(T).length > TU_WORDS ? ['tuErrMany', 'words'] : null);
@@ -1098,10 +1154,14 @@ S.tuto = null; S.tu = tuFresh();
 // [clé du message, champ fautif] ; « acts » remplace le bouton « C'est fait » ; « help » nomme les cas de dépannage montrés.
 const TUTO = [
   { id: 'describe', step: 1, place: 'here', title: 'tuT1', body: tuDescribeView, check: tuDescribeErr, see: T => (T.has ? fill('tuSee1', `<span data-tucount>${esc(tn('tuWordsN', tuWords(T).length))}</span>`) : ''), help: ['nocount'] },
+  { id: 'goal', step: 1, place: 'here', title: 'tuTGoal', body: tuGoalView, check: tuGoalErr, help: [] },
   { id: 'copy', step: 2, place: 'here', title: 'tuT2', body: tuCopyView, see: () => esc(t('tuSee2')), help: ['nocopy'] },
   { id: 'ai', step: 2, place: 'ai', title: 'tuT3', body: () => `<ol class="tunum"><li>${t('tuAi1')}</li><li>${t('tuAi2')}</li><li>${t('tuAi3', modKey())}</li></ol>`, see: () => esc(t('tuSee3')), help: ['ask', 'stop', 'panel', 'file', 'noicon', 'notcards', 'limit'] },
   { id: 'paste', step: 3, place: 'here', title: 'tuT4', body: tuPasteView, acts: tuPasteActs, help: ['stop', 'panel', 'file', 'noicon', 'notcards', 'limit'] },
   { id: 'review', step: 3, place: 'here', title: 'tuT5', body: tuReviewView, ok: 'tuReviewed', see: T => esc(tn('tuSee5', tuDeck(T).cards.length, tuDeck(T).name)), help: [] },
+  // Les scènes, une fois les fiches validées (24 décembre 2026) : la demande est écrite d'après les fiches, la réponse est vérifiée ici.
+  { id: 'scask', step: 3, place: 'here', title: 'scT1', body: scAskView, acts: () => `<button type="button" class="primary" data-action="tu-done">${t('scPasted')}</button><button type="button" class="link" data-action="tu-scskip">${t('scSkip')}</button>`, help: ['nocopy'] },
+  { id: 'scpaste', step: 3, place: 'here', title: 'scT2', body: scPasteView, help: ['stop', 'notcards'] },
   { id: 'images', step: 3, place: 'here', title: 'tuT6', body: tuImagesView, acts: T => (T.pick === 'ai' || T.pick === 'own' ? `<button type="button" class="primary tuwide" data-action="tu-done">${t('tuDone')}</button>` : `<p class="sethint">${t('tuPickHint')}</p>`), help: [] },
   // Les images (facultatif). Avec les dessins de son IA : cinq gestes ; puis, s'il en manque, l'écran des images manquantes.
   { id: 'imwords', im: 'imTagOpt', step: 3, place: 'here', title: 'imT1', when: T => T.pick === 'ai', body: imWordsView, acts: () => `<button type="button" class="primary" data-action="im-save">${t('imSaveList')}</button>`, help: [] },
@@ -1118,7 +1178,7 @@ const tuList = T => TUTO.filter(s => !s.when || s.when(T));
 const tuScreen = T => tuList(T).find(s => s.id === T.at) || TUTO[0];
 // Aucun écran n'est montré avant que ce qui le précède soit fait : sans réglages, on décrit ; sans paquet reçu, on colle.
 function tuSettle(T) {
-  const i = TUTO.findIndex(s => s.id === T.at), max = tuDescribeErr(T) ? 0 : tuDeck(T) ? TUTO.length : TUTO.findIndex(s => s.id === 'paste');
+  const i = TUTO.findIndex(s => s.id === T.at), max = tuDescribeErr(T) ? 0 : tuGoalErr(T) && !tuDeck(T) ? 1 : tuDeck(T) ? TUTO.length : TUTO.findIndex(s => s.id === 'paste');
   if (i < 0 || i > max) T.at = TUTO[Math.max(0, Math.min(i, max))].id;
   // Un écran qui ne s'applique plus (plus d'image manquante, autre choix d'images) : le suivant qui s'applique.
   if (!tuList(T).some(s => s.id === T.at)) T.at = (TUTO.slice(TUTO.findIndex(s => s.id === T.at)).find(s => !s.when || s.when(T)) || TUTO[0]).id;
@@ -1130,6 +1190,8 @@ function cleanTuto(v) {
   const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''), int = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
   const T = { at: TUTO.some(s => s.id === v.at) ? v.at : 'describe', lang: typeof v.lang === 'string' && Object.hasOwn(LANG_NAMES, v.lang) ? v.lang : 'fr', level: LEVELS.includes(v.level) ? v.level : '', topic: str(v.topic, 80), has: v.has !== false,
     words: str(v.words, 40000), count: int(v.count, 3, 500, 20), examples: int(v.examples, 2, 5, 4), langs: str(v.langs, 80), grid: GRIDS.includes(v.grid) ? v.grid : '3x3', deckId: safeKey(v.deckId), pick: ['none', 'ai', 'own'].includes(v.pick) ? v.pick : '',
+    brief: (b => { const o = briefBlank(), x = b && typeof b === 'object' ? b : {}; for (const [k, n] of [['goal', 400], ['ctx', 200], ['like', 300], ['avoid', 300]]) o[k] = str(x[k], n); for (const k of ['who', 'kind', 'need', 'spec']) if (BRIEF[k].includes(x[k])) o[k] = x[k]; o.jargon = x.jargon === true; o.clear = x.clear === true; if (Object.values(VARIETIES).flat().includes(x.variety)) o.variety = x.variety; return o; })(v.brief),
+    extra: int(v.extra, 0, 200, 0), linked: int(v.linked, 0, 999, 0), src: Array.isArray(v.src) ? v.src.slice(0, TU_WORDS).map(x => ({ word: str(x?.word, 120), def: str(x?.def, 400) })).filter(x => x.def) : [],
     // Images : mots cochés (identifiants de fiches), planches reçues (numéro et vignette redessinée par l'appli), dessins jugés bons.
     want: Array.isArray(v.want) ? v.want.filter(x => safeKey(x)).slice(0, DECK_LIMITS.cards) : null,
     got: Array.isArray(v.got) ? v.got.filter(g => g && Number.isInteger(g.n) && g.n >= 1 && g.n <= 999).slice(0, 250).map(g => ({ n: g.n, th: imThumb(g.th) })) : [],
@@ -1156,11 +1218,15 @@ function tuDone() {
   if (L.indexOf(s) === L.length - 1) tuEnd(); else tuStep(1);
 }
 
+// Étape atteignable depuis la frise : celles déjà faites, et les suivantes si ce qui les précède est fait. Le paquet reçu n'est jamais perdu.
+const TU_FIRST = { 1: 'describe', 2: 'copy', 3: 'paste', 4: 'export' };
+const tuReach = (T, n) => n === 1 || (!tuDescribeErr(T) && (!!tuDeck(T) || (n < 4 && !tuGoalErr(T))));
 function tutoView() {
   const T = S.tuto, U = S.tu, L = tuList(T), s = tuScreen(T), i = L.indexOf(s), same = L.filter(x => x.step === s.step && !x.im);      // les écrans d'images, facultatifs, ont leur propre compte
   const imG = ['imask', 'imdraw', 'imdrop', 'imcheck'], tag = !s.im ? '' : ' · ' + t('imTag') + ' · ' + (imG.includes(s.id) ? t('tuGesture', imG.indexOf(s.id) + 1, imG.length) : t(s.im));
   const frieze = `<ol class="tufrise" aria-label="${esc(t('tuSteps'))}">${TU_STEPS.map((k, j) => { const st = j + 1 < s.step ? 'done' : j + 1 === s.step ? 'now' : '';
-    return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}><span class="num" aria-hidden="true">${st === 'done' ? '✓' : j + 1}</span><span>${t(k)}</span>${st === 'done' ? `<span class="vh"> ${t('tuStepDone')}</span>` : ''}</li>`; }).join('')}</ol>`;
+    const inner = `<span class="num" aria-hidden="true">${st === 'done' ? '✓' : j + 1}</span><span>${t(k)}</span>${st === 'done' ? `<span class="vh"> ${t('tuStepDone')}</span>` : ''}`, open = st !== 'now' && tuReach(T, j + 1);
+    return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}>${open ? `<button type="button" data-action="tu-goto" data-v="${j + 1}">${inner}</button>` : inner}</li>`; }).join('')}</ol>`;
   const where = `<p class="tuwhere"><span class="tuplace ${s.place}">${t(s.place === 'ai' ? 'tuInAi' : 'tuHere')}</span><span class="meta">${t('tuStepN', s.step)}${s.im ? tag : same.length > 1 ? ' · ' + t('tuGesture', same.indexOf(s) + 1, same.length) : ''}</span></p>`;
   const see = U.help ? '' : s.see?.(T) || '';
   const card = U.help ? tuHelpView(s) : `<h1 tabindex="-1">${typeof s.title === 'function' ? esc(s.title(T)) : t(s.title)}</h1>${s.body(T, U)}
@@ -1176,12 +1242,14 @@ function tutoView() {
 function tuDescribeView(T) {
   return `<div class="tufields"><label>${t('bLang')} <select data-tu="lang">${langOpts(T.lang)}</select></label>
       <label>${t('tuLevel')} <select data-tu="level"><option value="">${t('choose')}</option>${LEVELS.map(l => opt(l, T.level, l)).join('')}</select></label>
-      <label>${t('bTopic')} <input data-tu="topic" value="${esc(T.topic)}" maxlength="80" autocomplete="off"><span class="sethint">${t('tuTopicHint')}</span></label></div>
+      <label>${t('tuName')} <input data-tu="topic" value="${esc(T.topic)}" maxlength="60" autocomplete="off"><span class="sethint">${t('tuNameHint')}</span></label></div>
     <fieldset class="tuhas"><legend>${t('tuHasQ')}</legend>
       <label class="tuopt"><input type="radio" name="tuhas" data-tu="has" value="1"${T.has ? ' checked' : ''}><span><b>${t('tuHasYes')}</b><span>${t('tuHasYesSub')}</span></span></label>
       <label class="tuopt"><input type="radio" name="tuhas" data-tu="has" value="0"${T.has ? '' : ' checked'}><span><b>${t('tuHasNo')}</b><span>${t('tuHasNoSub')}</span></span></label></fieldset>
     ${T.has ? `<label class="tufield">${t('tuWords')} <textarea data-tu="words" rows="6" spellcheck="false" autocomplete="off">${esc(T.words)}</textarea><span class="sethint">${t('tuWordsHint')}</span></label>
-      <p class="tucount" data-tucount aria-live="polite">${esc(tn('tuWordsN', tuWords(T).length))}</p>`
+      <p class="tucount" data-tucount aria-live="polite">${esc(tn('tuWordsN', tuWords(T).length))}</p>
+      ${xlView()}
+      <label class="tufield">${t('tuExtra')} <input data-tu="extra" type="number" min="0" max="200" inputmode="numeric" value="${T.extra}"><span class="sethint">${t('tuExtraHint')}</span></label>`
     : `<label class="tufield">${t('tuCount')} <input data-tu="count" type="number" min="3" max="500" inputmode="numeric" value="${T.count}"></label>`}
     <details class="more tumore" data-k="tumore"><summary>${t('tuMore')}</summary>
       <label class="tufield">${t('bEx')} <select data-tu="examples">${[2, 3, 4, 5].map(n => opt(n, T.examples, t('bExN', n))).join('')}</select><span class="sethint">${t('bExHint')}</span></label>
@@ -1197,6 +1265,11 @@ function tuInput(k, el) {
   else if (k === 'topic') T.topic = v.slice(0, 80);
   else if (k === 'words') { T.words = v.slice(0, 40000); const n = tn('tuWordsN', tuWords(T).length); for (const x of app.querySelectorAll('[data-tucount]')) x.textContent = n; }
   else if (k === 'count') T.count = Math.min(500, Math.max(3, Math.round(+v) || 20));
+  else if (k === 'extra') T.extra = Math.min(200, Math.max(0, Math.round(+v) || 0));
+  else if (['goal', 'ctx', 'like', 'avoid'].includes(k)) T.brief[k] = v.slice(0, k === 'goal' ? 400 : k === 'ctx' ? 200 : 300);
+  else if (['who', 'kind', 'need', 'spec'].includes(k)) { if (BRIEF[k].includes(v)) T.brief[k] = v; }
+  else if (k === 'variety') { if ((VARIETIES[T.lang] || []).includes(v)) T.brief.variety = v; }
+  else if (k === 'jargon' || k === 'clear') T.brief[k] = v === '1';
   else if (k === 'examples') { T.examples = Math.min(5, Math.max(2, Math.round(+v) || 4)); const w = app.querySelector('[data-exwarn]'); if (w) { w.hidden = T.examples > 2; w.textContent = T.examples === 2 ? t('bExWarn2') : ''; } }
   else if (k === 'langs') T.langs = v.slice(0, 80);
   else if (k === 'grid') { if (GRIDS.includes(v)) T.grid = v; }
@@ -1207,10 +1280,10 @@ function tuInput(k, el) {
 }
 
 // Bouton « Copier » à trois états : avant ; « copiée », écrit à côté du bouton ; échec, avec le texte à sélectionner à la main.
-const TU_COPY = { d1: ['tuCopy1', 'tuCopied1', 'tuManual1'], d2: ['imCopy2', 'imCopied2', 'imManual2'], msg: ['tuCopyMsg', 'tuCopiedMsg'], ask: ['tuCopyShort', 'tuCopiedShort'], cont: ['tuCopyShort', 'tuCopiedShort'] };
-const tuPrompt = T => buildPrompts({ lang: T.lang, level: T.level, topic: T.topic, count: T.count, words: T.has ? T.words : '', grid: T.grid, examples: T.examples, langs: T.langs }).cards;
+const TU_COPY = { sc: ['scCopy', 'scCopied', 'scManual'], scmore: ['scCopyMore', 'scCopied', 'scManual'], defs: ['defCopy', 'scCopied', 'scManual'], d1: ['tuCopy1', 'tuCopied1', 'tuManual1'], d2: ['imCopy2', 'imCopied2', 'imManual2'], msg: ['tuCopyMsg', 'tuCopiedMsg'], ask: ['tuCopyShort', 'tuCopiedShort'], cont: ['tuCopyShort', 'tuCopiedShort'] };
+const tuPrompt = T => buildPrompts({ lang: T.lang, level: T.level, topic: T.topic, count: T.count, words: T.has ? T.words : '', grid: T.grid, examples: T.examples, langs: T.langs, brief: T.brief, extra: T.has ? T.extra : 0, scenes: false }).cards;
 const tuMessage = T => plainSp(t('tuMsg', tuLabel(T), siteBase(), t('openPacket'), t('importedHome')));      // les mots exacts que l'étudiant verra sur sa page
-function tuText(k) { const T = S.tuto; return (!T ? '' : k === 'd1' ? tuPrompt(T) : k === 'd2' ? imPrompt(T) : k === 'msg' ? tuMessage(T) : k === 'ask' ? t('tuAskLine') : k === 'cont' ? t('tuContWord') : '').slice(0, 200000); }
+function tuText(k) { const T = S.tuto; return (!T ? '' : k === 'd1' ? tuPrompt(T) : k === 'sc' || k === 'scmore' ? scPrompt(T, k === 'scmore') : k === 'defs' ? defPrompt(T) : k === 'd2' ? imPrompt(T) : k === 'msg' ? tuMessage(T) : k === 'ask' ? t('tuAskLine') : k === 'cont' ? t('tuContWord') : '').slice(0, 200000); }
 function tuCopyBox(k, cls = 'secondary') {
   const st = S.tu.copy[k], [btn, ok, manual] = TU_COPY[k], short = k === 'ask' || k === 'cont';
   return `<div class="tucopy"><button type="button" class="${cls}" data-action="tu-copy" data-k="${k}">${t(btn)}</button><span class="tucopied" role="status" data-copied="${k}">${st === 'ok' ? t(ok) : ''}</span></div>
@@ -1241,10 +1314,10 @@ function tuPasteView(T, U) {
     <label class="tufield tudrop" data-tudrop>${t('tuAnswer')} <textarea data-tupaste rows="6" spellcheck="false" autocomplete="off">${esc(U.shown)}</textarea></label>
     <p class="sethint">${t('tuPasteHint')}</p>
     <label class="secondary small filelabel tufile">${t('tuPickFile')}<input type="file" class="vh" data-file="tuanswer" accept=".json,.txt,.md,application/json,text/plain,text/markdown"></label>
-    ${P?.more ? `<p class="banner" role="status">${t('tuMoreNow')}</p>` : ''}
+    ${P?.more || P?.swap ? `<p class="banner" role="status">${t(P.swap ? 'tuSwapNow' : 'tuMoreNow')}</p>` : ''}
     ${P?.bad ? `<div class="banner warn tubad" role="alert"><p>${esc(t(P.key))}</p><button type="button" class="link" data-action="tu-help" data-case="notcards">${t('tuH_notcards')}</button></div>` : ''}
     ${d ? `<div class="banner ${miss ? 'warn' : 'good'} tugot" role="status"><p><b>${esc(tn('tuGot', n, N))}${miss ? ' ' + esc(tn('tuMiss', miss)) : ''}</b></p>
-      ${miss ? `<progress class="tubar" max="${N}" value="${n}" aria-hidden="true"></progress><p>${t('tuMissHow')}</p>` : ''}${P?.note ? `<p>${esc(P.note)}</p>` : ''}</div>` : ''}`;
+      ${miss ? `<progress class="tubar" max="${N}" value="${n}" aria-hidden="true"></progress><p>${t('tuMissHow')}</p>` : ''}${P?.note ? `<p>${esc(P.note)}</p>` : ''}</div><p class="sethint">${t('tuAddOr')} <button type="button" class="link" data-action="tu-replace">${t('tuReplace')}</button></p>` : ''}`;
 }
 function tuPasteActs(T) {
   const d = tuDeck(T), n = d ? d.cards.length : 0;
@@ -1296,7 +1369,105 @@ function tuReviewView(T) {
   return `<p>${t('tuReviewLead')}</p>
     <ul class="tunums">${[['fix', 'tuNFix'], ['check', 'tuNCheck'], ['tip', 'tuNTip']].map(([k, key]) => `<li class="${k}"><b>${n[k]}</b><span>${t(key)}</span></li>`).join('')}</ul>
     <button type="button" class="secondary" data-action="audit" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenAudit')}</button>
+    ${defView(T, d)}
     ${d.sceneList?.length ? `<p>${tn('tuScenes', d.sceneList.length)}</p><button type="button" class="secondary" data-action="edit-scenes" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenScenes')}</button>` : ''}`;
+}
+// ---------- L'objectif ----------
+const tuPick1 = (k, cur, opts) => `<label class="tufield">${t('tuB_' + k)} <select data-tu="${k}">${opts.map(([v, l]) => opt(v, cur, l)).join('')}</select></label>`;
+function tuGoalView(T) {
+  const B = T.brief, many = (k, list) => tuPick1(k, B[k], list.map(v => [v, t(`tuB_${k}_${v}`)])), yn = k => tuPick1(k, B[k] ? '1' : '0', [['0', t(`tuB_${k}_0`)], ['1', t(`tuB_${k}_1`)]]);
+  return `<p>${t('tuGoalLead')}</p>
+    <label class="tufield">${t('tuGoalQ')} <textarea data-tu="goal" rows="3" maxlength="400" autocomplete="off" placeholder="${esc(t('tuGoalPh'))}">${esc(B.goal)}</textarea></label>
+    <details class="more tumore"><summary>${t('tuGoalShow')}</summary>${t('tuGoalEx').map((x, i) => `<button type="button" class="tuopt" data-action="tu-goalex" data-v="${i}"><span>${esc(x)}</span></button>`).join('')}</details>
+    <label class="tufield">${t('tuB_ctx')} <input data-tu="ctx" value="${esc(B.ctx)}" maxlength="200" autocomplete="off" placeholder="${esc(t('tuCtxPh'))}"></label>
+    <div class="tufields">${many('kind', BRIEF.kind)}${many('who', BRIEF.who)}${many('need', BRIEF.need)}${many('spec', BRIEF.spec)}${yn('jargon')}${T.lang === 'fr' ? '' : yn('clear')}${tuPick1('variety', B.variety, VARIETIES[T.lang].map(v => [v, t('tuVar_' + (v || 'any'))]))}</div>
+    <p class="sethint">${t('tuKindHint')}</p>
+    <label class="tufield">${t('tuB_like')} <input data-tu="like" value="${esc(B.like)}" maxlength="300" autocomplete="off" placeholder="${esc(t('tuLikePh'))}"></label>
+    <label class="tufield">${t('tuB_avoid')} <input data-tu="avoid" value="${esc(B.avoid)}" maxlength="300" autocomplete="off"></label>`;
+}
+// ---------- Ma liste dans un fichier Excel ----------
+// Le fichier est lu sur l'appareil. Seuls les mots choisis entrent dans la liste, donc dans la demande à l'IA : ni définition, ni phrase,
+// ni traduction. Les définitions du fichier restent ici, pour vérifier que l'IA n'en a pas écrit de trop proches.
+function xlView() {
+  const X = S.tu.xl; if (!X?.sheets) return `<label class="secondary small filelabel tufile">${t('xlPick')}<input type="file" class="vh" data-file="tulist" accept=".xlsx,.csv"></label>${X?.bad ? `<p class="again" role="alert">${t(X.bad)}</p>` : ''}${X?.ok ? `<p class="banner good" role="status">${esc(X.ok)}</p>` : ''}`;
+  const rows = X.sheets[X.at].rows, C = X.cols, name = i => rows[0][i] && C.header ? rows[0][i] : t('xlCol', String.fromCharCode(65 + i)), wide = Math.max(...rows.slice(0, 50).map(r => r.length));
+  const col = (k, none) => `<label class="tufield">${t('xl_' + k)} <select data-xl="${k}">${none ? opt(-1, C[k], t('xlNone')) : ''}${Array.from({ length: Math.min(26, wide) }, (_, i) => opt(i, C[k], esc(name(i)))).join('')}</select></label>`;
+  const got = pickRows(rows, C, { level: X.level, list: X.list, max: X.max }), all = pickRows(rows, C, { level: X.level, list: X.list, max: XL.rows }).length;
+  return `<section class="banner xlbox" aria-label="${esc(t('xlPick'))}"><p><b>${t('xlTitle')}</b> ${t('xlLead')}</p>
+    <div class="tufields">${X.sheets.length > 1 ? `<label class="tufield">${t('xl_sheet')} <select data-xl="at">${X.sheets.map((s, i) => opt(i, X.at, esc(s.name))).join('')}</select></label>` : ''}${col('word')}${col('level', true)}${col('list', true)}${col('def', true)}
+      ${C.level >= 0 ? `<label class="tufield">${t('xlLevel')} <select data-xl="flevel">${opt('', X.level, t('xlAll'))}${LEVELS.filter(l => valuesOf(rows, C, 'level').some(v => v.toUpperCase() === l)).map(l => opt(l, X.level, l)).join('')}</select></label>` : ''}
+      ${C.list >= 0 ? `<label class="tufield">${t('xlList')} <select data-xl="flist">${opt('', X.list, t('xlAll'))}${valuesOf(rows, C, 'list', X.level).map(v => opt(esc(v), esc(X.list), esc(v))).join('')}</select></label>` : ''}
+      <label class="tufield">${t('xlMax')} <input data-xl="max" type="number" min="3" max="${TU_WORDS}" inputmode="numeric" value="${X.max}"></label></div>
+    <p>${t('xlSome', all)} ${got.slice(0, 5).map(x => `<span class="chip">${esc(x.word)}</span>`).join(' ')}</p>
+    <div class="tuacts"><button type="button" class="primary" data-action="tu-xluse"${got.length < 3 ? ' disabled' : ''}>${t('xlUse', got.length)}</button><button type="button" class="link" data-action="tu-xloff">${t('cancel')}</button></div></section>`;
+}
+async function xlFile(f) {
+  const bad = k => { if (S.view === 'tuto') { S.tu.xl = { bad: k }; render(); } }; if (!f || S.view !== 'tuto' || S.tuto?.at !== 'describe') return;
+  if (!/\.(xlsx|csv)$/i.test(f.name || '')) return bad('xlErrType'); if (f.size > XL.file) return bad('tuTooBig');
+  try { const sheets = /\.csv$/i.test(f.name) ? readCsv(await f.text()) : await readXlsx(await f.arrayBuffer()), at = bestSheet(sheets); if (S.view !== 'tuto') return;
+    S.tu.xl = { sheets, at, cols: guessCols(sheets[at].rows), level: '', list: '', max: 25 }; if (LEVELS.includes(S.tuto.level) && valuesOf(sheets[at].rows, S.tu.xl.cols, 'level').includes(S.tuto.level)) S.tu.xl.level = S.tuto.level; render(); app.querySelector('.xlbox')?.scrollIntoView?.({ block: 'nearest' });
+  } catch { bad('xlErrRead'); }
+}
+function xlSet(k, el) {
+  const X = S.tu.xl; if (!X?.sheets) return; const v = el.value;
+  if (k === 'at') { const i = +v; if (X.sheets[i]) Object.assign(X, { at: i, cols: guessCols(X.sheets[i].rows), level: '', list: '' }); }
+  else if (['word', 'level', 'list', 'def'].includes(k)) { X.cols[k] = Math.max(k === 'word' ? 0 : -1, Math.min(XL.cols - 1, Math.round(+v))); if (k !== 'def') { X.level = k === 'level' ? '' : X.level; X.list = ''; } }
+  else if (k === 'flevel') { X.level = LEVELS.includes(v) ? v : ''; X.list = ''; }
+  else if (k === 'flist') X.list = v.slice(0, XL.cell);
+  else if (k === 'max') X.max = Math.min(TU_WORDS, Math.max(3, Math.round(+v) || 25));
+  render(); app.querySelector(`[data-xl="${k}"]`)?.focus({ preventScroll: true });
+}
+function xlUse() {
+  const T = S.tuto, X = S.tu.xl; if (!X?.sheets || T.at !== 'describe') return;
+  const got = pickRows(X.sheets[X.at].rows, X.cols, { level: X.level, list: X.list, max: X.max }); if (got.length < 3) return;
+  T.words = got.map(x => x.word).join('\n'); T.src = got.filter(x => x.def).map(x => ({ word: x.word, def: x.def })); if (X.level) T.level = X.level; if (!T.topic.trim() && X.list) T.topic = X.list.slice(0, 60);
+  S.tu.xl = { ok: t('xlDone', got.length) }; tuSave(); render();
+}
+// ---------- Définitions trop proches de celles du fichier ----------
+const defNear = T => { const d = tuDeck(T); return d && T.src.length ? copied(d.cards, T.src) : []; };
+const defPrompt = T => { const L = defNear(T), d = tuDeck(T); return L.length ? `Voici ${L.length} mots d'un paquet de vocabulaire de niveau ${d.level}. Leur définition ressemble trop à celle d'un manuel. Réécris chaque définition dans la même langue, avec tes propres mots et une autre construction : concrète, claire, sans mot plus difficile que le mot expliqué, sans le mot lui-même.\n\n${L.map(c => `- ${oneLn(c.word)} : ${oneLn(c.definition)}`).join('\n')}\n\nRéponds par un seul bloc de code JSON, avec les mots recopiés à l'identique :\n{"definitions":[{"word":"","definition":""}]}` : ''; };
+const oneLn = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+function defView(T) {
+  const L = defNear(T); if (!L.length) return T.src.length ? `<p class="banner good">${t('defOk')}</p>${S.tu.defs ? `<p role="status">${esc(S.tu.defs)}</p>` : ''}` : '';
+  return `<section class="banner warn tudefs"><p><b>${tn('defNear', L.length)}</b> ${t('defWhy')}</p><p>${L.map(c => `<span class="chip">${esc(c.bare || c.word)}</span>`).join(' ')}</p>
+    <p>${t('defHow')}</p>${tuCopyBox('defs')}<label class="tufield">${t('tuAnswer')} <textarea data-tudefs rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+    <button type="button" class="secondary" data-action="tu-defs">${t('defPut')}</button>${S.tu.defs ? `<p role="status">${esc(S.tu.defs)}</p>` : ''}</section>`;
+}
+async function tuDefs(text) {
+  const T = S.tuto, d = tuDeck(T); let n = 0; if (!d) return;
+  try { const v = JSON.parse(String(text).slice(text.indexOf('{'), text.lastIndexOf('}') + 1)), by = new Map(d.cards.map(c => [norm(c.word), c]));
+    for (const x of (Array.isArray(v.definitions) ? v.definitions : []).slice(0, TU_WORDS)) { const c = by.get(norm(String(x?.word || ''))), def = typeof x?.definition === 'string' ? oneLn(x.definition) : ''; if (c && def) { c.definition = def; n++; } }
+  } catch { n = 0; }
+  if (n) { d.demo = false; prepare(d); await saveDecks(); }
+  S.tu.defs = n ? tn('defDone', n) : t('tuErrRead'); render();
+}
+// ---------- Les scènes, après les fiches ----------
+const scPrompt = (T, missing) => { const d = tuDeck(T); return d ? buildSceneRequest({ lang: d.lang, level: d.level, name: d.name, goal: T.brief.goal, cards: d.cards, only: missing ? sceneState(d).missing : null }) : ''; };
+function scAskView(T) {
+  const d = tuDeck(T), st = sceneState(d), has = d.sceneList?.length;
+  return `<p>${t('scLead')}</p>${has ? `<p class="banner good">${tn('scHave', has)}${st.missing.length ? ' ' + tn('scMiss', st.missing.length) : ''}</p>` : ''}<ol class="tunum"><li>${t('scDo1')}</li><li>${t('scDo2')}</li></ol>${tuCopyBox(has && st.missing.length ? 'scmore' : 'sc')}`;
+}
+function scPasteView(T, U) {
+  const d = tuDeck(T), st = sceneState(d), n = d.sceneList?.length || 0;
+  return `<label class="tufield tudrop">${t('tuAnswer')} <textarea data-scpaste rows="5" spellcheck="false" autocomplete="off"></textarea></label><button type="button" class="secondary" data-action="tu-scread">${t('scRead')}</button>
+    ${U.sc ? `<p class="${U.sc.bad ? 'again' : 'banner good'}" role="${U.sc.bad ? 'alert' : 'status'}">${esc(U.sc.text)}</p>` : ''}
+    ${n ? `<p><b>${tn('scHave', n)}</b>${T.linked ? ' ' + tn('scLinked', T.linked) : ''}</p>` : ''}
+    ${n && st.lost.length ? `<section class="banner warn"><p><b>${t('scLostT')}</b> ${t('scLostHow')}</p>${st.lost.slice(0, 30).map((w, i) => `<label class="tufield"><span lang="${d.lang}">« ${esc(w)} »</span> <select data-sclost="${i}"><option value="">${t('scWhich')}</option>${d.cards.map(c => opt(esc(c.id), '', esc(c.word))).join('')}<option value="-">${t('scNoCard')}</option></select></label>`).join('')}</section>` : ''}
+    ${n && st.missing.length ? `<section class="banner"><p><b>${tn('scMiss', st.missing.length)}</b> ${st.missing.slice(0, 40).map(c => `<span class="chip" lang="${d.lang}">${esc(c.bare || c.word)}</span>`).join(' ')}</p><p>${t('scMissHow')}</p>${tuCopyBox('scmore')}</section>` : ''}
+    ${n && !st.lost.length && !st.missing.length ? `<p class="banner good">${t('scAll')}</p>` : ''}
+    ${n ? `<button type="button" class="link" data-action="edit-scenes" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenScenes')}</button>` : ''}`;
+}
+async function scRead(text) {
+  const T = S.tuto, d = tuDeck(T); if (!d) return; const got = readScenes(text), U = S.tu;
+  if (!got.length) { U.sc = { bad: true, text: t('scErr') }; return render(); }
+  const r = linkScenes(d, got), had = d.scenes?.length || 0; d.scenes = [...(d.scenes || []), ...r.texts]; buildScenes(d); d.demo = false; T.linked = Math.min(999, T.linked + r.linked);
+  await saveDecks(); await tuSave(); U.sc = { text: tn('scGot', Math.max(0, d.scenes.length - had)) }; render(); app.querySelector('.tucard .banner')?.scrollIntoView?.({ block: 'nearest' });
+}
+async function scFix(el) {
+  const T = S.tuto, d = tuDeck(T), w = d && sceneState(d).lost[+el.dataset.sclost], v = el.value; if (!w || !v) return;
+  if (v === '-') d.scenes = d.scenes.map(x => x.replace(/\[([^\[\]|]{1,80})(?:\|([^\[\]|]{1,80}))?\]/g, (all, a, k) => ((k || a.replace(/^\s*=\s*/, '')).trim() === w ? a.replace(/^\s*=\s*/, '') : all)));
+  else { const c = d.byId[v]; if (!Object.hasOwn(d.byId, v)) return; d.scenes = relink(d.scenes, w, c.word); }
+  buildScenes(d); await saveDecks(); render();
 }
 function tuImagesView(T) {
   const pick = (v, a, b) => `<button type="button" class="tuopt" data-action="tu-pick" data-v="${v}" aria-pressed="${T.pick === v}"><span><b>${t(a)}</b><span>${t(b)}</span></span></button>`;
@@ -1507,6 +1678,14 @@ function tutoAction(action, b) {
   else if (action === 'tu-help') { const c = b.dataset.case; S.tu.help = Object.hasOwn(TU_HELP, c) ? c : true; S.focusTitle = true; window.scrollTo?.(0, 0); render(); }
   else if (action === 'tu-help-off') { S.tu.help = false; S.focusTitle = true; window.scrollTo?.(0, 0); render(); }
   else if (action === 'tu-back') { if (S.tu.help) { S.tu.help = false; S.focusTitle = true; render(); } else tuStep(-1); }
+  else if (action === 'tu-goto') { const n = +b.dataset.v; if (Object.hasOwn(TU_FIRST, n) && tuReach(T, n)) tuShow(TU_FIRST[n]); }
+  else if (action === 'tu-goalex') { const v = t('tuGoalEx')[+b.dataset.v]; if (T.at === 'goal' && v) { T.brief.goal = v; tuSave(); render(); app.querySelector('[data-tu=goal]')?.focus(); } }
+  else if (action === 'tu-replace') { if (T.at === 'paste' && tuDeck(T)) { T.deckId = ''; Object.assign(T, { pick: '', want: null, got: [], seen: [], linked: 0 }); tuSave(); S.tu.shown = ''; S.tu.paste = { swap: true }; render(); app.querySelector('[data-tupaste]')?.focus(); } }
+  else if (action === 'tu-scskip') { if (T.at === 'scask') tuShow('images'); }
+  else if (action === 'tu-scread') { if (T.at === 'scpaste') scRead(app.querySelector('[data-scpaste]')?.value || ''); }
+  else if (action === 'tu-defs') { if (T.at === 'review') tuDefs(app.querySelector('[data-tudefs]')?.value || ''); }
+  else if (action === 'tu-xluse') xlUse();
+  else if (action === 'tu-xloff') { S.tu.xl = null; render(); }
   else if (action === 'tu-done') { if (!S.tu.help) tuDone(); }
   else if (action === 'tu-copy') tuCopy(b.dataset.k);
   else if (action === 'tu-read') { if (T.at === 'paste') tuRead(app.querySelector('[data-tupaste]')?.value || ''); }
@@ -2243,7 +2422,7 @@ const iosSafari = () => /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator
 function saveBackup() {
   if (S.sandbox) return;      // une sauvegarde contient la vraie progression, jamais des essais
   const d = new Date(), name = `pachynapse-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
-  download(name, makeBackup({ decks: S.decks.map(serialize), progress: S.progress, settings: { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, done: S.done } }), false);      // « fini » voyage avec les réglages : le fichier garde sa forme
+  download(name, makeBackup({ decks: S.decks.map(serialize), progress: Object.fromEntries(Object.entries(S.progress).filter(([k]) => k !== MIX)), settings: { lang: S.lang, minutes: S.minutes, maxNew: S.maxNew, help: S.help, done: S.done } }), false);      // « fini » voyage avec les réglages : le fichier garde sa forme
   S.savedAt = Date.now(); saveSettings(); S.notice = { text: t('bkSaved', name) }; render();
 }
 // Restauration en deux temps : on lit le fichier, on montre ce qu'il changerait, et l'étudiant confirme.
@@ -2310,7 +2489,7 @@ function raceQuestion(r) {
 }
 function startRace(id) {
   if (isDone(id)) return;
-  const deck = S.decks.find(d => d.id === id), P = S.progress[id]; deck.help = helpFor(deck);
+  const deck = S.decks.find(d => d.id === id), P = S.progress[id]; setHelp(deck);
   const best = P._race?.best || 0;
   S.race = { deck, score: 0, miss: 0, missed: [], goal: Math.max(10, Math.min(30, best + 1)), best, startAt: Date.now(), over: false };
   markOpen(id); raceQuestion(S.race); S.view = 'race'; S.session = null; S.notice = null; window.scrollTo?.(0, 0); render();
@@ -2378,7 +2557,8 @@ function raceView() {
 function startSession(id, force = false, mode = '', asked = false) {
   if (isDone(id)) return;      // un paquet fini ne propose plus de séance, par aucun chemin (bouton resté à l'écran, question des langues, plan)
   const deck = S.decks.find(d => d.id === id);
-  deck.help = helpFor(deck);
+  if (wantsDelay(deck) && !force) return openDelay(id);
+  setHelp(deck);
   if (!asked && askLangs(deck, { go: 'start', force, mode })) return;      // jamais deux fois dans le même geste (asked) : la question ne peut pas tourner en rond
   let plan = null;
   if (planned(deck)) {
@@ -2407,7 +2587,7 @@ function startSession(id, force = false, mode = '', asked = false) {
 function startChallenge(id, stage) {
   if (isDone(id)) return;
   const deck = S.decks.find(d => d.id === id), P = S.progress[id];
-  deck.help = helpFor(deck);
+  setHelp(deck);
   const [a, b] = stageOf(deck, P).bounds[stage - 1];
   S.session = new Challenge(deck, P, deck.cards.slice(a, b));
   S.chStage = stage; S.view = 'session'; S.notice = null; S.stepAt = 0;
@@ -2454,7 +2634,7 @@ function startDefi(id, stage, preview = false, lab = null) {
   if (!preview && isDone(id)) return;
   if (preview && !TEACHER) return;
   const deck = lab?.deck || S.decks.find(d => d.id === id); if (!deck) return;
-  deck.help = helpFor(deck);
+  setHelp(deck);
   const P = preview ? structuredClone(S.progress[id] || {}) : S.progress[id];
   const cards = lab?.cards || (preview ? deck.cards.slice(0, 10) : defiCards(deck, P, stage));
   S.defi = { id, stage, preview, deck, P, cards, phase: 'mode', errors: new Set(), resolved: new Set(), missed: [], found: 0, total: 0, timer: true, ...(lab ? { lab: true, level: lab.level } : {}) };
@@ -2470,7 +2650,7 @@ function startDefi(id, stage, preview = false, lab = null) {
 // partie et ne gagne pas de défenses : rien n'est enregistré sur son téléphone, et son calendrier n'est pas touché.
 function startJoin(id) {
   const deck = S.decks.find(d => d.id === id); if (!deck) return;
-  deck.help = helpFor(deck);
+  setHelp(deck);
   S.defi = { id, stage: null, join: true, preview: false, deck, P: S.progress[id] || {}, cards: [], phase: 'tw-join', errors: new Set(), resolved: new Set(), missed: [], found: 0, total: 0, timer: true, twErr: '' };
   S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0); render();
 }
@@ -2556,7 +2736,7 @@ function twGames(D, words) {
 }
 function twStart(D, deck, game, stage, seed, role) {
   const words = twWords(deck, game, stage); if (!words) return false;
-  if (deck !== D.deck) { deck.help = helpFor(deck); D.deck = deck; }
+  if (deck !== D.deck) { setHelp(deck); D.deck = deck; }
   D.cards = words; D.game = game; D.phase = 'play'; D.found = 0; D.li2 = 0; D.wstep = null; D.fb = null; D.peek = false;
   const ids = words.map(c => c.id), plan = G.duoPlan(game, ids, twExtra(deck, words), lvl(D), seed, stage);
   D.two = { role, code: G.makeCode(stage, game, seed, G.deckCheck(deck)) };
@@ -3042,7 +3222,7 @@ const noArtWord = v => String(v || '').replace(/^\s*(?:(?:le|la|les|un|une|des|d
 // Aperçu : un exemple de chaque exercice, tout de suite. Sans lui, les exercices des boîtes 2 à 5 ne se voient qu'après plusieurs jours.
 function startTour(id) {
   const deck = S.decks.find(d => d.id === id);
-  deck.help = helpFor(deck);
+  setHelp(deck);
   S.session = new Tour(deck, S.progress[id]);
   S.view = 'session'; S.notice = null; S.stepAt = 0;
   advance();
@@ -3052,6 +3232,7 @@ function advance() {
   dropRecording(); S.feedback = null; S.local = null; S.gate = false; S.wordShown = false; S.sceneOpen = null;
   // Mesure locale : durée de l'étape qui s'achève (découverte ou question, retour compris), dans une vraie séance seulement.
   if (S.stepAt && S.step && !S.session.challenge) addTime(S.measure, Date.now() - S.stepAt);
+  if (S.step?.intro) S.prevIntro = { card: S.step.card, ex: S.step.ex }; else S.prevIntro = null;      // « Fiche précédente » : pendant la découverte seulement
   S.step = S.session.next();
   S.stepAt = S.step ? Date.now() : 0;
   S.gapRun = S.step?.gaps ? { phase: 'offer', k: 0, res: [], fb: false } : null;
@@ -3199,7 +3380,8 @@ const boldIn = (text, cloze, lang) => `<span lang="${lang}">${cloze ? clozeParts
 
 // Sens de la fiche : définition en langue apprise, puis traduction dans la langue d'aide si elle existe.
 function sense(card, lang, cls = 'def') {
-  const h = S.session.deck.help, g = card.definition ? gloss(card, h) : '';
+  const h = S.session.deck.help, g = card.definition ? gloss(card, h) : '', hl = h && h !== '*' ? h : '';
+  if (g && meaning(card, h) === g) return `<p class="${cls}" lang="${hl}">${esc(g)}</p><p class="gloss" lang="${lang}">${esc(capDef(card.definition))}</p>`;      // la langue de l'étudiant d'abord
   return `<p class="${cls}" lang="${card.definition ? lang : (h && h !== '*' ? h : '')}">${esc(meaning(card, h))}</p>${g ? `<p class="gloss"${h !== '*' ? ` lang="${h}"` : ''}>${esc(g)}</p>` : ''}`;
 }
 
@@ -3210,6 +3392,11 @@ function sense(card, lang, cls = 'def') {
 // mot éveille la curiosité (Kang et al., 2009). Tous les niveaux : en A1, l'image vient d'abord (texte après l'image).
 // Une fiche sans image, sans définition ni traduction n'a pas de sens à montrer seul : elle s'affiche d'un coup.
 const twoTimes = card => !!(face(card) || card.definition || gloss(card, S.session?.deck.help));
+// La fiche précédente se rouvre sous la nouvelle, sans revenir en arrière dans la séance : rien n'est noté deux fois.
+function prevCard(lang) {
+  const P = S.prevIntro; if (!P?.card || P.card.id === S.step?.card?.id) return ''; const c = P.card;
+  return `<details class="more"><summary>${t('prevCard')}</summary><p><b lang="${lang}">${esc(c.word)}</b></p>${sense(c, lang)}${c.examples[P.ex || 0] ? `<p class="example" lang="${lang}">${esc(c.examples[P.ex || 0])}</p>` : ''}</details>`;
+}
 function introView(card, lang, ex = 0) {
   const shown = card.examples[Number.isInteger(ex) ? ex : 0] ?? card.examples[0];      // la première phrase, sauf fuite vers un mot attendu (session.js)
   if (twoTimes(card) && !S.wordShown) return `<div class="card study intro sense-first" style="--th:${hue(card.theme)}">
@@ -3227,7 +3414,7 @@ function introView(card, lang, ex = 0) {
     ${sense(card, lang)}
     ${friendNote(card, lang, true)}
     ${shown ? `<p class="example" lang="${lang}">${esc(shown)}</p>` : ''}
-    <button class="primary" data-action="next" autofocus>${t('gotIt')}</button>
+    <button class="primary" data-action="next" autofocus>${t('gotIt')}</button>${prevCard(lang)}
   </div>`;
 }
 
@@ -3487,6 +3674,7 @@ function commit(result, extra = {}) {
   const st = s.answer(step, result.ok, undefined, { assisted: extra.assisted, hesitated: extra.hesitated, chosen: result.ok || extra.lucky ? null : extra.chosen, missed: extra.missed });
   // Mesure locale : seule la première réponse à une question compte pour le taux de réussite, jamais un rattrapage.
   if (!s.challenge && !s.placement && !step.activity.multi && !step.item.retry) { addTry(S.measure, !!result.ok); saveMeasure(); }      // les mots cochés « déjà sus » ne disent rien du taux de réussite
+  if (s.deck.id === MIX) { const from = s.deck.mixed[parseInt(step.card.id, 10)], pl = S.progress[from]?._plan; if (pl) markWorked(pl); }
   if (s.planned && s.progress._plan && !step.activity.multi) markWorked(s.progress._plan);      // la journée est travaillée ; les jours manqués sont constatés
   const after = boxOf(st), retry = !!s.challenge || (!!step.item.retry && after === before);
   S.feedback = { ...result, ...extra, retry, boxBefore: before, boxAfter: after, days: dueInDays(st), n: s.served,
@@ -3787,9 +3975,9 @@ function doneView() {
   }
   const { stats, deck, tamed, today } = S.session, P = S.progress[deck.id];
   const words = ids => [...new Set(ids)].map(id => `<span class="chip" lang="${deck.lang}">${esc(deck.byId[id].word)}</span>`).join(' ');
-  const T = S.session.planned ? ensureDay(deck) : null;
-  const s = summary(deck, P), more = T ? !T.complete : s.due + pickNew(deck, P, newFor(deck.id)).length > 0, other = more ? null : nextList(deck.id);
-  const stageDone = s.stage.count > 1 && (s.stage.index > S.stageBefore.index || (s.stage.allSeen && !S.stageBefore.allSeen));
+  const T = S.session.planned && deck.id !== MIX ? ensureDay(deck) : null;
+  const s = summary(deck, P), mixed = deck.id === MIX, more = mixed ? false : T ? !T.complete : s.due + pickNew(deck, P, newFor(deck.id)).length > 0, other = more || mixed ? null : nextList(deck.id);
+  const stageDone = !mixed && s.stage.count > 1 && (s.stage.index > S.stageBefore.index || (s.stage.allSeen && !S.stageBefore.allSeen));
   const line = (label, ids) => (ids.length ? `<p><span class="label">${t(label)}</span><br>${words(ids)}</p>` : '');
   return `<div class="card done">
     <div class="rain" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 11) % 96}%;animation-delay:${(i * 0.13).toFixed(2)}s;font-size:${1 + (i % 3) * 0.3}rem">${BLADE}</i>`).join('')}</div>
@@ -3798,8 +3986,8 @@ function doneView() {
     ${tamed.length ? `<p class="big">${t('doneTamed', tamed.length)}</p>` : ''}
     <p>${stats.answered ? t('doneStats', stats.ok, stats.answered) : t('doneNone')}${stats.best >= 3 ? ' ' + t('doneBest', stats.best) : ''}</p>
     ${stageDone ? `<p class="win">${mascot(44, 'joy', 3)}<span>${t('stageDone', S.stageBefore.index)}</span></p>` : ''}
-    <p class="label">${t('herdCount', s.animals.length)}</p>
-    ${prairie(deck, s, [...today, ...stats.up])}
+    ${mixed ? '' : `<p class="label">${t('herdCount', s.animals.length)}</p>
+    ${prairie(deck, s, [...today, ...stats.up])}`}
     <p class="quip">${t('quips')[(stats.answered + s.animals.length) % t('quips').length]}</p>
     ${line('doneHerd', stats.herd)}${line('doneUp', stats.up)}${line('doneAgain', stats.again)}
     ${T ? `<p class="win planwin">${trail(1)}<span>${T.complete ? t('plDayDone') : t('plDonePart', T.freshLeft, T.revLeft)}</span></p>` : ''}
@@ -3901,7 +4089,7 @@ function paint() {
   if (S.locked) { document.documentElement.lang = 'fr'; app.innerHTML = gateView(); app.querySelector('[autofocus]')?.focus({ preventScroll: true }); return; }
   document.documentElement.lang = uiLang();
   const open = [...app.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k);      // volets ouverts de l'accueil : ils le restent quand la page se redessine
-  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'defi' && S.defi ? defiView() : S.view === 'defis' && TEACHER ? defisView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
+  app.innerHTML = (S.sandbox && !['home', 'teacher', 'tuto'].includes(S.view || 'home') ? sandboxBar(false) : '') + (S.view === 'session' ? sessionView() : S.view === 'defi' && S.defi ? defiView() : S.view === 'defis' && TEACHER ? defisView() : S.view === 'done' ? doneView() : S.view === 'tuto' && TEACHER && S.tuto ? tutoView() : S.view === 'teacher' && TEACHER ? teacherView() : S.view === 'delay' && S.delay && S.decks.some(d => d.id === S.delay.id) ? delayView() : S.view === 'mix' && S.mix ? mixView() : S.view === 'rules' ? rulesView() : S.view === 'herd' ? herdView() : S.view === 'images' ? imagesView() : S.view === 'edit' ? editView() : S.view === 'sort' && TEACHER && S.decks.some(d => d.id === S.sortId) ? sortView() : S.view === 'card' ? cardView() : S.view === 'audit' && TEACHER && S.decks.some(d => d.id === S.auditId) ? auditPage() : S.view === 'race' ? raceView() : S.view === 'privacy' ? privacyView() : S.view === 'langs' && S.langsFor && S.decks.some(d => d.id === S.langsFor.id) ? langsView() : S.view === 'plan' && S.decks.some(d => d.id === S.planId && planned(d)) && S.progress[S.planId] ? planView() : S.view === 'place' && S.decks.some(d => d.id === S.placeId && planned(d)) && S.progress[S.placeId] && !S.progress[S.placeId]._plan ? placeView() : home());
   for (const d of app.querySelectorAll('details[data-k]')) if (open.includes(d.dataset.k)) d.open = true;
   holdRelease();
   if (S.view === 'langs') app.querySelector('h1')?.focus({ preventScroll: true });
@@ -3971,6 +4159,12 @@ app.addEventListener('click', e => {
     const pick = S.placePick ??= new Set(); if (pick.has(cid)) pick.delete(cid); else pick.add(cid);
     b.setAttribute('aria-pressed', String(pick.has(cid))); const go = app.querySelector('.placego'); if (go) go.innerHTML = placeGo(pick.size);
   }
+  else if (action === 'delay') openDelay(id);
+  else if (action === 'delay-step') { if (S.view !== 'delay' || !S.delay) return; S.delay.n = Math.min(PLAN_DAYS.max, Math.max(PLAN_DAYS.min, S.delay.n + (+b.dataset.v < 0 ? -1 : 1))); render(); app.querySelector(`[data-action="delay-step"][data-v="${+b.dataset.v < 0 ? -1 : 1}"]`)?.focus({ preventScroll: true }); }
+  else if (action === 'delay-go' || action === 'delay-free') { if (S.view === 'delay') delayGo(action === 'delay-free'); }
+  else if (action === 'mix') openMix();
+  else if (action === 'mix-pick') { if (S.view !== 'mix') return; S.mix.ids = S.mix.ids.includes(id) ? S.mix.ids.filter(x => x !== id) : [...S.mix.ids, id]; render(); [...app.querySelectorAll('[data-action="mix-pick"]')].find(x => x.dataset.id === id)?.focus({ preventScroll: true }); }
+  else if (action === 'mix-go') { if (S.view === 'mix') startMix(); }
   else if (action === 'place-go') { if (S.view === 'place') startPlacement(); }
   else if (action === 'place-skip') { if (S.view === 'place') openPlan(S.placeId); }
   else if (action === 'second') { if (['home', 'done'].includes(S.view || 'home') && S.decks.some(x => x.id === id)) startSession(id, false, 'second'); }
@@ -4226,7 +4420,7 @@ app.addEventListener('submit', e => {
   else if (kind === 'typed' && !S.feedback) submitTyped(e.target.answer2 ? [e.target.answer.value, e.target.answer2.value] : e.target.answer.value);
 });
 function applySetting(k, v) {
-  if (!['lang', 'help', 'minutes', 'sound', 'voice'].includes(k)) return;          // seuls les réglages connus se modifient
+  if (!['sense', 'lang', 'help', 'minutes', 'sound', 'voice'].includes(k)) return;          // seuls les réglages connus se modifient
   S[k] = k === 'minutes' ? +v : k === 'sound' || k === 'voice' ? v === '1' : v;
   // Lire les traductions dans une langue, c'est la parler : elle est cochée aussi dans « Autres langues que je parle » (3 décembre).
   if (k === 'help' && COMMON_LANGS.includes(v)) { S.langsAsked = langList([...S.langsAsked, v]); S.langs = langList([...S.langs, v]); }
@@ -4246,6 +4440,9 @@ app.addEventListener('change', e => {
   if (S.locked || sbBusy) return;
   if (e.target.dataset.action === 'lab-deck' && TEACHER) { S.lab = { id: e.target.value }; return render(); }      // page « Tester les défis » : un autre paquet
   if (e.target.dataset.file === 'tuanswer') { const f = e.target.files?.[0]; e.target.value = ''; return tuFile(f); }      // la réponse de l'IA, en fichier
+  if (e.target.dataset.file === 'tulist') { const f = e.target.files?.[0]; e.target.value = ''; return xlFile(f); }      // ma liste de mots, dans un fichier Excel
+  if (e.target.dataset.xl !== undefined && TEACHER) return xlSet(e.target.dataset.xl, e.target);
+  if (e.target.dataset.sclost !== undefined && TEACHER) return scFix(e.target);
   if (e.target.dataset.file) return attach(e.target);
   if (e.target.dataset.imw !== undefined) return imToggle(e.target);      // pas à pas : un mot à dessiner coché ou décoché
   if (e.target.dataset.remind) { if (S.sandbox) { e.target.value = (S.remind && S.remind.time) || '18:00'; return toast(t('sbNoRemind')); } S.remind = { ...S.remind, time: e.target.value || '18:00' }; return saveSettings(); }      // en mode essai, les vrais rappels de l'appareil ne changent pas

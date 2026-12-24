@@ -52,7 +52,7 @@ with sync_playwright() as p:
     page.goto(url.replace('index.html', 'enseignant.html')); page.wait_for_selector('[data-action=tuto-start]'); page.click('[data-action=tuto-start]'); page.wait_for_selector('[data-tu=level]')
     page.fill('[data-tu=topic]', 'Essai'); page.check('[data-tu=has][value="0"]'); page.click('.tumore summary')      # le réglage est dans le pas à pas, sous « Autres réglages »
     sel = page.locator('select[data-tu=examples]'); warn = page.locator('[data-exwarn]')
-    prompt = lambda: (page.click('[data-action=tu-done]'), page.wait_for_selector('pre[data-prompt=cards]', state='attached'), flat(page.locator('pre[data-prompt=cards]').text_content()), page.click('[data-action=tu-back]'), page.click('.tumore summary'))[2]
+    prompt = lambda: (page.click('[data-action=tu-done]'), page.fill('[data-tu=goal]', 'commander et payer dans un café'), page.click('[data-action=tu-done]'), page.wait_for_selector('pre[data-prompt=cards]', state='attached'), flat(page.locator('pre[data-prompt=cards]').text_content()), page.click('[data-action=tu-back]'), page.click('[data-action=tu-back]'), page.click('.tumore summary'))[4]
     assert [flat(o) for o in sel.locator('option').all_inner_texts()] == ['2 phrases', '3 phrases', '4 phrases', '5 phrases'] and sel.input_value() == '4'
     page.select_option('select[data-tu=level]', 'A2'); assert warn.is_hidden(), 'quatre phrases : aucun message'
     sel.select_option('2'); assert warn.is_visible() and 'trois ou plus' in flat(warn.inner_text()) and 'warn' not in (warn.get_attribute('class') or '')
