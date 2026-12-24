@@ -3720,7 +3720,7 @@ t('niveau des mots : une scène', () => {
 });
 
 t('niveau des mots : animaux communs, pièces et parties du corps sont A1', () => {
-  for (const [l, ws] of [['en', 'mouse mice kitchen elbows feet'], ['fr', 'souris canards cuisine orteils yeux'], ['es', 'ratones cocina codos']]) for (const w of ws.split(' ')) assert.equal(lvRank(w, LVX[l], l), 0, l + ' ' + w);
+  for (const [l, ws] of [['en', 'mouse mice kitchen elbows feet pillows'], ['fr', 'souris canards cuisine orteils yeux casseroles balais oreiller'], ['es', 'ratones cocina codos almohadas']]) for (const w of ws.split(' ')) assert.equal(lvRank(w, LVX[l], l), 0, l + ' ' + w);
 });
 t('multiniveau : les mots sont libres, les explications restent au niveau des étudiants', () => {
   const o = { lang: 'en', level: 'A1', topic: 'Work', words: 'a deadline\nto hinder\na bus', scenes: false }, m = buildPrompts({ ...o, multi: true }).cards, s = buildPrompts(o).cards;
