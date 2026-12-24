@@ -3,13 +3,24 @@
 // Une forme (« orders », « prenait », « dijeron ») est ramenée à toutes les formes de base possibles ; le niveau retenu est le plus
 // BAS de celles que la liste connaît : dans le doute, on ne signale pas.
 const LV = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-// Paquets contrôlés. Au-delà de B1, les listes se trompent trop souvent : comparée à 6 085 mots anglais classés à la main (CEFR-J et
-// Octanove), la règle a raison dans 88 % des signalements pour un paquet A2, 63 % en B1, mais 28 % seulement en B2.
-export const CHECKED = ['A1', 'A2', 'B1'];
+// Niveaux de paquet contrôlés, langue par langue. Le réglage vient de deux comparaisons.
+// Anglais, 5 784 mots classés à la main (CEFR-J et Octanove) : un signalement est juste dans 84 % des cas pour un paquet A2, 59 % en B1,
+// 21 % en B2. Français, 60 mots classés par la conceptrice (tirés parmi ceux que la liste met en B1 ou B2) : 37 sur 45 en A2, mais 8 sur 16
+// en B1, pas mieux que le hasard. Espagnol : même règle que l'anglais, sans comparaison possible.
+export const CHECKED = { en: ['A1', 'A2', 'B1'], es: ['A1', 'A2', 'B1'], fr: ['A1', 'A2'] };
+export const firstUnchecked = lang => LV[CHECKED[lang].length];
 export const CEFR_LANGS = ['en', 'fr', 'es'];
-export function parseList(text) {
-  const out = new Map();
-  for (const line of String(text).split('\n')) { const [lv, ...ws] = line.trim().split(' '), i = LV.indexOf(lv); if (i >= 0) for (const w of ws) if (!out.has(w)) out.set(w, i); }
+// Niveaux corrigés à la main : ils passent avant les listes. « réveil », « tergiverser » et 60 mots par langue viennent de la conceptrice ; les autres : mots du
+// quotidien (maison, repas, corps, école, courses) que les listes classent en B1 ou au-dessus. Règle de la conceptrice : animaux communs,
+// pièces de la maison et parties du corps (sauf les organes) sont A1. La forme de base suffit (« tergiverser » vaut pour « tergiverse »).
+const FIXED = {
+  fr: { A1: 'chat chien souris oiseau lapin cochon vache cheval mouton canard poule poisson maison pièce cuisine chambre salon toilette toilettes jardin garage couloir balcon tête visage oeil oreille nez bouche dent langue lèvre menton joue cheveu cheveux cou gorge épaule bras coude poignet main doigt pouce poitrine dos ventre hanche jambe genou cheville pied orteil', A2: 'réveil fourchette couteau cuillère verre tasse stylo crayon ciseaux lunettes valise chaussette ceinture gants miroir armoire canapé fauteuil tapis douche four poubelle couverture loyer facture colocataire trajet carrefour panier carotte citron fraise poire raisin champignon jambon miel savon dentifrice timbre coiffeur boucherie facteur clavier imprimante tablette trousse cuisiner raser tousser recette ticket urgent débutant contrat enseigner risque comparaison debout orthographe interview formation signer comparer magique sérieusement attente débuter', B1: 'dragon insuffisant mouchoir varié admirateur prévenir cliché obéir capter commande insulte désagréable transition dommage égoïsme tolérance rapport exact trafic coïncidence principalement conquête résident ordonner', B2: 'distraire impliquer recueillir trembler nappe prestigieux contester misérable fatalité mêler envahir', C1: 'supplice frissonner stratagème insolite enfiler épanouir tourmenter', C2: 'tergiverser' },
+  en: { A1: 'cat dog mouse bird rabbit pig cow horse sheep duck chicken fish house room kitchen bathroom bedroom toilet garden garage hall balcony head face eye ear nose mouth tooth tongue lip chin cheek hair neck throat shoulder arm elbow wrist hand finger thumb chest back stomach hip leg knee ankle foot toe', A2: 'fork spoon rubber pillow blanket oven toothbrush shampoo flatmate ruler keyboard screen bridge chemist butcher garlic mushroom pear peach lemon butter jam iron cupboard excited servant goat importance declare honesty globe nowadays category cucumber percent fraction communicate bizarre biography comfortable', B1: 'urgently terrace envy delicately install pretend purse kettle announce trial brightly chaos imitate affect hesitate inhabitant tool diary weapon closet', B2: 'loyalty threat cheaply shellfish fierce boundary elsewhere harmful soften distortion overcome innovative deliberately custody spoil obvious', C1: 'sewer straightforward setback unwillingly enhance curved stiff' },
+  es: { A1: 'gato perro ratón pájaro conejo cerdo vaca caballo oveja pato gallina pez casa cocina baño dormitorio habitación salón jardín garaje pasillo balcón cabeza cara ojo oreja nariz boca diente lengua labio barbilla mejilla pelo cuello garganta hombro brazo codo muñeca mano dedo pulgar pecho espalda barriga cadera pierna rodilla tobillo pie', A2: 'cuchara goma bufanda andén champiñón melocotón' },
+};
+export function parseList(text, lang) {
+  const out = new Map(Object.entries(FIXED[lang] || {}).flatMap(([lv, ws]) => ws.split(' ').map(w => [w, LV.indexOf(lv)])));
+  for (const line of String(text).split('\n')) { const [lv, ...ws] = line.trim().split(' '), i = LV.indexOf(lv); if (i >= 0) for (const w of ws) if (!out.has(w) || (i === 0 && out.get(w) === 1)) out.set(w, i); }      // corrigé en « A2 ou moins » : un A1 de la liste reste A1
   return out;
 }
 const pairs = s => { const m = new Map(); for (const g of s.trim().split(/\s*;\s*/)) { const [base, forms] = g.split(':'); for (const f of (forms || '').trim().split(/\s+/)) m.set(f, [...(m.get(f) || []), base.trim()]); } return m; };

@@ -3705,17 +3705,27 @@ t('sens dans la langue de l’étudiant : la traduction d’abord, jamais mêlé
 
 // ---------- Niveau des mots des scènes (24 décembre 2026)
 import { parseList as lvParse, rankOf as lvRank, checkScene as lvCheck, ownWords as lvOwn, CHECKED as LV_ON } from '../js/cefr.js';
-const LVX = Object.fromEntries(['en', 'fr', 'es'].map(l => [l, lvParse(fs.readFileSync(new URL(`../cefrlex/${l}.txt`, import.meta.url), 'utf8'))]));
+const LVX = Object.fromEntries(['en', 'fr', 'es'].map(l => [l, lvParse(fs.readFileSync(new URL(`../cefrlex/${l}.txt`, import.meta.url), 'utf8'), l)]));
 t('niveau des mots : les formes sont ramenées à leur forme de base', () => {
   const low = { en: "went mice bought stopped studies making happiest children they", fr: "prends mangeaient irons achète appelle yeux belles travaux venait finissent écrit pouvait lycées nouvelles", es: "fuimos dijo pidieron llaves comiendo levantarse decírselo durmió hicieron lápices jóvenes siguió puesto" };
   for (const l in low) for (const w of low[l].split(' ')) assert.ok(lvRank(w, LVX[l], l) >= 0 && lvRank(w, LVX[l], l) <= 1, l + ' ' + w + ' ' + lvRank(w, LVX[l], l));
-  assert.equal(lvRank('zorglub', LVX.fr, 'fr'), -1); assert.equal(lvRank('constructor', LVX.en, 'en'), -1); assert.deepEqual(LV_ON, ['A1', 'A2', 'B1']);
+  assert.equal(lvRank('zorglub', LVX.fr, 'fr'), -1); assert.equal(lvRank('constructor', LVX.en, 'en'), -1); assert.deepEqual(LV_ON, { en: ['A1', 'A2', 'B1'], es: ['A1', 'A2', 'B1'], fr: ['A1', 'A2'] });
+  for (const [l, w, n] of [['fr', 'supplice', 4], ['fr', 'mouchoirs', 2], ['fr', 'fourchettes', 1], ['fr', 'chaussettes', 1], ['en', 'setbacks', 4], ['en', 'kettle', 2], ['en', 'comfortable', 0]]) assert.equal(lvRank(w, LVX[l], l), n, w);
 });
 t('niveau des mots : une scène', () => {
   const run = (lang, text, word) => { const d = prepare({ name: 'x (A2)', lang, level: 'A2', cards: [{ word, definition: 'x' }], scenes: [text] }), p = d.sceneList[0].parts, r = lvCheck(p, LVX[lang], lang, 'A2', lvOwn(d)); assert.equal(r.marks.map(m => m.text).join(''), p.map(x => x.text).join(''), 'le texte ne change pas'); return r; };
   let r = run('fr', "Ce matin, Zoltan n'entend pas son réveil. Zoltan court jusqu'à l'amphi avec Maëlys. Aujourd'hui, quelqu'un tergiverse devant [un amphibien]. Peut-être iront-ils à Bruxelles ? Un amphibien dort.", 'un amphibien');
-  assert.deepEqual(r.above.map(x => x.word).sort(), ['amphi', 'réveil']); assert.deepEqual(r.unknown, ['tergiverse'], 'ni prénom, ni ville, ni mot du paquet');
+  assert.deepEqual(r.above.map(x => x.word).sort(), ['amphi', 'tergiverse']); assert.equal(r.above.find(x => x.word === 'tergiverse').level, 'C2'); assert.equal(lvRank('réveils', LVX.fr, 'fr'), 1); assert.deepEqual(r.unknown, [], 'ni prénom, ni ville, ni mot du paquet');
   r = run('en', "Yesterday Tom didn't sleep. He's late and they've lost Tom's keys; the clerk hindered [a coffee].", 'a coffee'); assert.deepEqual(r.unknown, ['hindered']); assert.ok(!r.above.some(x => /didn|they|tom/i.test(x.word)));
+});
+
+t('niveau des mots : animaux communs, pièces et parties du corps sont A1', () => {
+  for (const [l, ws] of [['en', 'mouse mice kitchen elbows feet'], ['fr', 'souris canards cuisine orteils yeux'], ['es', 'ratones cocina codos']]) for (const w of ws.split(' ')) assert.equal(lvRank(w, LVX[l], l), 0, l + ' ' + w);
+});
+t('multiniveau : les mots sont libres, les explications restent au niveau des étudiants', () => {
+  const o = { lang: 'en', level: 'A1', topic: 'Work', words: 'a deadline\nto hinder\na bus', scenes: false }, m = buildPrompts({ ...o, multi: true }).cards, s = buildPrompts(o).cards;
+  assert.ok(m.includes('PAQUET MULTINIVEAU') && m.includes('- to hinder') && !s.includes('MULTINIVEAU')); assert.ok(m.includes('niveau A1, avec les mots les plus simples'));
+  const c = buildPrompts({ lang: 'fr', level: 'A2', topic: 'Le bureau', count: 12, scenes: false, multi: true }).cards; assert.ok(c.includes('quel que soit leur niveau (de A1 à C2)') && c.includes('niveau A2 au plus, celui des étudiants')); assert.ok(!c.includes('utiles pour ce thème à ce niveau'));
 });
 
 await Promise.all(pending);

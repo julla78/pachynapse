@@ -15,4 +15,4 @@ Licence : Creative Commons Attribution - Pas d'utilisation commerciale - Partage
 
 - Seuls le mot et un niveau sont gardés ; les fréquences, les catégories et les mots composés de plusieurs mots sont retirés.
 - Un mot présent sous plusieurs catégories garde le niveau le plus bas.
-- Français : niveau donné par la version Beacco, ramené au A2 quand le mot est déjà fréquent dans les textes A1 ou A2 (au moins 20 occurrences par million). Anglais et espagnol : premier niveau où le mot apparaît dans le corpus. Ces niveaux sont une estimation de Pachynapse, pas des auteurs.
+- Français : niveau donné par la version Beacco, ramené au A2 quand le mot est déjà attesté dans les textes A1 ou A2 (fréquence normalisée d'au moins 15). Anglais et espagnol : premier niveau où la fréquence normalisée du mot dépasse 1, au plus un niveau après celui où le mot apparaît pour la première fois. Quelques niveaux sont corrigés à la main dans `js/cefr.js`. Ces niveaux sont une estimation de Pachynapse, pas des auteurs.

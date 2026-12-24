@@ -8,7 +8,7 @@ import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, ca
 import { unzip, typeOf } from './zip.js';
 import { readXlsx, readCsv, guessCols, bestSheet, pickRows, valuesOf, copied, XL } from './excel.js';
 import { readScenes, linkScenes, relink, sceneState } from './scenes.js';
-import { parseList, checkScene, ownWords, CHECKED, CEFR_LANGS } from './cefr.js';
+import { parseList, checkScene, ownWords, CHECKED, CEFR_LANGS, firstUnchecked } from './cefr.js';
 import { buildPrompts, buildSceneRequest, BRIEF, VARIETIES, buildSheets, sheetCount, GRIDS, gridOf, sceneImagePrompt } from './prompts.js';
 import { gridCells } from './sheets.js';
 import * as G from './games.js';
@@ -1139,7 +1139,7 @@ const modKey = () => (MAC ? 'Cmd' : 'Ctrl');
 const TU_MAX = 5e6, TU_WORDS = 500;      // une réponse collée ou déposée : cinq millions de caractères au plus ; une liste : 500 mots
 const TU_STEPS = ['tuStep1', 'tuStep2', 'tuStep3', 'tuStep4'];
 const tuFresh = () => ({ copy: {}, err: '', help: false, paste: null, shown: '', confirmNew: false, all: false, note: null, out: new Map() });      // ce qui ne s'enregistre pas : messages de l'écran en cours
-const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '', want: null, got: [], seen: [], brief: briefBlank(), extra: 0, src: [], linked: 0 });
+const tuBlank = () => ({ at: 'describe', lang: 'fr', level: '', multi: false, topic: '', has: true, words: '', count: 20, examples: 4, langs: '', grid: '3x3', deckId: '', pick: '', want: null, got: [], seen: [], brief: briefBlank(), extra: 0, src: [], linked: 0 });
 const briefBlank = () => ({ goal: '', ctx: '', who: 'univ', kind: 'voc', need: 'base', spec: 'general', jargon: false, clear: false, variety: '', like: '', avoid: '' });
 const tuWords = T => String(T.words || '').split(/\n+/).map(w => w.trim()).filter(Boolean);
 const tuExpect = T => (T.has ? tuWords(T).length + T.extra : T.count);
@@ -1189,7 +1189,7 @@ function tuSettle(T) {
 function cleanTuto(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''), int = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
-  const T = { at: TUTO.some(s => s.id === v.at) ? v.at : 'describe', lang: typeof v.lang === 'string' && Object.hasOwn(LANG_NAMES, v.lang) ? v.lang : 'fr', level: LEVELS.includes(v.level) ? v.level : '', topic: str(v.topic, 80), has: v.has !== false,
+  const T = { at: TUTO.some(s => s.id === v.at) ? v.at : 'describe', lang: typeof v.lang === 'string' && Object.hasOwn(LANG_NAMES, v.lang) ? v.lang : 'fr', level: LEVELS.includes(v.level) ? v.level : '', multi: v.multi === true, topic: str(v.topic, 80), has: v.has !== false,
     words: str(v.words, 40000), count: int(v.count, 3, 500, 20), examples: int(v.examples, 2, 5, 4), langs: str(v.langs, 80), grid: GRIDS.includes(v.grid) ? v.grid : '3x3', deckId: safeKey(v.deckId), pick: ['none', 'ai', 'own'].includes(v.pick) ? v.pick : '',
     brief: (b => { const o = briefBlank(), x = b && typeof b === 'object' ? b : {}; for (const [k, n] of [['goal', 400], ['ctx', 200], ['like', 300], ['avoid', 300]]) o[k] = str(x[k], n); for (const k of ['who', 'kind', 'need', 'spec']) if (BRIEF[k].includes(x[k])) o[k] = x[k]; o.jargon = x.jargon === true; o.clear = x.clear === true; if (Object.values(VARIETIES).flat().includes(x.variety)) o.variety = x.variety; return o; })(v.brief),
     extra: int(v.extra, 0, 200, 0), linked: int(v.linked, 0, 999, 0), src: Array.isArray(v.src) ? v.src.slice(0, TU_WORDS).map(x => ({ word: str(x?.word, 120), def: str(x?.def, 400) })).filter(x => x.def) : [],
@@ -1242,7 +1242,8 @@ function tutoView() {
 
 function tuDescribeView(T) {
   return `<div class="tufields"><label>${t('bLang')} <select data-tu="lang">${langOpts(T.lang)}</select></label>
-      <label>${t('tuLevel')} <select data-tu="level"><option value="">${t('choose')}</option>${LEVELS.map(l => opt(l, T.level, l)).join('')}</select></label>
+      <label>${t('tuLevel')} <select data-tu="level"><option value="">${t('choose')}</option>${LEVELS.map(l => opt(l, T.level, l)).join('')}</select><span class="sethint">${t('tuLevelHint')}</span></label>
+      <label>${t('tuMulti')} <select data-tu="multi">${opt('0', T.multi ? '1' : '0', t('tuMulti0'))}${opt('1', T.multi ? '1' : '0', t('tuMulti1'))}</select><span class="sethint">${t('tuMultiHint')}</span></label>
       <label>${t('tuName')} <input data-tu="topic" value="${esc(T.topic)}" maxlength="60" autocomplete="off"><span class="sethint">${t('tuNameHint')}</span></label></div>
     <fieldset class="tuhas"><legend>${t('tuHasQ')}</legend>
       <label class="tuopt"><input type="radio" name="tuhas" data-tu="has" value="1"${T.has ? ' checked' : ''}><span><b>${t('tuHasYes')}</b><span>${t('tuHasYesSub')}</span></span></label>
@@ -1263,6 +1264,7 @@ function tuInput(k, el) {
   const T = S.tuto, v = String(el.value ?? '');
   if (k === 'lang') { if (Object.hasOwn(LANG_NAMES, v)) T.lang = v; }
   else if (k === 'level') T.level = LEVELS.includes(v) ? v : '';
+  else if (k === 'multi') T.multi = v === '1';
   else if (k === 'topic') T.topic = v.slice(0, 80);
   else if (k === 'words') { T.words = v.slice(0, 40000); const n = tn('tuWordsN', tuWords(T).length); for (const x of app.querySelectorAll('[data-tucount]')) x.textContent = n; }
   else if (k === 'count') T.count = Math.min(500, Math.max(3, Math.round(+v) || 20));
@@ -1282,7 +1284,7 @@ function tuInput(k, el) {
 
 // Bouton « Copier » à trois états : avant ; « copiée », écrit à côté du bouton ; échec, avec le texte à sélectionner à la main.
 const TU_COPY = { sc: ['scCopy', 'scCopied', 'scManual'], scmore: ['scCopyMore', 'scCopied', 'scManual'], defs: ['defCopy', 'scCopied', 'scManual'], d1: ['tuCopy1', 'tuCopied1', 'tuManual1'], d2: ['imCopy2', 'imCopied2', 'imManual2'], msg: ['tuCopyMsg', 'tuCopiedMsg'], ask: ['tuCopyShort', 'tuCopiedShort'], cont: ['tuCopyShort', 'tuCopiedShort'] };
-const tuPrompt = T => buildPrompts({ lang: T.lang, level: T.level, topic: T.topic, count: T.count, words: T.has ? T.words : '', grid: T.grid, examples: T.examples, langs: T.langs, brief: T.brief, extra: T.has ? T.extra : 0, scenes: false }).cards;
+const tuPrompt = T => buildPrompts({ lang: T.lang, level: T.level, topic: T.topic, count: T.count, words: T.has ? T.words : '', grid: T.grid, examples: T.examples, langs: T.langs, brief: T.brief, extra: T.has ? T.extra : 0, scenes: false, multi: T.multi }).cards;
 const tuMessage = T => plainSp(t('tuMsg', tuLabel(T), siteBase(), t('openPacket'), t('importedHome')));      // les mots exacts que l'étudiant verra sur sa page
 function tuText(k) { const T = S.tuto; return (!T ? '' : k === 'd1' ? tuPrompt(T) : k === 'sc' || k === 'scmore' ? scPrompt(T, k === 'scmore') : k === 'defs' ? defPrompt(T) : k === 'd2' ? imPrompt(T) : k === 'msg' ? tuMessage(T) : k === 'ask' ? t('tuAskLine') : k === 'cont' ? t('tuContWord') : '').slice(0, 200000); }
 function tuCopyBox(k, cls = 'secondary') {
@@ -1406,7 +1408,7 @@ async function xlFile(f) {
   const bad = k => { if (S.view === 'tuto') { S.tu.xl = { bad: k }; render(); } }; if (!f || S.view !== 'tuto' || S.tuto?.at !== 'describe') return;
   if (!/\.(xlsx|csv)$/i.test(f.name || '')) return bad('xlErrType'); if (f.size > XL.file) return bad('tuTooBig');
   try { const sheets = /\.csv$/i.test(f.name) ? readCsv(await f.text()) : await readXlsx(await f.arrayBuffer()), at = bestSheet(sheets); if (S.view !== 'tuto') return;
-    S.tu.xl = { sheets, at, cols: guessCols(sheets[at].rows), level: '', list: '', max: 25 }; if (LEVELS.includes(S.tuto.level) && valuesOf(sheets[at].rows, S.tu.xl.cols, 'level').includes(S.tuto.level)) S.tu.xl.level = S.tuto.level; render(); app.querySelector('.xlbox')?.scrollIntoView?.({ block: 'nearest' });
+    S.tu.xl = { sheets, at, cols: guessCols(sheets[at].rows), level: '', list: '', max: 25 }; if (!S.tuto.multi && LEVELS.includes(S.tuto.level) && valuesOf(sheets[at].rows, S.tu.xl.cols, 'level').includes(S.tuto.level)) S.tu.xl.level = S.tuto.level; render(); app.querySelector('.xlbox')?.scrollIntoView?.({ block: 'nearest' });
   } catch { bad('xlErrRead'); }
 }
 function xlSet(k, el) {
@@ -1421,7 +1423,7 @@ function xlSet(k, el) {
 function xlUse() {
   const T = S.tuto, X = S.tu.xl; if (!X?.sheets || T.at !== 'describe') return;
   const got = pickRows(X.sheets[X.at].rows, X.cols, { level: X.level, list: X.list, max: X.max }); if (got.length < 3) return;
-  T.words = got.map(x => x.word).join('\n'); T.src = got.filter(x => x.def).map(x => ({ word: x.word, def: x.def })); if (X.level) T.level = X.level; if (!T.topic.trim() && X.list) T.topic = X.list.slice(0, 60);
+  T.words = got.map(x => x.word).join('\n'); T.src = got.filter(x => x.def).map(x => ({ word: x.word, def: x.def })); if (X.level && !T.multi) T.level = X.level; if (!T.topic.trim() && X.list) T.topic = X.list.slice(0, 60);
   S.tu.xl = { ok: t('xlDone', got.length) }; tuSave(); render();
 }
 // ---------- Définitions trop proches de celles du fichier ----------
@@ -1454,13 +1456,13 @@ function scAskView(T) {
 const LVL = new Map();
 const lvHole = (d, i = '') => (TEACHER && d.sceneList?.length && CEFR_LANGS.includes(d.lang) ? `<div data-lv="${esc(d.id)}" data-i="${i}"></div>` : '');
 async function lvList(lang) {
-  try { const r = await fetch(`cefrlex/${lang}.txt`); if (!r.ok) throw new Error(r.status); const L = parseList(await r.text()); if (L.size < 1000) throw new Error('liste'); LVL.set(lang, L); } catch { LVL.set(lang, 'err'); }
+  try { const r = await fetch(`cefrlex/${lang}.txt`); if (!r.ok) throw new Error(r.status); const L = parseList(await r.text(), lang); if (L.size < 1000) throw new Error('liste'); LVL.set(lang, L); } catch { LVL.set(lang, 'err'); }
   fillLv();
 }
 function fillLv() {
   for (const el of app.querySelectorAll('[data-lv]')) {
     const d = S.decks.find(x => x.id === el.dataset.lv), one = el.dataset.i; if (!d) continue;
-    if (!CHECKED.includes(d.level)) { el.innerHTML = one ? '' : `<p class="sethint">${t('lvOff')}</p>`; continue; }
+    if (!CHECKED[d.lang].includes(d.level)) { el.innerHTML = one ? '' : `<p class="sethint">${t('lvOff', firstUnchecked(d.lang))}</p>`; continue; }
     const L = LVL.get(d.lang); if (!L) { LVL.set(d.lang, 'wait'); lvList(d.lang); continue; } if (L === 'wait') continue;
     if (L === 'err') { el.innerHTML = one ? '' : `<p class="sethint">${t('lvErr')}</p>`; continue; }
     const own = ownWords(d), R = d.sceneList.map(s => checkScene(s.parts, L, d.lang, d.level, own));
