@@ -419,7 +419,7 @@ export function mergeDecks(decks, name) {
   for (const d of decks) for (const c of d.cards) { if (seen.has(c.id)) continue; seen.add(c.id); cards.push(c); }
   const nm = nameOf(name || decks.map(d => d.name).join(' + ')), first = decks[0];
   const level = decks.every(d => d.level === first.level && !d.levelGuessed) ? first.level : '';
-  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: first.lang, level, grid: first.grid, cards, skipped: decks.reduce((a, d) => a + (d.skipped || 0), 0), fields: [] });
+  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: first.lang, level, multi: decks.some(d => d.multi), grid: first.grid, cards, skipped: decks.reduce((a, d) => a + (d.skipped || 0), 0), fields: [] });
 }
 
 // Une IA laisse parfois l'article dans les crochets (« My [a cracked screen]… », « [The charger] is broken. ») ou le « to » d'un
@@ -633,6 +633,9 @@ export function prepare(deck) {
   deck.helpLangs = [...new Set(deck.cards.flatMap(c => Object.keys(c.translations)))];
   if (typeof deck.grid !== 'string' || !/^(?:[1-9]|1\d|20)x(?:[1-9]|1\d|20)$/.test(deck.grid)) deck.grid = '3x3';        // cases d'une planche d'images : colonnes x rangées
   deck.days = adviseDays(deck.days) || undefined;      // jours conseillés : un entier de 4 à 60, sinon rien
+  // Paquet multiniveau (24 décembre 2026) : le thème prime, ses mots vont de A1 à C2. « level » reste le niveau visé pour l'étudiant
+  // (réglages, définitions, scènes) ; il n'est plus affiché comme le niveau du paquet.
+  deck.multi = deck.multi === true ? true : undefined;
   deck.seen = deck.seen === true ? true : undefined;   // mots déjà vus en classe : vrai, ou rien
   // Conseil des gros paquets replié par l'enseignant (« J'ai compris ») : l'empreinte du paquet à ce moment-là, ou rien.
   // « C'est voulu » : les conseils que l'enseignant a écartés, paire par paire (« tr:idA:idB »). Liste bornée ; une entrée
@@ -792,7 +795,7 @@ export function auditCounts(deck, items = audit(deck)) {
 export const loadSig = deck => `${deck.cards.length}/${deck.days || 0}/${deck.seen === true ? 1 : 0}`;   // ce dont dépend le conseil des gros paquets
 export function serialize(deck) {
   return {
-    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, doubtsSeen: deck.doubtsSeen, ok: deck.ok, fields: deck.fields, demo: deck.demo,
+    id: deck.id, name: deck.name, lang: deck.lang, level: deck.level, multi: deck.multi, grid: deck.grid, days: deck.days, seen: deck.seen, loadSeen: deck.loadSeen, doubtsSeen: deck.doubtsSeen, ok: deck.ok, fields: deck.fields, demo: deck.demo,
     cards: deck.cards.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c),   // helpLangs, byId et twins sont recalculés
     trash: deck.trash?.length ? deck.trash.map(({ clozes, neighbours, bare, key, echoes, ...c }) => c) : undefined,
     scenes: deck.scenes?.length ? [...deck.scenes] : undefined,
@@ -855,7 +858,7 @@ export function deckFromJSON(text, name, level, confirmed = false, min = 3) {
   })).filter(c => c.definition || Object.keys(c.translations).length);
   if (cards.length < Math.max(1, min)) throw new Error('too-few');
   const nm = nameOf(name || str(d.name) || 'Paquet');
-  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [], scenes: d.scenes ?? d.scènes, sceneImages: d.sceneImages });
+  return prepare({ id: 'd' + hash(norm(nm)), name: nm, lang: str(d.lang) || 'fr', level: LEVELS.includes(level) ? level : str(d.level).toUpperCase(), multi: d.multi === true, grid: str(d.grid), days: d.days ?? d.jours, seen: d.seen === true || d.vus === true, ok: d.ok, cards, skipped: d.cards.length - cards.length, fields: d.fields || [], scenes: d.scenes ?? d.scènes, sceneImages: d.sceneImages });
 }
 // La suite d'un paquet, collée après coup : ses fiches s'ajoutent à la fin, dans l'ordre, sans doublon (même mot). Le paquet
 // garde son nom, sa langue, son niveau et tout ce que l'enseignant y a déjà réglé. Renvoie le paquet et le nombre de fiches ajoutées.

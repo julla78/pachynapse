@@ -3722,6 +3722,12 @@ t('niveau des mots : une scène', () => {
 t('niveau des mots : animaux communs, pièces et parties du corps sont A1', () => {
   for (const [l, ws] of [['en', 'mouse mice kitchen elbows feet pillows'], ['fr', 'souris canards cuisine orteils yeux casseroles balais oreiller'], ['es', 'ratones cocina codos almohadas']]) for (const w of ws.split(' ')) assert.equal(lvRank(w, LVX[l], l), 0, l + ' ' + w);
 });
+t('multiniveau : gardé à l\u2019export et à la relecture, absent par défaut', () => {
+  const j = { pachynapse: 1, name: 'Work', lang: 'en', level: 'B2', cards: ['a bus', 'a car', 'a train'].map(word => ({ word, definition: 'x' })) };
+  const d = deckFromJSON(JSON.stringify({ ...j, multi: true })); assert.equal(d.multi, true); assert.equal(d.level, 'B2'); assert.equal(deckFromJSON(deckToJSON(d)).multi, true);
+  assert.equal(deckFromJSON(JSON.stringify(j)).multi, undefined); assert.equal(deckFromJSON(JSON.stringify({ ...j, multi: '<b>' })).multi, undefined);
+  assert.ok(!buildPrompts({ lang: 'en', level: 'A2', topic: 'Work', multi: true }).cards.includes('Work (A2)'));
+});
 t('multiniveau : les mots sont libres, les explications restent au niveau des étudiants', () => {
   const o = { lang: 'en', level: 'A1', topic: 'Work', words: 'a deadline\nto hinder\na bus', scenes: false }, m = buildPrompts({ ...o, multi: true }).cards, s = buildPrompts(o).cards;
   assert.ok(m.includes('PAQUET MULTINIVEAU') && m.includes('- to hinder') && !s.includes('MULTINIVEAU')); assert.ok(m.includes('niveau A1, avec les mots les plus simples'));

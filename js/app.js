@@ -837,7 +837,7 @@ const finMsg = () => { const d = TEACHER ? null : S.decks.find(x => x.id === S.f
 function finished() {
   const fin = TEACHER ? [] : S.decks.filter(d => S.done.includes(d.id)), open = S.finOpen; S.finOpen = false; if (!fin.length) return '';
   return `<details class="card settings finis" data-k="fin"${open ? ' open' : ''}><summary>${t('finTitle', fin.length)}</summary><p class="sethint">${t('finHint')}</p>
-    <ul class="finlist">${fin.map(d => `<li><h3 lang="${esc(d.lang)}">${esc(d.name)}</h3><p class="meta">${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${esc(d.level)} · ${tn('finWords', d.cards.length)}</p>
+    <ul class="finlist">${fin.map(d => `<li><h3 lang="${esc(d.lang)}">${esc(d.name)}</h3><p class="meta">${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${lvLabel(d)} · ${tn('finWords', d.cards.length)}</p>
       ${S.dropId === d.id ? dropAsk(d) : `<div class="finrow"><button type="button" class="secondary small" data-action="resume" data-id="${esc(d.id)}" aria-label="${esc(t('finResumeOf', d.name))}">${ICON.play} ${t('finResume')}</button><button type="button" class="link" data-action="drop" data-id="${esc(d.id)}" aria-label="${esc(t('dropOf', d.name))}">${MI.drop}${t('del')}</button></div>`}</li>`).join('')}</ul></details>`;
 }
 // Supprimer un paquet (page de l'étudiant) : le paquet, sa progression et ses essais quittent l'appareil. L'état change d'abord,
@@ -869,7 +869,7 @@ function deckCard(d) {
   const foot = `${plan && P._plan ? planStatus(d, P) : ''}${challengeLine(d, P, 'lock')}`;
   // Une seule barre par carte : avec un plan, la trompe mesure le programme du jour ; sans plan, elle mesure l'étape.
   return `<article class="deck card${TEACHER ? '' : ' hasmore'}" style="--th:${hue(d.cards[0]?.theme || d.name)}">
-    <div class="deckhead"><h2 lang="${d.lang}">${esc(d.name)}</h2><p class="meta"><i class="dot" aria-hidden="true"></i>${lang} · ${d.level}${d.demo ? ' · ' + t('demo') : ''}</p></div>
+    <div class="deckhead"><h2 lang="${d.lang}">${esc(d.name)}</h2><p class="meta"><i class="dot" aria-hidden="true"></i>${lang} · ${lvLabel(d)}${d.demo ? ' · ' + t('demo') : ''}</p></div>
     ${TEACHER ? '' : moreMenu(d)}
     ${prairie(d, s, [], !canStart, true)}
     ${plan ? planBlock(d, P, T, nextDays) : `${newRow(d)}<div class="stagebar"><span>${t('stageN', s.stage.index)}</span>${trunkBar(pct, 'idle', t('stageAria', s.stage.index, s.stage.count, s.stage.seen, s.stage.size))}</div>
@@ -1090,7 +1090,7 @@ function teacherView() {
         : `<button type="button" class="link" data-action="tuto-new">${t('tuNew')}</button>`}`
       : `<button type="button" class="primary" data-action="tuto-start">${t('tuCreate')}</button>`}</section>
     <section class="card"><h2>${t('myDecks')}</h2><ul class="decklist">${S.decks.map(d => `<li class="tdeck" data-id="${esc(d.id)}">
-      <span><b lang="${esc(d.lang)}">${esc(d.name)}</b><br><span class="meta">${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${esc(d.level)} · ${t('nCards', d.cards.length)}${d.days ? ' · ' + t('tDaysMeta', d.days) : ''}${d.seen ? ' · ' + t('tSeenMeta') : ''}</span>${auditChips(d)}</span>
+      <span><b lang="${esc(d.lang)}">${esc(d.name)}</b><br><span class="meta">${esc(Object.hasOwn(LANG_NAMES, d.lang) ? LANG_NAMES[d.lang] : d.lang)} · ${lvLabel(d)} · ${t('nCards', d.cards.length)}${d.days ? ' · ' + t('tDaysMeta', d.days) : ''}${d.seen ? ' · ' + t('tSeenMeta') : ''}</span>${auditChips(d)}</span>
       <span class="row"><button class="secondary small" data-action="edit" data-id="${esc(d.id)}">${t('edit')}</button>
       <button class="secondary small" data-action="images" data-id="${esc(d.id)}">${t('imgBtn')}</button>
       <button class="secondary small" data-action="tour" data-id="${esc(d.id)}">${t('tourBtn')}</button>
@@ -1147,7 +1147,8 @@ const tuGoalErr = T => (T.brief.goal.trim().length < 12 ? ['tuErrGoal', 'goal'] 
 const tuDeck = (T = S.tuto) => (T?.deckId && S.decks.find(d => d.id === T.deckId)) || null;
 const tuLabel = T => tuDeck(T)?.name || T.topic.trim() || t('tuNoName');
 const tuDescribeErr = T => (!LEVELS.includes(T.level) ? ['tuErrLevel', 'level'] : !T.topic.trim() ? ['tuErrTopic', 'topic'] : T.has && tuWords(T).length < 3 ? ['tuErrWords', 'words'] : T.has && tuWords(T).length > TU_WORDS ? ['tuErrMany', 'words'] : null);
-const exportName = d => { const lv = (d.level || '').toLowerCase(), base = slug(d.name); return lv && !base.split('-').includes(lv) ? `${base}-${lv}` : base; };
+const lvLabel = d => (d.multi ? t('multi') : esc(d.level));      // ce que l'on affiche comme niveau d'un paquet
+const exportName = d => { const lv = (d.multi ? '' : d.level || '').toLowerCase(), base = slug(d.name); return lv && !base.split('-').includes(lv) ? `${base}-${lv}` : base; };
 S.tuto = null; S.tu = tuFresh();
 
 // Les écrans, dans l'ordre. Pour en ajouter un (les écrans d'images, par exemple) : une ligne de plus dans cette liste, à sa
@@ -1264,7 +1265,7 @@ function tuInput(k, el) {
   const T = S.tuto, v = String(el.value ?? '');
   if (k === 'lang') { if (Object.hasOwn(LANG_NAMES, v)) T.lang = v; }
   else if (k === 'level') T.level = LEVELS.includes(v) ? v : '';
-  else if (k === 'multi') T.multi = v === '1';
+  else if (k === 'multi') { T.multi = v === '1'; const d = tuDeck(T); if (d) { d.multi = T.multi || undefined; saveDecks(); } }
   else if (k === 'topic') T.topic = v.slice(0, 80);
   else if (k === 'words') { T.words = v.slice(0, 40000); const n = tn('tuWordsN', tuWords(T).length); for (const x of app.querySelectorAll('[data-tucount]')) x.textContent = n; }
   else if (k === 'count') T.count = Math.min(500, Math.max(3, Math.round(+v) || 20));
@@ -1349,7 +1350,7 @@ async function tuRead(raw) {
     else {
       const want = T.topic.trim(), name = tuFreeName(want);
       deck = deckFromJSON(text, name, T.level); if (deck.lang !== T.lang) deck = prepare({ ...serialize(deck), lang: T.lang });      // la langue choisie à l'étape 1 fait foi
-      added = deck.cards.length; if (name !== want) note = t('tuRenamed', name); await hardenImages(deck);
+      deck.multi = T.multi || undefined; added = deck.cards.length; if (name !== want) note = t('tuRenamed', name); await hardenImages(deck);
     }
     if (added) { await ensureProgress(deck.id); keepDoubts(deck); S.decks = [...S.decks.filter(d => d.id !== deck.id), deck]; await saveDecks(); T.deckId = deck.id; await tuSave(); }
     U.paste = { note };
@@ -2007,7 +2008,7 @@ function auditPage() {
   };
   return `${S.auditBack === 'tuto' ? `<button class="link" data-action="tuto-open">← ${t('ctBackTuto')}</button>` : `<button class="link" data-action="teacher">← ${t('ctBack')}</button>`}
     ${A.msg ? `<p class="banner good ctmsg" role="status"><b>${t('ctSaved')}</b> ${t('ctSavedBack')}</p>` : ''}
-    <h1 tabindex="-1">${t('ctTitle')}</h1><p class="lead"><span lang="${lang}">${esc(d.name)}</span> · ${Object.hasOwn(STR.fr, 'lang_' + d.lang) ? cap(t('lang_' + d.lang)) : esc(d.lang)} · ${esc(d.level)} · ${tn('ctCards', d.cards.length)}</p>
+    <h1 tabindex="-1">${t('ctTitle')}</h1><p class="lead"><span lang="${lang}">${esc(d.name)}</span> · ${Object.hasOwn(STR.fr, 'lang_' + d.lang) ? cap(t('lang_' + d.lang)) : esc(d.lang)} · ${lvLabel(d)} · ${tn('ctCards', d.cards.length)}</p>
     ${banners()}
     <div class="ctsearch"><label for="ct-q">${t('ctSearch')}</label><input id="ct-q" type="search" data-input="ct-search" placeholder="${t('ctSearchPh')}" value="${esc(A.q)}" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="ct-qh">
       <p class="meta" id="ct-qh">${t('ctSearchHint')}</p><div id="ct-res" aria-live="polite">${ctResults(A.q)}</div></div>
@@ -2169,6 +2170,7 @@ function editView() {
       <label>${t('deckName')} <input name="name" value="${esc(d.name)}" autocomplete="off"></label>
       <label>${t('deckLang')} <select name="lang">${langOpts(d.lang)}</select></label>
       <label>${t('level')} <select name="level">${LEVELS.map(l => opt(l, d.level, l)).join('')}</select></label>
+      <label>${t('tuMulti')} <select name="multi">${opt('0', d.multi ? '1' : '0', t('tuMulti0'))}${opt('1', d.multi ? '1' : '0', t('tuMulti1'))}</select><span class="sethint">${t('tuMultiHint')}</span></label>
       <fieldset class="rhythm"><legend>${t('fRhythm')}</legend>
         <p class="sethint">${t('fRhythmHint')}</p>
         <label>${t('fDays')} <input name="days" type="number" min="${PLAN_DAYS.min}" max="${PLAN_DAYS.max}" step="1" inputmode="numeric" value="${d.days || ''}" autocomplete="off"><span class="sethint">${t('fDaysHint', PLAN_DAYS.min, PLAN_DAYS.max)}</span></label>
@@ -4435,7 +4437,7 @@ app.addEventListener('submit', e => {
     if (!TEACHER || !editing()) return; const d = editing(), f = e.target, n = f.name.value.trim(), raw = f.days.value.trim(), days = adviseDays(raw);
     // Jours conseillés : un nombre de 4 à 60, ou rien. Une valeur refusée n'est jamais enregistrée en silence : le message dit quoi écrire.
     if (raw && !days) { S.notice = { bad: true, text: t('errDays', PLAN_DAYS.min, PLAN_DAYS.max) }; toast(S.notice.text); return; }
-    if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
+    if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.multi = f.multi.value === '1' || undefined; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
   }
   else if (kind === 'deck-name') {
     const d = S.decks.find(x => x.id === S.nameId && x.id === e.target.dataset.id), n = e.target.elements.name.value.replace(/\s+/g, ' ').trim().slice(0, 80); if (!d || !n) return;

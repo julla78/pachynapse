@@ -146,7 +146,7 @@ export function buildPrompts({ lang = 'fr', level = 'A2', topic = '', count = 20
   const de = /^[aeiouh]/.test(target) ? "d'" : 'de ';
   const list = words.trim().split(/\n+/).map(w => w.trim()).filter(Boolean);
   const more = list.length ? Math.min(200, Math.max(0, Math.round(+extra) || 0)) : 0, n = list.length ? list.length + more : count, B = briefLines(brief, { lang, level }), sitLang = ['B2', 'C1', 'C2'].includes(level) ? target : 'français';
-  const theme = topic.trim() || '(à préciser)', title = JSON.stringify(`${topic.trim() || 'Thème'} (${level})`).slice(1, -1);      // le titre entre dans un modèle JSON : guillemets et barres obliques inverses y sont échappés
+  const theme = topic.trim() || '(à préciser)', title = JSON.stringify(`${topic.trim() || 'Thème'}${multi ? '' : ` (${level})`}`).slice(1, -1);      // le titre entre dans un modèle JSON : guillemets et barres obliques inverses y sont échappés
   const trJson = tr.length ? '{' + tr.map(k => `"${k}":""`).join(',') + '}' : '{}';
   const gendered = lang === 'fr' || lang === 'es';      // langues où le genre d'un nom compte dans les exercices
   const slotEx = lang === 'en' ? '« on » (on Monday), « in » (in May) et « at » (at noon)' : lang === 'es' ? '« el » (el lunes), « en » (en mayo) et « a » (a las dos)' : '« le » (le lundi), « en » (en mai), « au » (au printemps) et « à » (à midi)';
