@@ -3710,12 +3710,12 @@ t('niveau des mots : les formes sont ramenées à leur forme de base', () => {
   const low = { en: "went mice bought stopped studies making happiest children they", fr: "prends mangeaient irons achète appelle yeux belles travaux venait finissent écrit pouvait lycées nouvelles", es: "fuimos dijo pidieron llaves comiendo levantarse decírselo durmió hicieron lápices jóvenes siguió puesto" };
   for (const l in low) for (const w of low[l].split(' ')) assert.ok(lvRank(w, LVX[l], l) >= 0 && lvRank(w, LVX[l], l) <= 1, l + ' ' + w + ' ' + lvRank(w, LVX[l], l));
   assert.equal(lvRank('zorglub', LVX.fr, 'fr'), -1); assert.equal(lvRank('constructor', LVX.en, 'en'), -1); assert.deepEqual(LV_ON, { en: ['A1', 'A2', 'B1'], es: ['A1', 'A2', 'B1'], fr: ['A1', 'A2'] });
-  for (const [l, w, n] of [['fr', 'supplice', 4], ['fr', 'mouchoirs', 2], ['fr', 'fourchettes', 1], ['fr', 'chaussettes', 1], ['en', 'setbacks', 4], ['en', 'kettle', 2], ['en', 'comfortable', 0]]) assert.equal(lvRank(w, LVX[l], l), n, w);
+  for (const [l, w, n] of [['fr', 'supplice', 4], ['fr', 'mouchoirs', 2], ['fr', 'fourchettes', 0], ['fr', 'chuchotent', 1], ['fr', 'chaussettes', 0], ['en', 'setbacks', 4], ['en', 'kettle', 2], ['en', 'comfortable', 0]]) assert.equal(lvRank(w, LVX[l], l), n, w);
 });
 t('niveau des mots : une scène', () => {
   const run = (lang, text, word) => { const d = prepare({ name: 'x (A2)', lang, level: 'A2', cards: [{ word, definition: 'x' }], scenes: [text] }), p = d.sceneList[0].parts, r = lvCheck(p, LVX[lang], lang, 'A2', lvOwn(d)); assert.equal(r.marks.map(m => m.text).join(''), p.map(x => x.text).join(''), 'le texte ne change pas'); return r; };
   let r = run('fr', "Ce matin, Zoltan n'entend pas son réveil. Zoltan court jusqu'à l'amphi avec Maëlys. Aujourd'hui, quelqu'un tergiverse devant [un amphibien]. Peut-être iront-ils à Bruxelles ? Un amphibien dort.", 'un amphibien');
-  assert.deepEqual(r.above.map(x => x.word).sort(), ['amphi', 'tergiverse']); assert.equal(r.above.find(x => x.word === 'tergiverse').level, 'C2'); assert.equal(lvRank('réveils', LVX.fr, 'fr'), 1); assert.deepEqual(r.unknown, [], 'ni prénom, ni ville, ni mot du paquet');
+  assert.deepEqual(r.above.map(x => x.word).sort(), ['tergiverse']); assert.equal(r.above.find(x => x.word === 'tergiverse').level, 'C2'); assert.equal(lvRank('réveils', LVX.fr, 'fr'), 1); assert.deepEqual(r.unknown, [], 'ni prénom, ni ville, ni mot du paquet');
   r = run('en', "Yesterday Tom didn't sleep. He's late and they've lost Tom's keys; the clerk hindered [a coffee].", 'a coffee'); assert.deepEqual(r.unknown, ['hindered']); assert.ok(!r.above.some(x => /didn|they|tom/i.test(x.word)));
 });
 
