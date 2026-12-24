@@ -8,6 +8,7 @@ import { KINDS, kindsFor, alsoOf, withAlso, dualOf, kindExample, kindVariant, ca
 import { unzip, typeOf } from './zip.js';
 import { readXlsx, readCsv, guessCols, bestSheet, pickRows, valuesOf, copied, XL } from './excel.js';
 import { readScenes, linkScenes, relink, sceneState } from './scenes.js';
+import { parseList, checkScene, ownWords, CHECKED, CEFR_LANGS } from './cefr.js';
 import { buildPrompts, buildSceneRequest, BRIEF, VARIETIES, buildSheets, sheetCount, GRIDS, gridOf, sceneImagePrompt } from './prompts.js';
 import { gridCells } from './sheets.js';
 import * as G from './games.js';
@@ -1447,6 +1448,28 @@ function scAskView(T) {
   const d = tuDeck(T), st = sceneState(d), has = d.sceneList?.length;
   return `<p>${t('scLead')}</p>${has ? `<p class="banner good">${tn('scHave', has)}${st.missing.length ? ' ' + tn('scMiss', st.missing.length) : ''}</p>` : ''}<ol class="tunum"><li>${t('scDo1')}</li><li>${t('scDo2')}</li></ol>${tuCopyBox(has && st.missing.length ? 'scmore' : 'sc')}`;
 }
+// ---------- Niveau des mots des scènes ----------
+// La liste d'une langue n'est lue que dans l'espace enseignant, au premier affichage de scènes. Le résultat remplit des emplacements
+// ([data-lv]) sans redessiner l'écran : un texte en cours de saisie n'est jamais perdu. C'est un signalement : rien n'est refusé.
+const LVL = new Map();
+const lvHole = (d, i = '') => (TEACHER && d.sceneList?.length && CEFR_LANGS.includes(d.lang) ? `<div data-lv="${esc(d.id)}" data-i="${i}"></div>` : '');
+async function lvList(lang) {
+  try { const r = await fetch(`cefrlex/${lang}.txt`); if (!r.ok) throw new Error(r.status); const L = parseList(await r.text()); if (L.size < 1000) throw new Error('liste'); LVL.set(lang, L); } catch { LVL.set(lang, 'err'); }
+  fillLv();
+}
+function fillLv() {
+  for (const el of app.querySelectorAll('[data-lv]')) {
+    const d = S.decks.find(x => x.id === el.dataset.lv), one = el.dataset.i; if (!d) continue;
+    if (!CHECKED.includes(d.level)) { el.innerHTML = one ? '' : `<p class="sethint">${t('lvOff')}</p>`; continue; }
+    const L = LVL.get(d.lang); if (!L) { LVL.set(d.lang, 'wait'); lvList(d.lang); continue; } if (L === 'wait') continue;
+    if (L === 'err') { el.innerHTML = one ? '' : `<p class="sethint">${t('lvErr')}</p>`; continue; }
+    const own = ownWords(d), R = d.sceneList.map(s => checkScene(s.parts, L, d.lang, d.level, own));
+    if (one) { const r = R[+one], W = r ? [...r.above.map(x => `${x.word} (${x.level})`), ...r.unknown.map(w => w + ' (?)')] : []; el.innerHTML = W.length ? `<p class="sethint">${t('lvIn', d.level, `<span lang="${d.lang}">${esc(W.join(', '))}</span>`)}</p>` : ''; continue; }
+    const n = new Set(R.flatMap(r => [...r.above.map(x => x.word), ...r.unknown])).size;
+    const src = `<p class="sethint"><a href="https://cental.uclouvain.be/cefrlex/" target="_blank" rel="noopener noreferrer">${t('lvSrc')}</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">${t('lvLic')}</a></p>`;
+    el.innerHTML = `<section class="banner lvbox"><h2>${t('lvT')}</h2>${n ? `<p><b>${tn('lvLead', n, d.level)}</b> ${t('lvHow')}${R.some(r => r.unknown.length) ? ' ' + t('lvUnk') : ''}</p>${R.map((r, i) => (r.above.length + r.unknown.length ? `<p><b>${t('scLabel', i + 1)}</b> <span lang="${d.lang}">${r.marks.map(m => (m.level ? `<u class="lvw">${esc(m.text)}</u><small class="lvn">${m.level}</small>` : esc(m.text))).join('')}</span></p>` : '')).join('')}` : `<p>${t('lvOk', d.level)}</p>`}${src}</section>`;
+  }
+}
 function scPasteView(T, U) {
   const d = tuDeck(T), st = sceneState(d), n = d.sceneList?.length || 0;
   return `<label class="tufield tudrop">${t('tuAnswer')} <textarea data-scpaste rows="5" spellcheck="false" autocomplete="off"></textarea></label><button type="button" class="secondary" data-action="tu-scread">${t('scRead')}</button>
@@ -1455,6 +1478,7 @@ function scPasteView(T, U) {
     ${n && st.lost.length ? `<section class="banner warn"><p><b>${t('scLostT')}</b> ${t('scLostHow')}</p>${st.lost.slice(0, 30).map((w, i) => `<label class="tufield"><span lang="${d.lang}">« ${esc(w)} »</span> <select data-sclost="${i}"><option value="">${t('scWhich')}</option>${d.cards.map(c => opt(esc(c.id), '', esc(c.word))).join('')}<option value="-">${t('scNoCard')}</option></select></label>`).join('')}</section>` : ''}
     ${n && st.missing.length ? `<section class="banner"><p><b>${tn('scMiss', st.missing.length)}</b> ${st.missing.slice(0, 40).map(c => `<span class="chip" lang="${d.lang}">${esc(c.bare || c.word)}</span>`).join(' ')}</p><p>${t('scMissHow')}</p>${tuCopyBox('scmore')}</section>` : ''}
     ${n && !st.lost.length && !st.missing.length ? `<p class="banner good">${t('scAll')}</p>` : ''}
+    ${lvHole(d)}
     ${n ? `<button type="button" class="link" data-action="edit-scenes" data-id="${esc(d.id)}" data-back="tuto">${t('tuOpenScenes')}</button>` : ''}`;
 }
 async function scRead(text) {
@@ -2167,7 +2191,7 @@ function scenesEditor(d) {
   const all = new Set((d.sceneList || []).flatMap(sc => sc.ids)), none = d.cards.filter(c => !all.has(c.id));
   const box = (sc, i) => `<div class="scedit"><label>${t('scLabel', i + 1)} <textarea name="scene" data-i="${sc ? i : -1}" rows="5" lang="${d.lang}" maxlength="${SCENE_LIMITS.text}">${esc(sc ? sc.text : '')}</textarea></label>
       ${sc ? `<p class="sethint">${sc.ids.length ? t('scWords', esc(sc.ids.map(id => d.byId[id]?.bare || d.byId[id]?.word).filter(Boolean).join(', '))) : t('scNoWord')}</p>${sc.lost.length ? `<p class="sethint bad">${t('scLost', esc(sc.lost.join(', ')))}</p>` : ''}
-      <p class="sethint${sc.dense ? ' bad' : ''}">${t(sc.dense ? 'scDense' : 'scLength', sc.words, Math.min(sc.gapIds.length, 8) * SCENE_GAP_WORDS)}</p>
+      <p class="sethint${sc.dense ? ' bad' : ''}">${t(sc.dense ? 'scDense' : 'scLength', sc.words, Math.min(sc.gapIds.length, 8) * SCENE_GAP_WORDS)}</p>${lvHole(d, i)}
       <div class="scimg">${sc.image ? `<img class="sceneimg" src="${esc(sc.image)}" alt="${esc(t('scImgAlt', i + 1))}">` : `<p class="sethint">${t('scNoImg')}</p>`}
         <div class="row"><button type="button" class="secondary small" data-action="scene-img-ask" data-i="${i}">${t('scImgAsk')}</button>
         <label class="secondary small filebtn">${t(sc.image ? 'scImgChange' : 'scImgAdd')}<input type="file" class="vh" accept="image/*" data-file="sceneimg" data-i="${i}"></label>
@@ -4040,7 +4064,7 @@ function noSpell(root) {
 }
 try { new MutationObserver(() => noSpell(document)).observe(document.documentElement, { childList: true, subtree: true }); } catch { /* très vieux navigateur */ }
 function render() {
-  try { paint(); noSpell(document); S.rescue = false; hello(); } catch (e) {
+  try { paint(); fillLv(); noSpell(document); S.rescue = false; hello(); } catch (e) {
     S.rescue = true;
     // Écran de secours : revenir à l'accueil, ou retirer le paquet qui empêche l'affichage. La progression des autres est intacte.
     console.error(e);

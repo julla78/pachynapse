@@ -1216,3 +1216,6 @@ input.twcode { font-size: 1.6rem; text-align: center; width: 100%; }
 .tumore .tuopt { width: 100%; }
 .tufields { align-items: end; } .tufields:has(.sethint) { align-items: start; }
 .mixbtn { width: 100%; margin-bottom: 14px; } .mixlist { display: grid; gap: 8px; } .mixlist .pick { width: 100%; text-align: left; }
+/* Niveau des mots des scènes (24 décembre 2026) : le mot souligné, et son niveau écrit à côté (jamais la couleur seule). */
+.lvbox h2 { margin: 0 0 6px; font-size: 1.1rem; } .lvbox p { margin: 0 0 10px; }
+.lvw { text-decoration: underline wavy #b4661a; text-underline-offset: 4px; font-weight: 700; } .lvn { margin-left: 3px; font-size: .8rem; font-weight: 700; }
