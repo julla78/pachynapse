@@ -748,7 +748,7 @@ export function audit(deck) {
   // demande beaucoup d'écriture. Décision du 5 décembre 2026 : l'enseignant est prévenu, avec ce qu'il peut faire.
   { const longs = deck.cards.filter(c => !!c.pos && longUnit(kindOf(c))); add('auManyLong', longs.length > 4 && longs.length * 5 > deck.cards.length ? longs : [], false); }
   // Une fiche toujours écrite (expression, mot + préposition) n'a pas besoin de mots pièges : pas de conseil sans action possible.
-  add('auNoTraps', deck.cards.filter(c => !(c.distractors || []).length && !(c.pos && !choosable(kindOf(c)))), false);
+  add('auNoTraps', deck.cards.filter(c => !(c.distractors || []).length && !(c.pos && (!choosable(kindOf(c)) || kindOf(c) === 'formule'))), false);      // phrase toute faite : ses choix viennent des autres phrases du paquet
   // Scènes (15 décembre 2026). Une marque qui ne désigne aucune fiche est à corriger : le mot reste du texte simple, sans
   // glose. Des mots absents de toute scène ne sont qu'un conseil : l'étudiant les apprend quand même, sans les lire en contexte.
   { const L = deck.sceneList || [], lost = L.flatMap(sc => sc.lost);

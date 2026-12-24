@@ -58,6 +58,8 @@ export function cleanProgress(P, now = Date.now()) {
     else if (id === '_plan') { const p = cleanPlan(st, now); if (p) out._plan = p; }      // plan personnel : reconstruit champ par champ, comme le reste
     else if (id === '_new') { const n = Math.round(num(st.n, 0, 99, 0)); if ([3, 5, 8].includes(n)) out._new = { n }; }      // pas choisi sur un paquet sans jours conseillés
     else if (id === '_scenes') out._scenes = cleanScenes(st, now);      // scènes lues, jour de lecture, scènes faites en trous
+    else if (id === '_open') { const at = Math.round(num(st.at, 0, now, 0)); if (at) out._open = { at }; }      // dernière ouverture : l'ordre des paquets de l'accueil
+    else if (id === '_name') { const name = typeof st.name === 'string' ? st.name.replace(/\s+/g, ' ').trim().slice(0, 80) : ''; if (name) out._name = { name }; }      // nom donné par l'étudiant
     else if (id === '_race' || id === '_match') out[id] = { best: Math.round(num(st.best, 0, 999, 0)), runs: Math.round(num(st.runs, 0, 1e6, 0)) };
     else if (!id.startsWith('_') && KEY.test(id)) { const c = cleanState(st, now); if (c) out[id] = c; }
   }
@@ -90,6 +92,8 @@ export function mergeProgress(current = {}, saved = {}, now = Date.now()) {
       const gaps = [...new Set([...(o.gaps || []), ...(st.gaps || [])])].filter(k => read.includes(k)).slice(-200);
       out._scenes = { read, ...(Object.keys(at).length ? { at } : {}), ...(gaps.length ? { gaps } : {}), ...(Number.isFinite(o.later) ? { later: o.later } : {}) };
     }
+    else if (id === '_name') { if (!out._name) out._name = st; }
+    else if (id === '_open') { if (!out._open || st.at > out._open.at) out._open = st; }
     else if (id.startsWith('_')) { if (!out[id] || st.best > out[id].best) out[id] = st; }
     else if (!Object.hasOwn(out, id)) out[id] = st;
     // Fiche déjà travaillée sur cet appareil : l'état le plus récent l'emporte, mais le drapeau « déjà su » d'un fichier

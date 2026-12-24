@@ -104,14 +104,14 @@ with sync_playwright() as p:
     page.set_input_files('input[data-file=packet]', {'name': 'second.json', 'mimeType': 'application/json', 'buffer': extra.encode()})
     page.wait_for_timeout(1200); page.goto(url); page.reload(); page.wait_for_selector('.deck')
     ids = page.evaluate("window.__pachynapse.state.decks.map(d => d.id)"); assert len(ids) == 2
-    page.locator('.deck [data-action=start]').nth(1).click()
+    page.locator('.deck', has_text='Second').locator('[data-action=start]').click()
     for _ in range(3): page.wait_for_selector('.intro'); page.click('[data-action=next]')
     page.click('[data-action=quit]'); page.wait_for_selector('.deck')
     reals = {i: kv('progress:' + i) for i in ids}; assert all(len(seen(reals[i])) >= 3 for i in ids), reals
     same = lambda: all(kv('progress:' + i) == reals[i] for i in ids)
     fire = lambda *acts: page.evaluate("""acts => { for (const [a, d] of acts) { const x = document.createElement('button'); x.dataset.action = a; if (d !== null) x.dataset.days = d; if (a === 'start') x.dataset.id = window.__pachynapse.state.decks[0].id; document.getElementById('app').append(x); x.click(); x.remove(); } }""", [list(a) for a in acts])
     page.click('[data-action=teacher]'); page.evaluate("document.querySelectorAll('details.tfold').forEach(d => { d.open = true; })"); page.click('[data-action=sb-on]'); page.wait_for_selector('section.sandbox')
-    page.locator('.deck [data-action=start]').nth(1).click(); page.wait_for_selector('.intro'); page.click('[data-action=next]'); page.click('[data-action=quit]'); page.wait_for_selector('.deck')
+    page.locator('.deck', has_text='Second').locator('[data-action=start]').click(); page.wait_for_selector('.intro'); page.click('[data-action=next]'); page.click('[data-action=quit]'); page.wait_for_selector('.deck')
     assert all(len(seen(kv('essai:' + i))) >= 1 for i in ids), 'des essais existent dans les deux paquets'
     fire(('sb-skip', '1'), ('sb-off', None), ('sb-skip', '7')); page.wait_for_timeout(600)
     assert same(), 'saut puis sortie immédiate : la vraie progression ne bouge pas'

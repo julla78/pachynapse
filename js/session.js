@@ -1,7 +1,7 @@
 // Pachynapse — déroulement d'une session : quelles fiches, dans quel ordre, sous quelle forme.
 // Les questions se répondent par un choix ou par une réponse courte écrite (un mot ou une expression).
 import { review, isNew, isDue, boxOf, HERD_BOX, known } from './scheduler.js';
-import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped, pieces, halves, swapAlts } from './match.js';
+import { check, variants, articleOf, visible, unheld, norm, noAcc, noArt, answers, otherForm, clipped, pieces, halves, swapAlts, sameSpelledOut, filled, pronounSwaps } from './match.js';
 import { kindOf, isVerb, takesHolder, choosable, longUnit } from './kinds.js';
 export { kindOf };
 import { spec, LIMITS } from './levels.js';
@@ -11,7 +11,9 @@ const shuffle = (a, rnd) => { a = [...a]; for (let i = a.length - 1; i > 0; i--)
 const pick = (a, rnd) => a[Math.floor(rnd() * a.length)];
 // Sens affiché comme question : la définition en langue cible, sinon une traduction.
 export const gloss = (c, help) => c.translations?.[help] || '';
-export const meaning = (c, help) => c.definition || gloss(c, help) || Object.values(c.translations || {})[0] || '';
+// Une définition s'affiche avec une majuscule (24 décembre 2026) ; la fiche, elle, n'est pas modifiée (son identifiant en dépend).
+const capDef = s => String(s).replace(/^([«"“(¿¡\s]*)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase());
+export const meaning = (c, help) => (c.definition ? capDef(c.definition) : '') || gloss(c, help) || Object.values(c.translations || {})[0] || '';
 
 // Nouvelles fiches du jour. Deux fiches de sens proche ne sont jamais introduites ensemble ;
 // avec un champ « famille » explicite, la suivante attend que la première ait atteint la boîte 3.
@@ -209,7 +211,7 @@ export function sameSense(a, b) {
 // form : les options sont des mots de la langue étudiée (et non des sens) ; le début et le genre comptent alors.
 // sense : fonction qui donne le sens affiché d'une fiche ; une fiche de sens presque identique n'est jamais proposée.
 // strict : le mot d'avant le trou les impose ; un mot piège qui ne s'y plie pas se verrait tout de suite, il passe en dernier.
-function distractors(deck, card, n, rnd, textOf, prefer = [], { form = false, strict = false, mixed = false, sense = null, gender = false, number = false } = {}) {
+function distractors(deck, card, n, rnd, textOf, prefer = [], { form = false, strict = false, mixed = false, sense = null, gender = false, number = false, known = null } = {}) {
   const mine = textOf(card), used = new Set([mine]), out = [], kind = kindOf(card, deck.lang);
   // Règle : même catégorie grammaticale, toujours. « mixed » n'est qu'un dernier recours, quand aucune forme d'exercice
   // n'a pu être construite autrement (fiche seule de sa catégorie) : la fiche doit tout de même pouvoir être révisée.
@@ -227,9 +229,11 @@ function distractors(deck, card, n, rnd, textOf, prefer = [], { form = false, st
   const holds = takesHolder(kind), size = x => { const w = apos(String(x)).replace(/\s*\([^)]*\)/g, '').trim().toLowerCase(); return (holds ? unheld(w) : w).replace(ARTICLE, '').trim().split(/\s+/).length; };
   const near = t => Math.abs(size(t) - size(mine)) <= 1;
   const fits = (d, t) => (!form || (single(t) === single(mine) && near(t))) && (!strict || startOf(t, deck.lang) === startOf(mine, deck.lang)) && (!gender || (!!genderOf(card) && genderOf(d) === genderOf(card))) && (!number || (numberOf(d) === numberOf(card) && !(genderOf(card) && genderOf(d) && genderOf(d) !== genderOf(card))));      // un nom : jamais un genre contraire, l'accord peut être n'importe où dans la phrase
-  const ok = d => d.id !== card.id && d.key !== card.key && same(d) && !(sense && sameSense(sense(d), sense(card)));
+  // Même allure (24 décembre 2026) : une phrase entière (« I didn't catch that. ») n'est jamais proposée parmi des verbes ou des noms.
+  const ok = d => d.id !== card.id && d.key !== card.key && same(d) && (!form || lookOf(textOf(d)) === lookOf(mine)) && !(sense && sameSense(sense(d), sense(card)));
   const score = (d, t) => (form && startOf(t, deck.lang) === startOf(mine, deck.lang) ? (strict ? 100 : 8) : 0)
-    + (form && genderOf(card) && genderOf(d) && genderOf(d) !== genderOf(card) ? 0 : strict ? 60 : 4) + (form && numberOf(d) === numberOf(card) ? 3 : 0) + (card.theme && d.theme === card.theme ? 2 : 0) + (prefer.includes(d.id) ? 1 : 0);
+    + (form && genderOf(card) && genderOf(d) && genderOf(d) !== genderOf(card) ? 0 : strict ? 60 : 4) + (form && numberOf(d) === numberOf(card) ? 3 : 0) + (card.theme && d.theme === card.theme ? 2 : 0) + (prefer.includes(d.id) ? 1 : 0)
+    + (known && known.has(d.id) ? 40 : 0) + (form && lookOf(mine) === 'phrase' && firstWord(t) === firstWord(mine) ? 5 : 0);
   const ranked = (pool) => shuffle(pool, rnd).map((d, k) => ({ d, k, t: textOf(d) })).filter(x => x.t).map(x => ({ ...x, v: score(x.d, x.t) })).sort((x, y) => y.v - x.v || x.k - y.k);
   // Les fiches de sens voisin (même famille, mots définis l'un par l'autre) ne sont jamais proposées
   // face à face : deux réponses seraient défendables. Mieux vaut moins de choix, ou une autre forme d'exercice.
@@ -241,6 +245,11 @@ function distractors(deck, card, n, rnd, textOf, prefer = [], { form = false, st
   return out;
 }
 
+// Allure d'une proposition : phrase entière, verbe à l'infinitif anglais, ou le reste. Une phrase se reconnaît à sa ponctuation
+// finale, ou à un sujet suivi de son verbe.
+const SUBJECT = /^(?:i|you|he|she|it|we|they|let's|there|that's|je|j'|tu|il|elle|on|nous|vous|ils|elles|c'est|yo|él|ella|nosotros|ellos)(?:\s|$|(?<=')|'(?:m|re|ll|ve|d|s)\b)/i;
+export const lookOf = t => { const x = apos(String(t || '')).trim(); return /[.!?…]$/.test(x) || (x.split(/\s+/).length > 1 && SUBJECT.test(x)) ? 'phrase' : /^to\s/i.test(x) ? 'to' : 'mot'; };
+const firstWord = t => (apos(String(t || '')).toLowerCase().match(/^[¿¡]?([\p{L}]+)/u) || [])[1] || '';
 const lowerFirst = (s, word) => (/^\p{Lu}/u.test(word.replace(/^\S+\s/, '')) || /^\p{Lu}{2}/u.test(s) ? s : s[0].toLowerCase() + s.slice(1));
 // Article en tête d'un mot piège : retiré quand le trou de la phrase ne contient pas d'article.
 const ARTICLE = /^(?:un|une|des|du|le|la|les|l'|a|an|the|to|el|los|las|una|unos|unas)(?:\s+|(?<=')\s*)/i;
@@ -327,6 +336,7 @@ export function judge(value, a, deck, second = false, fields = SPLIT_FIELDS) {
   const opt = { lang, kind: a.kind }, loose = (x, list) => check(x, list, near, opt).ok;      // loose : le bon mot, accent ou article à part
   let r = strict(check(value, a.accepted, near, { ...opt, gender: a.gender }));
   if (r.empty) return r;
+  if (!r.ok && lang === 'en' && sameSpelledOut(value, a.accepted)) return { ok: true };
   if (!r.ok && !r.accent && !r.article && a.both) {
     // Fiche à deux formes. Les deux formes écrites ensemble (« un serveur, une serveuse ») : c'est juste. L'autre forme
     // seule : le bon mot, mais pas la forme demandée ; l'étudiant a droit à un second essai.
@@ -476,7 +486,7 @@ export function exampleOrder(card, box, turn = 0) {
 // opts.help : aide maximale à l'écriture (rattrapage). opts.gate : impose le rappel de tête (aperçu des exercices).
 // opts.initials, opts.opening : premier et second rattrapage d'une expression ou d'un proverbe de plusieurs mots ; l'aide
 // donne l'initiale de chaque mot, puis les premiers mots (voir aidFor), et la réussite est alors comptée comme aidée (activity.aided).
-export function buildActivity(deck, card, box, rnd = Math.random, { force = null, prefer = [], contrast = null, help = false, gate = false, initials = false, opening = false, audio = false, vary = false, turn = 0, mixed = false, avoid = null, lead = null } = {}) {
+export function buildActivity(deck, card, box, rnd = Math.random, { force = null, prefer = [], contrast = null, help = false, gate = false, initials = false, opening = false, audio = false, vary = false, turn = 0, mixed = false, avoid = null, lead = null, known = null } = {}) {
   const mean = c => meaning(c, deck.help), L = spec(deck), lures = L.options - 1;
   // holds : la catégorie de la fiche admet un mot d'attente. La langue et la case « aussi après la particule » (either)
   // disent quelles écritures du complément sont justes (answers, match.js).
@@ -543,7 +553,13 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     if (!answer || ds.length < (mixed || contrast ? 1 : Math.min(2, lures))) return null;
     // Même casse pour toutes les propositions (décision du 19 décembre 2026) : une seule majuscule désignerait la réponse, ou
     // l'écarterait. La casse de la réponse fait foi (un nom propre garde la sienne). Pas pour un choix entre images ou phrases.
-    if (!extra.pics && !extra.situation) {
+    // Une phrase entière garde toujours sa majuscule : « bear with me. » parmi « I didn't catch that. » désignerait la réponse.
+    if (!extra.pics && !extra.situation && !extra.cloze && lookOf(answer) === 'phrase') {
+      const cap1 = x => (x ? x.replace(/^([^\p{L}]*)(\p{L})/u, (_, a, b) => a + b.toUpperCase()) : x);
+      answer = cap1(answer); ds = ds.map(d => (d && typeof d.text === 'string' ? { ...d, text: cap1(d.text) } : d));
+      if (contrast?.text) contrast = { ...contrast, text: cap1(contrast.text) };
+    }
+    else if (!extra.pics && !extra.situation) {
       const up = /^\p{Lu}\p{Ll}/u.test(answer), fix = x => (typeof x !== 'string' || !x ? x : up ? x[0].toUpperCase() + x.slice(1) : /^\p{Lu}\p{Ll}/u.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
       ds = ds.map(d => (d && typeof d.text === 'string' ? { ...d, text: fix(d.text) } : d)).filter((d, i, all) => d?.text !== answer && all.findIndex(x => x?.text === d?.text) === i);
       if (contrast?.text) contrast = { ...contrast, text: fix(contrast.text) };
@@ -562,7 +578,9 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
     const { pics: _, ...rest } = extra;
     return { answer, options, from: Object.fromEntries(keep.filter(d => d.id).map(d => [d.text, d.id])), ...rest, ...(pics ? { pics } : {}) };
   };
-  const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: swapAlts(c.answer, card.word), wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [c.answer]), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
+  // Fiche anglaise à complément (« to take something offline ») : dans la phrase, « this » vaut « it ».
+  const slotted = String(deck.lang || '').slice(0, 2) === 'en' && /\b(?:something|sth)\b/i.test(card.word);
+  const written = (c, extra = {}) => (typable(c) ? { cloze: c, answer: c.answer, accepted: [...swapAlts(c.answer, card.word), ...(slotted ? pronounSwaps(c.answer) : [])], wide: noArt(norm(c.answer)).split(' ').filter(Boolean).length > 1, lemmas: answers(card.word, holds), clipped: clipped(card.word, holds, [c.answer]), shapes: { word: card.word, holds: !!holds, known: card.clozes.filter(x => !x.multi).map(x => x.answer) }, hint: hint(c.answer), kind, gender: forms.length ? '' : genderOf(card), ...extra } : null);
   // Phrase à deux trous, écrite : chaque morceau a sa forme attendue, son infinitif accepté et ses autres formes (second essai).
   // Aucune forme « sans préposition » (clipped) : un seul morceau juste est une erreur ordinaire.
   const written2 = c => {
@@ -577,11 +595,11 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
   const meanings = extra => {
     const shown = c => /^data:image\//i.test(c.image || '');      // image intégrée au paquet : elle s'affichera à coup sûr
     if (LIMITS[deck.level]?.image && shown(card)) {
-      const ds = distractors(deck, card, lures, rnd, d => (shown(d) ? mean(d) : null), prefer, { mixed, sense: mean });
+      const ds = distractors(deck, card, lures, rnd, d => (shown(d) ? mean(d) : null), prefer, { known, mixed, sense: mean });
       // Écoute d'une seule forme (« une serveuse ») : l'image de cette forme, quand la fiche en a une.
       if (ds.length === lures) return choice(mean(card), ds, { pics: Object.fromEntries([[mean(card), faceOf(card, extra.say && form ? fi : 0)], ...ds.map(d => [d.text, deck.byId[d.id].image])]), ...extra });
     }
-    return choice(mean(card), distractors(deck, card, lures, rnd, mean, prefer, { mixed, sense: mean }), extra);
+    return choice(mean(card), distractors(deck, card, lures, rnd, mean, prefer, { known, mixed, sense: mean }), extra);
   };
   const sayable = !isNumber(card.definition);
   const make = {
@@ -602,7 +620,7 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
       const five = card.examples.slice(0, 5).map((_, i) => i), clean = five.filter(i => !bad(i)), models = (clean.length ? clean : five).map(i => exs[i]);
       return models.length ? { answer: card.bare, models, modelClozes: models.map(m => card.clozes.find(c => c.text === m) || null), self: true } : null;
     },
-    'qcm-rev': () => choice(one(card), distractors(deck, card, lures, rnd, one, prefer, { form: true, mixed, sense: mean })),
+    'qcm-rev': () => choice(one(card), distractors(deck, card, lures, rnd, one, prefer, { known, form: true, mixed, sense: mean })),
     // Phrase à compléter par un choix. Quand la fiche fournit des mots pièges écrits pour son premier exemple, ce sont
     // eux les leurres : ils s'insèrent dans la phrase sans faute de grammaire. Sinon, les leurres sont des mots du paquet.
     'cloze-choice': () => {
@@ -614,12 +632,15 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
       const c = own.length && (!bad(0) || !cl || bad(idxOf(cl))) ? first : cl; if (!c || !choosable(kindOf(card, deck.lang)) || !whole(c)) return null;
       if (c.multi && (!discontinuous || holds)) return null;      // verbe en deux morceaux (« To turn something on », « To turn … on ») : pas de choix, comme avant ; les autres fiches notées en deux morceaux (« Either … or ») gardent le leur
       const answer = lowerFirst(c.answer, card.word), mine = shuffle(own, rnd).map(text => ({ text }));
-      const rest = distractors(deck, card, lures, rnd, d => (d.id === card.id ? answer : formFor(answer, d)), prefer, { form: true, strict: tightGap(c, deck.lang), gender: kindOf(card, deck.lang) === 'nom' && genderGap(c, deck.lang), number: kindOf(card, deck.lang) === 'nom', mixed, sense: mean }).filter(d => !own.includes(d.text));
-      return choice(answer, [...mine, ...rest].slice(0, lures), { cloze: c });
+      const rest = distractors(deck, card, lures, rnd, d => (d.id === card.id ? answer : formFor(answer, d)), prefer, { known, form: true, strict: tightGap(c, deck.lang), gender: kindOf(card, deck.lang) === 'nom' && genderGap(c, deck.lang), number: kindOf(card, deck.lang) === 'nom', mixed, sense: mean }).filter(d => !own.includes(d.text));
+      // Des leurres déjà rencontrés (24 décembre 2026) : si la bonne réponse est le seul mot connu, on la trouve sans rien lire. Un mot
+      // piège de la fiche au plus, puis des mots du paquet déjà découverts ; les autres pièges complètent s'il en manque.
+      const met = known ? rest.filter(d => known.has(d.id)) : [], few = met.length >= lures - 1 ? [...met.slice(0, lures - 1), ...mine.slice(0, 1), ...met.slice(lures - 1)] : [...met, ...mine, ...rest.filter(d => !met.includes(d))];
+      return choice(answer, (known ? few : [...mine, ...rest]).slice(0, lures), { cloze: c });
     },
     'cloze-type': () => { const c = turnClozes.find(x => ((typable(x) || two(x)) && whole(x))); return two(c) ? written2(c) : written(c); },
     'situation-type': () => (card.situation && !bad(0) && !awaited(card.echoes?.sit).length ? written(first, { situation: card.situation }) : null),
-    type: () => (discontinuous ? typed2() : isNumber(card.definition) ? null : (v => (v.length ? { answer: form ? form.text : card.word, accepted: v, hint: hint(asWritten(v[0])), ...asked, gender: sex, kind, art: wantsArticle(v), clipped: clipped(form ? form.text : card.word, holds), ...(kind === 'formule' && card.situation && !awaited(card.echoes?.sit).length ? { situation: card.situation } : {}) } : null))(answers(form ? form.text : card.word, holds).filter(visible))),
+    type: () => (discontinuous ? typed2() : isNumber(card.definition) ? null : (v => (v.length ? { answer: form ? form.text : card.word, accepted: v, hint: hint(asWritten(v[0])), ...asked, gender: sex, kind, art: wantsArticle(v), clipped: clipped(form ? form.text : card.word, holds), ...(kind === 'formule' && card.situation && !awaited(card.echoes?.sit).length ? { situation: card.situation } : {}) } : null))([...answers(form ? form.text : card.word, holds), ...(!holds && lang2 === 'en' ? filled(form ? form.text : card.word) : [])].filter(visible))),
     order: () => {
       for (const text of rank.map(i => exs[i])) {
         const raw = chunks(text, L.chunks);
@@ -634,7 +655,7 @@ export function buildActivity(deck, card, box, rnd = Math.random, { force = null
       return null;
     },
     situation: () => (card.situation && card.examples[0] && !bad(0) && !awaited(card.echoes?.sit).length
-      ? (ds => (ds.length === 2 ? choice(card.examples[0], ds, { situation: card.situation }) : null))(distractors(deck, card, 2, rnd, d => d.examples[0], prefer, { mixed }))
+      ? (ds => (ds.length === 2 ? choice(card.examples[0], ds, { situation: card.situation }) : null))(distractors(deck, card, 2, rnd, d => d.examples[0], prefer, { known, mixed }))
       : null),
     number: () => (isNumber(card.definition) ? { answer: card.definition.trim(), accepted: [card.definition.trim()] } : null),
   };
@@ -876,7 +897,7 @@ export class Session {
     // pour le savoir (sur une très longue file, c'est cette construction répétée qui ferait attendre).
     const inDef = canMove && movedOf(item) < MOVES && card.definition ? (card.echoes?.def || []).filter(id => avoid.has(id)) : [];
     if (inDef.length) { requeue(this.queue, item, inDef); return AGAIN; }
-    let activity = buildActivity(this.deck, card, boxOf(this.progress[card.id]) || 1, this.rnd, { force, prefer: this.today, contrast: item.contrast, help: item.help, gate: item.gate, initials: item.initials, opening: item.opening, audio: this.audio, vary: true, turn: this.progress[card.id]?.fsrs?.reps || 0, avoid, lead: this.lead[card.id] });
+    let activity = buildActivity(this.deck, card, boxOf(this.progress[card.id]) || 1, this.rnd, { force, prefer: this.today, known: this.met(), contrast: item.contrast, help: item.help, gate: item.gate, initials: item.initials, opening: item.opening, audio: this.audio, vary: true, turn: this.progress[card.id]?.fsrs?.reps || 0, avoid, lead: this.lead[card.id] });
     // Cette question montrerait le mot d'une fiche qui attend la sienne : elle passe après (voir « Fuites entre fiches »).
     // Construire une question coûte cher sur un très gros paquet : après BUILDS questions construites puis déplacées, la suivante est montrée.
     if (activity.echo && canMove && movedOf(item) < MOVES && ++this.built <= BUILDS) { requeue(this.queue, item, activity.echo); return AGAIN; }
@@ -887,6 +908,7 @@ export class Session {
   }
 
   // Fiches qui attendent encore une question dans cette séance (sauf celle qu'on montre) : leur mot ne doit pas être donné.
+  met() { return new Set(this.deck.cards.filter(c => !isNew(this.progress[c.id])).map(c => c.id)); }      // fiches déjà découvertes
   pending(except) { return pendingOf(this.queue, except); }
 
   // Enregistre une réponse. Seule la première réponse du jour compte pour FSRS ; les rattrapages non.

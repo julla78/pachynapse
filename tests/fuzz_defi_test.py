@@ -49,7 +49,7 @@ def write_left(pg, wrong):
     n = 0
     while D(pg, 'D.phase') == 'write':
         if pg.locator('[data-action=defi-next]').count(): pg.click('[data-action=defi-next]'); continue
-        id = D(pg, 'D.left[D.wstep.k]'); submit(pg, '.defi input[name=answer]', 'zz' if wrong and n < 2 else word(pg, id)); n += 1
+        id = D(pg, 'D.left[D.wstep.k]'); submit(pg, '.defi input[name=answer]', 'zz' if wrong and n < 4 else word(pg, id)); n += 1
         if pg.locator('.defi .pair').count():
             parts = pg.evaluate(f"{S}.defi.acts[{json.dumps(id)}]?.pair || null")
 def play_solo(pg, game, wrong):

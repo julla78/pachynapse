@@ -86,7 +86,7 @@ with sync_playwright() as p:
             page.click('[data-action=ph-next]'); continue
         text = page.evaluate(f"(() => {{ const D = {S}.defi; return D.items[D.pi].text; }})()")
         if k == 0:
-            ws = text.split(' '); ws[0] = ws[0] + 'x'; ws[-1] = ws[-1][:-2]
+            ws = text.split(' '); ws[0] = 'zzzzzzzz'; ws[-1] = ws[-1][:-2]
             submit(page, 'textarea[name=mine]', ' '.join(ws)); page.click('.defi form[data-submit=ph] button.primary') if page.locator('textarea[name=mine]').count() else None
             page.wait_for_selector('.wt .w2'); page.screenshot(path=f'{out}/defi-10-phrase-couleurs.png', full_page=True)
             page.fill('textarea[name=mine]', text); page.click('.defi form[data-submit=ph] button.primary'); page.wait_for_timeout(150)

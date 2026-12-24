@@ -5,7 +5,7 @@ import sys, json
 from playwright.sync_api import sync_playwright
 url, out = sys.argv[1].split('#')[0], sys.argv[2]
 S = 'window.__pachynapse.state'
-FIRST = {'cross': '.cwg', 'pass': '.grid3', 'phrase': 'textarea[name=mine]', 'taboo': '[data-action=du-rules]', 'mime': '[data-action=du-rules]', 'who': '[data-action=tw-begin]', 'slip': '[data-action=tw-begin]'}
+FIRST = {'stolen': '.defi input[name=answer]', 'cross': '.cwg', 'pass': '.grid3', 'phrase': 'textarea[name=mine]', 'taboo': '[data-action=du-rules]', 'mime': '[data-action=du-rules]', 'who': '[data-action=tw-begin]', 'slip': '[data-action=tw-begin]'}
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}, locale='fr-FR', device_scale_factor=2); page = c.new_page(); errs = []
     page.on('pageerror', lambda e: errs.append(str(e)))
@@ -29,7 +29,7 @@ with sync_playwright() as p:
             page.click('[data-action=defi-quit]'); page.wait_for_selector('[data-action=lab-go]')
     print('JEUX PAR NIVEAU:', json.dumps(seen))
     # tous les jeux s'essaient, à tous les niveaux (décision du 16 décembre 2026) ; la règle de niveau des étudiants est rappelée
-    assert all(set(['', 'cross', 'pass', 'phrase', 'taboo', 'mime', 'who', 'slip']) <= set(v) for v in seen.values()), seen
+    assert all(set(['', 'cross', 'pass', 'phrase', 'stolen', 'taboo', 'mime', 'who', 'slip']) <= set(v) for v in seen.values()), seen
     assert 'A1 seulement' in page.inner_text('[data-action=lab-go][data-v=who]') and 'partir du A2' in page.inner_text('[data-action=lab-go][data-v=slip]')
     assert page.evaluate(f"JSON.stringify({S}.progress)") == before, 'rien n’est enregistré'
     # le bouton de l'espace enseignant mène à la page

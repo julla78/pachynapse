@@ -15,6 +15,8 @@ student = url.split('enseignant.html')[0] + 'index.html'
 from PIL import Image
 png = out + '/_test.png'; Image.new('RGB', (1200, 800), (255, 122, 89)).save(png)
 errors = []
+# Carte du paquet n° i, dans l'ordre de l'enseignant : l'accueil, lui, montre d'abord le dernier paquet ouvert (24 décembre 2026).
+def card(i): return page.locator('.deck:has([data-action=herd][data-id="%s"])' % page.evaluate(f'window.__pachynapse.state.decks[{i}].id'))
 
 # Planche de test : neuf cases de couleurs différentes, pour vérifier le découpage.
 COLORS = [(230, 60, 60), (60, 200, 80), (60, 90, 230), (240, 220, 40), (150, 60, 200), (40, 200, 210), (250, 140, 30), (120, 120, 120), (240, 120, 180)]
@@ -270,12 +272,13 @@ with sync_playwright() as p:
     page.click('details[data-k=tmanual] > summary'); page.wait_for_selector('.models')
     page.locator('[data-action=try][data-model=es]').click(); page.wait_for_selector('.deck')
     assert page.locator('.deck').count() == 2
-    page.locator('.deck').nth(1).locator('[data-action=start]').click()
+    # Depuis le 24 décembre 2026, le dernier paquet ouvert passe en tête de l'accueil.
+    card(1).locator('[data-action=start]').click()
     page.wait_for_selector('.intro'); page.screenshot(path=f'{out}/intro_es.png')
     assert 'Un rendez-vous' in page.inner_text('.intro'), 'traduction française attendue'
     page.click('[data-action=quit]')
     page.click('details.settings summary'); page.screenshot(path=f'{out}/settings.png', full_page=True); page.click('[data-action=set][data-key=help][data-value=en]')
-    page.locator('.deck').nth(1).locator('[data-action=start]').click(); page.wait_for_selector('.study')
+    card(1).locator('[data-action=start]').click(); page.wait_for_selector('.study')
     assert page.evaluate("window.__pachynapse.state.session.deck.help") == 'en', 'traduction anglaise attendue'
     page.click('[data-action=quit]')
     page.click('details.settings summary'); page.click('[data-action=set][data-key=help][data-value=fr]')
@@ -396,7 +399,7 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_selector('.deck')
     saved = page.evaluate("window.__pachynapse.state.decks.at(-1).cards.filter(c => c.pos).length + '/' + window.__pachynapse.state.decks.at(-1).cards.filter(c => c.gender).length"); print('CLASSEMENT ENREGISTRÉ (catégories/genres):', saved); assert saved == '85/21', saved
     N = page.locator('.deck').count() - 1; assert N == 6, N
-    page.locator('.deck').nth(N).locator('[data-action=start]').click()
+    card(N).locator('[data-action=start]').click()
     k2 = play(page, right=True, shots=shots)
     page.screenshot(path=f'{out}/done_win.png')
     assert 'apprivois' in page.inner_text('.done')
@@ -407,7 +410,7 @@ with sync_playwright() as p:
     for day in list(range(1, 30)) + list(range(32, 90, 4)):
         page.evaluate(f"(() => {{ const real = Date.now.bind(Date); const off = {day} * 86400000 * 2; if (!window.__realNow) window.__realNow = real; Date.now = () => window.__realNow() + off; }})()")
         page.evaluate("window.__pachynapse.rerender()")
-        btn = page.locator('.deck').nth(N).locator('[data-action=start]')
+        btn = card(N).locator('[data-action=start]')
         if not btn.count(): continue
         btn.click()
         kinds |= play(page, right=True, shots=shots)
@@ -415,7 +418,7 @@ with sync_playwright() as p:
     print('ACTIVITÉS VUES:', sorted(kinds))
     for k in ['qcm', 'cloze-choice', 'qcm-rev', 'gate', 'cloze-type', 'order', 'match', 'felt']: assert k in kinds, (k, kinds)
     # défi d'étape : proposé quand les dix mots sont découverts depuis un jour au moins
-    ch = page.locator('.deck').nth(N).locator('[data-action=challenge]'); assert ch.count() == 1, 'défi attendu'
+    ch = card(N).locator('[data-action=challenge]'); assert ch.count() == 1, 'défi attendu'
     page.screenshot(path=f'{out}/home_challenge.png', full_page=True)
     # Défi du crocodile (16 décembre 2026) : seul, le premier jeu possible, joué juste du début à la fin.
     ch.click(); page.wait_for_selector('[data-action=defi-mode]'); page.click('[data-action=defi-mode][data-v=solo]')
@@ -438,9 +441,9 @@ with sync_playwright() as p:
         page.wait_for_timeout(100)
     assert 'relevé' in page.inner_text('.done'), page.evaluate("[...window.__pachynapse.state.defi.errors]"); page.screenshot(path=f'{out}/challenge_done.png', full_page=True)
     page.click('[data-action=home]')
-    assert 'Défi de l’étape 1' not in page.locator('.deck').nth(N).inner_text()
+    assert 'Défi de l’étape 1' not in card(N).inner_text()
     page.screenshot(path=f'{out}/home_after.png', full_page=True)
-    print('PAQUET A2+:', page.locator('.deck').nth(N).inner_text().replace('\n', ' | ')[:300])
+    print('PAQUET A2+:', card(N).inner_text().replace('\n', ' | ')[:300])
 
     # aperçu des exercices : tout se voit en deux minutes, sans rien enregistrer
     page.click('[data-action=teacher]')
@@ -456,7 +459,7 @@ with sync_playwright() as p:
     kb = play(page, right=True, near=True, article=True, shots=shots); assert 'second-try' in kb and 'article-try' in kb, kb
     page.click('.done [data-action=home]')
     # « Coup de chance » : la bonne réponse n'est pas comptée, le mot revient
-    page.locator('.deck').nth(i_b1).locator('[data-action=start]').click()
+    card(i_b1).locator('[data-action=start]').click()
     for _ in range(3): page.click('[data-action=next]')
     assert page.evaluate("window.__pachynapse.step.activity.options.length") == 4, 'B1 : quatre options'
     ans = page.evaluate("window.__pachynapse.step.activity.answer"); cid = page.evaluate("window.__pachynapse.step.card.id")
@@ -472,7 +475,7 @@ with sync_playwright() as p:
 
     # règles du jeu et troupeau complet
     page.click('[data-action=rules]'); page.wait_for_selector('details.rj'); page.screenshot(path=f'{out}/rules.png', full_page=True)
-    page.click('[data-action=home]'); page.locator('.deck').nth(N).locator('[data-action=herd]').click(); page.wait_for_selector('.herdlist')
+    page.click('[data-action=home]'); card(N).locator('[data-action=herd]').click(); page.wait_for_selector('.herdlist')
     page.screenshot(path=f'{out}/herd.png', full_page=True); page.click('[data-action=home]')
     # langue de l'interface
     page.click('details.settings summary'); page.click('[data-action=set][data-key=lang][data-value=en]')
@@ -481,12 +484,12 @@ with sync_playwright() as p:
     page.click('[data-action=set][data-key=lang][data-value=auto]')
     page.click('[data-action=teacher]'); page.click('details.tfold[data-k=tmanual] > summary'); page.locator('[data-action=try][data-model=en]').click(); page.wait_for_selector('.deck')
     n = page.locator('.deck').count()
-    page.locator('.deck').nth(n - 1).locator('[data-action=start]').click(); page.wait_for_selector('.intro')
+    card(n - 1).locator('[data-action=start]').click(); page.wait_for_selector('.intro')
     assert 'nouveau mot' in page.inner_text('.intro').lower(), 'B1 : français attendu'
     page.click('[data-action=quit]'); page.click('[data-action=teacher]')
     page.locator('.decklist [data-action=edit]').nth(n - 1).click(); page.select_option('form[data-submit=rename] select[name=level]', 'B2')
     page.click('form[data-submit=rename] button.primary'); page.click('[data-action=teacher]'); page.click('[data-action=home]')
-    page.locator('.deck').nth(n - 1).locator('[data-action=start]').click(); page.wait_for_selector('.study')
+    card(n - 1).locator('[data-action=start]').click(); page.wait_for_selector('.study')
     assert page.evaluate("document.documentElement.lang") == 'en', 'B2 : anglais attendu'
     page.screenshot(path=f'{out}/b2_en.png')
     page.click('[data-action=quit]')

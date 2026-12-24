@@ -112,7 +112,10 @@ mark { background: var(--good-soft); color: inherit; border-radius: 6px; padding
 
 .options { display: grid; gap: 10px; }
 .option { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: 1.05rem; min-height: 56px; }
-.option:not(:disabled):hover { border-color: var(--brand); }
+/* Survol : seulement avec une vraie souris. Sur un écran tactile, le survol reste « collé » à l'endroit du dernier toucher, et une
+   proposition paraissait choisie d'avance. */
+@media (hover: hover) and (pointer: fine) { .option:not(:disabled):hover { border-color: var(--brand); } }
+.option { -webkit-tap-highlight-color: transparent; }
 .option kbd { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--brand-soft); font: inherit; font-size: .8rem; font-weight: 700; margin-right: 8px; }
 .option.right { border-color: var(--good); background: var(--good-soft); }
 .option.wrong { border-color: var(--soft-ink); background: var(--soft); }
@@ -1108,7 +1111,8 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .defi .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 14px 16px; margin: 0 0 10px; border: 2px solid var(--brand-line); border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
 .defi .choice b { font-size: 1.08rem; } .defi .choice span { color: var(--muted); }
 .defi .choice .hd { display: flex; align-items: center; gap: 8px; color: var(--ink); }
-.defi .choice:hover:not(:disabled), .defi .choice:focus-visible { border-color: var(--brand); }
+.defi .choice:focus-visible { border-color: var(--brand); }
+@media (hover: hover) and (pointer: fine) { .defi .choice:hover:not(:disabled) { border-color: var(--brand); } }
 .defi .choice:disabled { opacity: .55; cursor: default; }
 .defi .switch { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; }
 .defi .meta { color: var(--muted); font-size: .9rem; margin: 0 0 8px; }
@@ -1142,6 +1146,9 @@ details.rj[open] > summary h2 { color: var(--brand-text); }
 .defi .story mark.m2 { background: transparent; border: 2px dashed #1f8a5b; }
 .defi .story .gap { display: inline-block; min-width: 48px; border-bottom: 3px solid var(--brand); color: var(--brand-text); text-align: center; font-weight: 800; }
 .wt { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+ul.story.lines { list-style: none; padding: 0; display: grid; gap: 12px; }
+.phline { font-size: 1.1rem; line-height: 1.6; margin: 6px 0; }
+.phgap { background: var(--brand-soft); border-radius: 8px; padding: 2px 8px; letter-spacing: .04em; }
 .w2 { padding: 5px 9px; border-radius: 10px; font-weight: 800; color: #fff; }
 .w2.g { background: #1f8a5b; } .w2.y { background: #b97a0f; } .w2.x { background: #8d899a; }
 .w2.n { background: var(--card); color: #176b47; border: 2.5px dashed #1f8a5b; }

@@ -427,7 +427,7 @@ t('délai entre la découverte et la première question', () => {
   }
   const t0 = Date.UTC(2026, 0, 1), s = new Session(big, {}, { maxNew: 3, now: t0 }); s.next(t0); s.next(t0); s.next(t0);
   const a = s.next(t0).activity;                      // les leurres sont les autres mots du jour
-  assert.deepEqual([...a.options].sort(), ['définition numéro 0', 'définition numéro 1', 'définition numéro 2']);
+  assert.deepEqual([...a.options].sort(), ['Définition numéro 0', 'Définition numéro 1', 'Définition numéro 2']);
 });
 
 t('anti-hasard : un mot nouveau ne monte pas sur une seule réussite', () => {
@@ -1526,7 +1526,7 @@ t('15b : prompts, ordre des fiches gardé et rien sur le rythme', () => {
   const withList = buildPrompts({ lang: 'fr', level: 'A2', topic: 'Le logement', words: 'un loyer\nun bail\nun voisin' }), free = buildPrompts({ lang: 'en', level: 'B1', topic: 'Work', count: 20 });
   for (const k of ['cards']) {
     assert.ok(withList[k].includes('ORDRE DES FICHES') && withList[k].includes('Ne la trie pas'), 'liste imposée : ordre gardé (' + k + ')');
-    assert.ok(free[k].includes('ORDRE DES FICHES') && free[k].includes('des mots les plus utiles aux moins utiles'), 'sans liste : du plus utile au moins utile (' + k + ')');
+    assert.ok(free[k].includes('ORDRE DES FICHES') && free[k].includes('tous les mots choisis sont utiles et fréquents') && free[k].includes('Commence par ceux dont'), 'sans liste : rien que des mots utiles, les premiers besoins d’abord (' + k + ')');
     assert.ok(withList[k].includes('rien sur le rythme de travail') && free[k].includes('Ce rythme se règle dans l\'application'), 'aucun champ de rythme (' + k + ')');
     assert.ok(!/"days"|"seen"/.test(withList[k]), 'le modèle de paquet donné à l’IA ne contient ni « days » ni « seen »');
   }
@@ -1699,7 +1699,7 @@ t('15c, relecture de sécurité : identifiants de fiche réservés, « déjà su
 t('prompts : demande autonome, sans référentiel ni skill propres au compte', () => {
   for (const lang of ['fr', 'en', 'es']) {
     const p = buildPrompts({ lang, level: 'A1', topic: 'Au café', count: 15 });
-    for (const k of ['cards']) { assert.ok(p[k].startsWith('DEMANDE AUTONOME'), k + ' commence par la clause'); assert.ok(/aucun référentiel, cahier des charges, méthode, skill/.test(p[k]) && p[k].includes('Réponds directement dans la conversation : ne crée ni fichier, ni document, ni panneau à part, ni image'), k); assert.ok(p[k].includes('\n\nTu es enseignant'), 'le rôle suit la clause'); }
+    for (const k of ['cards']) { assert.ok(p[k].startsWith('DEMANDE AUTONOME'), k + ' commence par la clause'); assert.ok(/référentiel, cahier des charges, méthode, skill, projet, dossier, mémoire\) concernent d'autres travaux/.test(p[k]) && p[k].includes('directement dans la conversation') && p[k].includes('ni fichier, ni document, ni panneau à part, ni image'), k); assert.ok(p[k].includes('\n\nTu es enseignant'), 'le rôle suit la clause'); }
     for (const k of ['review']) assert.ok(p[k].startsWith('(Rappel : demande autonome.'), k + ' rappelle la clause');
     assert.ok(!p.cards.split('\n')[0].includes('préférence'), 'la clause n’écarte pas les réglages de langue et d’accessibilité de la personne');
   }
@@ -2087,7 +2087,7 @@ t('catégories : exemple du nom, ligne d’exemple, pas de mots pièges pour une
   const d = prepare({ name: 'p (B1)', lang: 'en', level: 'B1', cards: [mk('Heavy rain', 'collocation'), mk('Afraid of something', 'adjective + preposition'), mk('A boat', 'noun'), mk('A train', 'noun', { distractors: ['a plane', 'a bike', 'a bus'] }), mk('Whatever', '')] });
   const tip = audit(d).find(x => x.key === 'auNoTraps');
   assert.deepEqual(tip ? tip.cards.map(c => c.word) : [], ['A boat', 'Whatever'], 'le conseil « sans mots pièges » ne vise ni une expression ni un mot + préposition');
-  for (const l of ['fr', 'en', 'es']) { const pr = buildPrompts({ lang: l, level: 'B1', topic: 'x', count: 20 }), text = Object.values(pr).filter(v => typeof v === 'string').join('\n'); assert.ok(/pour une fiche "expression", "proverbe" ou "mot \+ préposition", écris une liste vide \(\[\]\)/.test(text) && /Elles ne concernent pas les fiches "expression", "proverbe" et "mot \+ préposition"/.test(text) && /n'a pas de mots pièges : n'en ajoute pas/.test(text), 'prompt ' + l); }
+  for (const l of ['fr', 'en', 'es']) { const pr = buildPrompts({ lang: l, level: 'B1', topic: 'x', count: 20 }), text = Object.values(pr).filter(v => typeof v === 'string').join('\n'); assert.ok(/pour une fiche "expression", "proverbe", "formule" ou "mot \+ préposition", écris une liste vide \(\[\]\)/.test(text) && /Elles ne concernent pas les fiches "expression", "proverbe", "formule" et "mot \+ préposition"/.test(text) && /n'a pas de mots pièges : n'en ajoute pas/.test(text), 'prompt ' + l); }
 });
 
 // Lot « Fuites entre fiches » (règle du 29 novembre 2026) : une question ne donne jamais la réponse d'une autre.
@@ -2537,7 +2537,7 @@ t('unités longues : proverbe toujours écrit, aide graduée (initiales, puis pr
   const tip = audit(d).find(x => x.key === 'auNoTraps'); assert.ok(!tip || tip.cards.every(c => kindOf(c, 'fr') !== 'proverbe'));
   for (const l of ['fr', 'en', 'es']) {
     const text = Object.values(buildPrompts({ lang: l, level: 'B1', topic: 'x', count: 20 })).filter(v => typeof v === 'string').join('\n');
-    assert.ok(/l'étudiant l'écrit en entier, donc ses phrases d'exemple le montrent dans une situation/.test(text) && /Une fiche "expression", "proverbe" ou "mot \+ préposition" n'a pas de mots pièges/.test(text), 'prompt ' + l);
+    assert.ok(/l'étudiant l'écrit en entier, donc ses phrases d'exemple le montrent dans une situation/.test(text) && /Une fiche "expression", "proverbe", "formule" ou "mot \+ préposition" n'a pas de mots pièges/.test(text), 'prompt ' + l);
     for (const k of ['qTypeExpr', 'qTypeProverb', 'qClozeLong', 'aidInitials', 'aidOpening']) assert.ok(STR_FU[l][k], l + ' ' + k);
     assert.ok(/pour une expression ou un proverbe, elle n'en reprend aucun mot plein/.test(text), 'définition ' + l); assert.equal(STR_FU[l].rulesText[3][1].split('\n').length, 5, l + ' : cinq lignes dans « Tes réponses » (ex-« Les erreurs », lot « Mode d’emploi »)');
   }
@@ -3593,6 +3593,80 @@ t('variantes collées, casse des choix, faux signalements, « Je laisse tel quel
   assert.ok(!(A.find(f => f.key === f0.key)?.cards || []).some(c => c.id === f0.cards[0].id) && A.kept.some(k => k.okKey === key), 'écartée, et rangée dans « Laissés tels quels »');
   assert.deepEqual(deckFromJSON(deckToJSON(kept)).ok, [key], 'le choix voyage dans le paquet');
   assert.deepEqual(prepare({ ...serialize(d), ok: ['c:auNoScene:inconnu', 'g:auNoScenes', 'c:x:y'] }).ok, ['g:auNoScenes'], 'une fiche inconnue ou un constat forgé sont oubliés');
+});
+
+// ---------- Lot « Corrections du 24 décembre 2026 » ----------
+import { sameSpelledOut as same24, filled as filled24, pronounSwaps as swaps24 } from '../js/match.js';
+import { lookOf as look24 } from '../js/session.js';
+const deck24 = (over = {}) => prepare({ name: 'Meetings', lang: 'en', level: 'B2', cards: [
+  { word: "I didn't catch that.", definition: 'you did not hear', translations: { fr: "Je n'ai pas saisi." }, pos: 'formule', examples: ["Sorry, [I didn't catch that]. Could you repeat?"] },
+  { word: 'Bear with me.', definition: 'please wait', pos: 'formule', examples: ['[Bear with me] while I share my screen.'] },
+  { word: "You're on mute.", definition: 'we cannot hear you', pos: 'formule', examples: ["[You're on mute], Tom, so nobody can hear you."] },
+  { word: "I'm done presenting.", definition: 'my talk is over', pos: 'formule', examples: ["[I'm done presenting]. Does anyone have questions?"] },
+  { word: 'to wrap up', definition: 'finish', pos: 'formule', examples: ["Let's [wrap up] now because it is late."] },
+  { word: 'to take something offline', definition: 'talk about it later, in private', pos: 'expression', examples: ["Let's [take this offline] and discuss the details privately later.", 'We can [take it offline] after the call.'] },
+  ...(over.more || []) ] });
+t('24 décembre : contractions de l’anglais, jamais un possessif', () => {
+  assert.ok(same24('I am done presenting.', ["i'm done presenting"]) && same24("I'm done presenting", ['i am done presenting']));
+  assert.ok(same24('It has been great', ["it's been great"]) && same24('It is great', ["it's great"]) && same24('I can not hear you', ["I can't hear you"]) && same24("I’d like to add something", ['i would like to add something']));
+  assert.ok(!same24('a stone is throw', ["a stone's throw"]) && !same24('I was done presenting', ["i'm done presenting"]) && !same24('', ['']));
+  const d = deck24(), a = buildActivity(d, d.cards[3], 3, () => 0.4, { force: 'type' });
+  assert.equal(judge('I am done presenting', a, d).ok, true);
+  const f = prepare({ name: 'f', lang: 'fr', level: 'B1', cards: [{ word: "J'ai faim.", definition: 'x', pos: 'formule', examples: ["[J'ai faim], on mange ?"] }] });
+  assert.equal(judge('I am faim', buildActivity(f, f.cards[0], 3, () => 0.4, { force: 'type' }), f).ok, false);
+});
+t('24 décembre : « take this offline » vaut « take it offline » ; « take offline » reste une erreur', () => {
+  const d = deck24(), c = d.cards[5], ty = buildActivity(d, c, 3, () => 0.4, { force: 'type' }), cl = buildActivity(d, c, 3, () => 0.4, { force: 'cloze-type' });
+  for (const v of ['take this offline', 'take it offline', 'to take something offline']) assert.equal(judge(v, ty, d).ok, true, v);
+  assert.equal(judge('take offline', ty, d).ok, false);
+  for (const v of ['take this offline', 'take it offline']) assert.equal(judge(v, cl, d).ok, true, 'phrase : ' + v);
+  assert.deepEqual(filled24('something else'), []); assert.deepEqual(filled24('to give (someone) a hand'), []); assert.deepEqual(swaps24('wrap up'), []);
+});
+t('24 décembre : une phrase garde sa majuscule et n’est proposée qu’avec des phrases', () => {
+  const d = deck24(); let r = 0.13; const rnd = () => (r = (r * 7.31 + 0.17) % 1);
+  for (let i = 0; i < 40; i++) for (const c of d.cards.slice(0, 5)) {
+    const a = buildActivity(d, c, 2, rnd, { force: 'qcm-rev' }); if (!a.options) { assert.equal(c.word, 'to wrap up'); continue; }
+    assert.ok(a.options.every(o => look24(o) === look24(c.word)), a.options.join(' | '));
+    assert.ok(a.options.every(o => /^\p{Lu}/u.test(o)), a.options.join(' | ')); assert.ok(a.options.includes(a.answer));
+  }
+  assert.equal(meaning(d.cards[1]), 'Please wait'); assert.equal(d.cards[1].definition, 'please wait', 'la fiche n’est pas modifiée');
+});
+t('24 décembre : les leurres sont d’abord des mots déjà découverts', () => {
+  const names = ['desk', 'chair', 'lamp', 'shelf', 'mirror', 'carpet', 'drawer', 'pillow'];
+  const d = prepare({ name: 'n', lang: 'en', level: 'B1', cards: names.map(w => ({ word: 'a ' + w, definition: 'meaning of ' + w + ' ' + w.length, pos: 'nom', examples: [`I bought a [${w}] for my new room.`], distractors: ['jacket', 'ticket', 'window'] })) });
+  const known = new Set(d.cards.slice(0, 4).map(c => c.id)); let r = 0.29; const rnd = () => (r = (r * 5.77 + 0.31) % 1);
+  for (let i = 0; i < 40; i++) {
+    const a = buildActivity(d, d.cards[0], 2, rnd, { force: 'qcm-rev', known });
+    assert.ok(a.options.filter(o => o !== a.answer).every(o => ['a chair', 'a lamp', 'a shelf'].includes(o)), a.options.join(' | '));
+    const c = buildActivity(d, d.cards[0], 1, rnd, { force: 'cloze-choice', known }), other = c.options.filter(o => o !== c.answer);
+    assert.ok(other.filter(o => ['jacket', 'ticket', 'window'].includes(o)).length <= 1, other.join(' | '));
+  }
+});
+t('24 décembre : la phrase cachée ne fait écrire que la partie autour du mot', () => {
+  const long = { id: 'x', word: 'to roll out', bare: 'to roll out', clozes: [], examples: ['Although the budget was tight, the infrastructure team decided to [roll out] the new authentication service gradually across every regional office.'] };
+  const d = prepare({ name: 'l', lang: 'en', level: 'C1', cards: [{ word: 'to roll out', definition: 'launch', pos: 'verbe prépositionnel', examples: long.examples }] });
+  for (const L of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']) {
+    const it = G.phraseItem(d.cards[0], L); assert.equal(it.before + it.text + it.after, it.full);
+    assert.ok(G.words(it.text).length <= G.PART[L] && /roll out/.test(it.text), L + ' ' + it.text);
+    assert.deepEqual(it.keep.map(i => G.words(it.text)[i]), ['roll', 'out'], 'les mots de la fiche ne sont jamais donnés en indice');
+  }
+  const m = deck24(); for (const c of m.cards) { const it = G.phraseItem(c, 'B2'); assert.equal(it.before + it.text + it.after, it.full); assert.ok(it.keep.length); }
+});
+t('24 décembre : le mot de passe se joue aussi sans scène, avec les phrases d’exemple', () => {
+  const more = ['desk', 'chair', 'lamp', 'shelf', 'mirror', 'carpet'].map(w => ({ word: 'a ' + w, definition: 'meaning ' + w, pos: 'nom', examples: [`I bought a new [${w}] for my room yesterday.`] }));
+  const d = deck24({ more }), ids = d.cards.slice(0, 10).map(c => c.id); let r = 0.41; const rnd = () => (r = (r * 6.13 + 0.23) % 1);
+  for (let i = 0; i < 30; i++) {
+    const g = G.sentenceRounds(d, ids, d.cards.slice(10).map(c => c.id), rnd, 3, c => c.pos); assert.ok(g.rounds.length >= 1);
+    for (const R of g.rounds) { assert.equal(new Set(R.grid).size, R.grid.length); assert.ok(R.answer.every(id => R.grid.includes(id)) && R.grid.length - R.answer.length >= 2); for (const s of R.sentences) assert.ok((s.before + s.hidden + s.after).length > s.hidden.length + 8); }
+    assert.deepEqual([...g.left, ...g.rounds.flatMap(R => R.answer)].sort(), [...ids].sort(), 'chaque mot de l’étape est demandé une fois');
+  }
+  assert.deepEqual(G.sentenceRounds({ byId: {} }, ['a', 'b'], [], rnd).rounds, []);
+});
+t('24 décembre : dernière ouverture d’un paquet dans la sauvegarde', () => {
+  const now = Date.UTC(2026, 11, 24);
+  assert.deepEqual(cleanProgress({ _open: { at: now - 5, x: 1 } }, now), { _open: { at: now - 5 } });
+  assert.ok((cleanProgress({ _open: { at: now * 9 } }, now)._open?.at ?? 0) <= now, 'jamais dans le futur'); assert.deepEqual(cleanProgress({ _open: { at: 'x' } }, now), {});
+  assert.equal(mergeProgress({ _open: { at: 5 } }, { _open: { at: 9 } }, now)._open.at, 9);
 });
 
 await Promise.all(pending);

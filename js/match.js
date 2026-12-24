@@ -433,6 +433,35 @@ export function check(input, accepted, minNear = 5, { lang = '', gender = '', ki
   return { ok: false };
 }
 
+// Contractions de l'anglais (24 décembre 2026) : « I am done presenting » et « I'm done presenting » sont la même réponse. Chaque
+// contraction est développée ; « 's » (is, has) et « 'd » (would, had) ne le sont qu'après un pronom ou un mot interrogatif, pour
+// ne jamais toucher un possessif (« a stone's throw »).
+const CON_ONE = [[/\bcan't\b|\bcannot\b/g, 'can not'], [/\bwon't\b/g, 'will not'], [/\bshan't\b/g, 'shall not'], [/\blet's\b/g, 'let us'], [/n't\b/g, ' not'], [/'m\b/g, ' am'], [/'re\b/g, ' are'], [/'ll\b/g, ' will'], [/'ve\b/g, ' have']];
+const CON_LEAD = "\\b(i|you|he|she|it|we|they|that|this|there|here|what|who|where|how|when)", CON_S = new RegExp(CON_LEAD + "'s\\b", 'g'), CON_D = new RegExp(CON_LEAD + "'d\\b", 'g');
+function spellOut(v) {
+  let s = unpunct(norm(seen(v)).replace(/[’`´]/g, "'")).toLowerCase(); for (const [re, to] of CON_ONE) s = s.replace(re, to);
+  return ['is', 'has'].flatMap(a => ['would', 'had'].map(b => noAcc(s.replace(CON_S, `$1 ${a}`).replace(CON_D, `$1 ${b}`)).replace(/\s+/g, ' ').trim()));
+}
+export function sameSpelledOut(input, accepted) {
+  if (!String(input || '').trim()) return false;
+  const mine = new Set(spellOut(String(input).slice(0, 400)));
+  return (accepted || []).slice(0, 60).some(v => spellOut(v).some(x => mine.has(x)));
+}
+// Expression anglaise à l'infinitif avec un complément au milieu (« to take something offline », 24 décembre 2026) : le complément
+// se dit, mais n'importe quel pronom convient (« take this offline », « take it offline »). Son oubli reste une erreur.
+export function filled(word) {
+  const w = String(word || '').slice(0, 400);
+  if (!/^to\s/i.test(w) || !SLOT_ONE.test(w.replace(/\([^)]*\)/g, ' '))) return [];
+  const without = new Set(variants(w, true).map(unheld)), full = new Set(variants(w, false).map(v => unheld(v)));
+  return answers(w, { lang: 'en' }).filter(v => !without.has(v) && !full.has(v));
+}
+const SLOT_ONE = new RegExp(SLOT.source);
+// Dans une phrase, un pronom complément en remplace un autre : « Let's take this offline » et « Let's take it offline ».
+export function pronounSwaps(answer) {
+  const toks = String(answer || '').split(' '), i = toks.findIndex((x, k) => k > 0 && /^(?:it|this|that)$/i.test(x));
+  return i < 0 ? [] : ['it', 'this', 'that'].filter(p => p !== toks[i].toLowerCase()).map(p => toks.map((x, k) => (k === i ? p : x)).join(' '));
+}
+
 // ---------- Phrases à trous ----------
 
 const TOK = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;

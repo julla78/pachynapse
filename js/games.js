@@ -139,6 +139,24 @@ export function passRounds(deck, stageIds, known, rnd = Math.random, rounds = 3)
   }
   return { rounds: out, left: stageIds.filter(id => !covered.has(id)) };
 }
+// Sans scène utilisable (paquet sans scènes, scène dont un mot n'a pas encore été vu), les mots se cachent dans leurs phrases
+// d'exemple : trois phrases par manche (24 décembre 2026). Les autres mots de la grille sont d'abord de la même catégorie, jamais des
+// mots de sens voisin : la phrase, et non la grammaire, permet de choisir.
+export function sentenceRounds(deck, stageIds, known, rnd = Math.random, rounds = 3, kind = () => '') {
+  const byId = deck.byId || {}, has = id => (byId[id]?.clozes || []).find(c => !c.multi && c.spans.length === 1 && words(c.text).length - words(c.answer).length >= 3);
+  const able = shuffle(stageIds.filter(has), rnd), out = [], covered = new Set();
+  const near = (a, b) => (byId[a]?.neighbours || []).includes(b) || (byId[b]?.neighbours || []).includes(a) || (!!byId[a]?.family && byId[a].family === byId[b]?.family);
+  while (out.length < rounds && able.length >= 2) {
+    const answer = []; for (const id of [...able]) { if (answer.length >= 3) break; if (!answer.some(x => near(x, id))) { answer.push(id); able.splice(able.indexOf(id), 1); } }
+    if (answer.length < 2) break;
+    const kinds = new Set(answer.map(id => kind(byId[id]))), away = shuffle([...new Set([...stageIds, ...known])].filter(id => byId[id] && !answer.includes(id) && !answer.some(x => near(x, id))), rnd);
+    const lures = [...away.filter(id => kinds.has(kind(byId[id]))), ...away.filter(id => !kinds.has(kind(byId[id])))].slice(0, (answer.length <= 2 ? 6 : 9) - answer.length);
+    if (lures.length < answer.length) break;      // autant de mots à écarter que de mots à trouver, au moins
+    answer.forEach(id => covered.add(id));
+    out.push({ sentences: answer.map(id => { const c = has(id), sp = c.spans[0]; return { id, before: c.text.slice(0, sp.start), hidden: c.text.slice(sp.start, sp.end), after: c.text.slice(sp.end) }; }), answer, grid: shuffle([...answer, ...lures], rnd) });
+  }
+  return { rounds: out, left: stageIds.filter(id => !covered.has(id)) };
+}
 // Erreurs d'une manche : chaque mot de la bonne réponse oublié, chaque mot choisi à tort. Elles sont comptées par mot.
 export function passScore(round, picked) {
   const want = new Set(round.answer), got = new Set(picked);
@@ -156,6 +174,35 @@ export function phraseFor(card) {
   if (!ok.length) return '';
   const head = headOf(card);
   return ok.find(e => targets(words(e), head).length) || ok[0];
+}
+// La phrase à écrire dans le jeu (24 décembre 2026). Une phrase longue ne s'écrit pas en entier : on n'écrit que la partie qui entoure
+// le mot de la fiche, le reste est affiché. L'étudiant n'a donc pas à orthographier des mots qu'il n'a pas appris, et une phrase du
+// niveau C1 (jusqu'à 18 mots) reste jouable. Nombre de mots à écrire par niveau : choix pratique, aucune étude ne le fixe.
+const LOOSE = new Set('the a an and or but of to in on at for with from by that this our your my his her their its le la les un une des du de et ou mais à au aux en dans sur pour par avec que qui ce cette mon ma mes son sa ses el los las una unos unas y o pero del al con por para su sus mi mis'.split(' '));
+export const PART = { A1: 5, A2: 6, B1: 7, B2: 8, C1: 9, C2: 10 };
+export function phraseItem(card, level) {
+  const max = PART[level] || PART.A2, head = headOf(card); let best = null;
+  for (const e of (card.examples || []).slice(0, 12)) {
+    if (/[\[\]]/.test(e)) continue;
+    const text = String(e).replace(/\s+/g, ' ').trim(), toks = [...text.matchAll(/\S+/g)].filter(m => /[\p{L}\p{N}]/u.test(m[0]));
+    if (toks.length < PHRASE.min) continue;
+    // La marque de la fiche dit où est l'unité entière (« take this offline ») ; à défaut, le mot plein le plus long.
+    const cl = (card.clozes || []).find(c => c.text === apos(text) || c.text === text), marked = cl ? toks.map((m, i) => (cl.spans.some(s => m.index < s.end && m.index + m[0].length > s.start) ? i : -1)).filter(i => i >= 0) : [];
+    const hit = marked.length ? marked : targets(words(text), head);
+    const a0 = hit.length ? hit[0] : 0, b0 = hit.length ? hit[hit.length - 1] : 0, size = Math.min(toks.length, Math.max(max, b0 - a0 + 1));
+    let a = Math.max(0, Math.min(a0 - Math.floor((size - (b0 - a0 + 1)) / 2), toks.length - size)), b = a + size - 1;
+    // Couper à une virgule quand elle tombe entre le bord et le mot : la partie à écrire se lit alors d'un seul tenant.
+    if (size < toks.length) {
+      for (let i = a0 - 1; i >= a; i--) if (/[,;:!?.]$/.test(toks[i][0]) && b0 - i >= PHRASE.min) { a = i + 1; break; }
+      for (let i = b0; i < b; i++) if (/[,;:!?.]$/.test(toks[i][0]) && i - a + 1 >= PHRASE.min) { b = i; break; }
+    }
+    // Ni article, ni petit mot de liaison laissé seul au bout de la partie à écrire.
+    if (b < toks.length - 1) while (b > b0 && b - a + 1 > PHRASE.min && LOOSE.has(low(toks[b][0].replace(/[^\p{L}']/gu, '')))) b--;
+    const s = toks[a].index, f = b === toks.length - 1 ? text.length : toks[b].index + toks[b][0].length;
+    const it = { id: card.id, full: text, text: text.slice(a === 0 ? 0 : s, f), before: a === 0 ? '' : text.slice(0, s), after: text.slice(f), keep: hit.map(i => i - a).filter(i => i >= 0 && i <= b - a), n: toks.length, hit: hit.length > 0 };
+    if (!best || it.hit > best.hit || (it.hit === best.hit && it.n < best.n)) best = it;      // la phrase la plus courte qui contient le mot
+  }
+  return best;
 }
 // Le mot de la fiche dans la phrase : le mot plein le plus long de la fiche, reconnu par son début (« réserve » pour
 // « réserver »). C'est sur lui que se compte la réussite du défi ; les autres mots sont corrigés aussi, sans compter.

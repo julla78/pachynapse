@@ -369,6 +369,7 @@ async function load() {
       const deck = deckFromJSON(JSON.stringify(await res.json()), undefined, undefined, true);      // JSON strict : un fichier qui serait aussi lisible comme un script est refusé
       S.progress[deck.id] ??= cleanProgress(await store.get(pkey(deck.id)));      // la progression d'abord : un redessin entre les deux ne doit jamais trouver un paquet sans elle
       await hardenImages(deck); keepDoubts(deck);
+      myName(deck); markOpen(deck.id);
       S.decks = [...S.decks.filter(d => d.id !== deck.id && !(pristineDemo(d) && !S.sandbox && !Object.keys(S.progress[d.id] || {}).filter(k => !k.startsWith('_')).length)), deck];
       await saveDecks(); S.notice = { text: t(isDone(deck.id) ? 'finLink' : 'opened', deck.name) }; S.finOpen = isDone(deck.id);      // un lien ne relance pas un paquet fini : il dit où le reprendre
     } catch { S.notice = { bad: true, text: t('errLink') }; }
@@ -533,6 +534,12 @@ const myDays = () => remDays(S.remind.days, live().some(planned));
 const doneList = v => [...new Set((Array.isArray(v) ? v.slice(-400) : []).map(safeKey).filter(Boolean))].slice(-200);
 const isDone = id => !TEACHER && S.done.includes(id);
 const live = () => (TEACHER ? S.decks : S.decks.filter(d => !S.done.includes(d.id)));      // les paquets en cours : seuls à compter dans les séances, les rappels et les révisions
+// Le dernier paquet ouvert (ou importé) d'abord (24 décembre 2026) ; un paquet jamais ouvert garde sa place, à la suite.
+const openedAt = d => +S.progress[d.id]?._open?.at || 0;
+const recent = () => live().map((d, i) => ({ d, i })).sort((a, b) => openedAt(b.d) - openedAt(a.d) || a.i - b.i).map(x => x.d);
+// Le nom donné par l'étudiant survit à la réouverture du même paquet (lien de partage, fichier reçu de nouveau).
+function myName(deck) { const n = TEACHER ? '' : S.progress[deck.id]?._name?.name; if (n) deck.name = n; }
+function markOpen(id) { const P = S.progress[id]; if (P) { P._open = { at: Date.now() }; saveProgress(id); } }
 const started = id => { const P = S.progress[id] || {}; return !!P._plan || Object.keys(P).some(k => !k.startsWith('_')); };
 const resetLink = (d, label) => (S.confirmReset === d.id
   ? `<button class="link danger" data-action="reset-yes" data-id="${d.id}">${t('resetSure')}</button>`
@@ -757,15 +764,18 @@ function planStatus(d, P) {
 // Bouton « Plus » d'un paquet de l'accueil (page de l'étudiant) : un petit menu, puis la confirmation dans la carte elle-même.
 // Le menu est une simple liste de boutons : la touche de tabulation suffit, Échap le ferme et rend le focus au bouton.
 const DOTS = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></svg>';
-const MI = { fin: ic('<circle cx="12" cy="12" r="8.500"/><path d="M8.300 12.300l2.600 2.600 4.800-5.400"/>'), back: ic('<path d="M5 12.500a7 7 0 1 0 2.200-5.600"/><path d="M6.400 2.800v4.600h4.600"/>'), drop: ic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'), join: ic('<circle cx="8.500" cy="8.500" r="3"/><circle cx="16" cy="9.500" r="2.500"/><path d="M3 19c.6-3.200 2.800-5 5.500-5s4.900 1.800 5.500 5M14.500 14.200c2.600-.4 5.200.9 6 4.300"/>') };
+const MI = { pen: ic('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>'), fin: ic('<circle cx="12" cy="12" r="8.500"/><path d="M8.300 12.300l2.600 2.600 4.800-5.400"/>'), back: ic('<path d="M5 12.500a7 7 0 1 0 2.200-5.600"/><path d="M6.400 2.800v4.600h4.600"/>'), drop: ic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'), join: ic('<circle cx="8.500" cy="8.500" r="3"/><circle cx="16" cy="9.500" r="2.500"/><path d="M3 19c.6-3.200 2.800-5 5.500-5s4.900 1.800 5.500 5M14.500 14.200c2.600-.4 5.200.9 6 4.300"/>') };
 const dropAsk = d => `<div class="ask" role="group" tabindex="-1" aria-label="${esc(t('dropAsk') + ' ' + t('dropWarn'))}"><p><b>${t('dropAsk')}</b> ${t('dropWarn')}</p>
   <div class="askrow"><button type="button" class="primary yes" data-action="drop-yes" data-id="${esc(d.id)}">${MI.drop} ${t('dropYes')}</button><button type="button" class="secondary" data-action="ask-no" data-id="${esc(d.id)}">${t('cancel')}</button></div></div>`;
+// Renommer un paquet : seul le nom affiché change ; les fiches et la progression ne bougent pas.
+const nameAsk = d => `<form class="ask soft" data-submit="deck-name" data-id="${esc(d.id)}" tabindex="-1"><label>${t('deckName')} <input name="name" value="${esc(d.name)}" maxlength="80" autocomplete="off"></label>
+  <div class="askrow"><button class="primary">${t('renameOk')}</button><button type="button" class="secondary" data-action="ask-no" data-id="${esc(d.id)}">${t('cancel')}</button></div></form>`;
 function moreMenu(d) {
   const open = S.menuId === d.id, id = esc(d.id);
   const item = (action, icon, label, cls = '') => `<li><button type="button" class="moreitem${cls}" data-action="${action}" data-id="${id}">${icon}<span>${t(label)}</span></button></li>`;
   // « Recommencer à zéro » garde sa confirmation (la même que dans la vue du troupeau), avec en plus « Annuler ».
-  const ask = S.dropId === d.id ? dropAsk(d) : S.resetFrom === d.id && S.confirmReset === d.id ? `<div class="ask soft" role="group" tabindex="-1" aria-label="${esc(t('reset'))}"><div class="askrow">${resetLink(d, '')}<button type="button" class="secondary" data-action="ask-no" data-id="${id}">${t('cancel')}</button></div></div>` : '';
-  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${item('join-mate', MI.join, 'joinDo')}${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
+  const ask = S.nameId === d.id ? nameAsk(d) : S.dropId === d.id ? dropAsk(d) : S.resetFrom === d.id && S.confirmReset === d.id ? `<div class="ask soft" role="group" tabindex="-1" aria-label="${esc(t('reset'))}"><div class="askrow">${resetLink(d, '')}<button type="button" class="secondary" data-action="ask-no" data-id="${id}">${t('cancel')}</button></div></div>` : '';
+  return `<div class="morewrap"><button type="button" class="morebtn" data-action="more" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('moreFor', d.name))}">${DOTS}</button>${open ? `<ul class="moremenu">${Object.keys(S.progress[d.id]?._stages || {}).length ? item('defi-again', tusks(22), 'chReplay') : ''}${item('join-mate', MI.join, 'joinDo')}${item('name-ask', MI.pen, 'renameDo')}${item('fin', MI.fin, 'finDo')}${item('reset-ask', MI.back, 'reset')}${item('drop', MI.drop, 'dropDo', ' danger')}</ul>` : ''}</div>${ask}`;
 }
 // Le message qui suit « J'ai fini ce paquet », avec « Annuler » ; puis la liste des paquets finis, repliée, en bas de l'accueil.
 const finMsg = () => { const d = TEACHER ? null : S.decks.find(x => x.id === S.finUndo && S.done.includes(x.id));
@@ -977,7 +987,7 @@ function home() {
       ${begun ? '' : `<p class="tagline">${t('tagline')}</p>`}
       <button class="rulesbtn" data-action="rules" aria-label="${esc(t('rules'))}" title="${esc(t('rules'))}">${TROMPE}</button>${SAVANNA}</header>
     ${S.sandbox ? sandboxBar(true) : ''}${banners()}
-    ${finMsg()}<section class="decks">${live().map(deckCard).join('')}</section>${!TEACHER && !live().length ? `<p class="nodeck">${t('finNone')}</p>` : ''}
+    ${finMsg()}<section class="decks">${recent().map(deckCard).join('')}</section>${!TEACHER && !live().length ? `<p class="nodeck">${t('finNone')}</p>` : ''}
     <section class="tools" aria-label="${t('toolsLabel')}">
     <details class="card settings" data-k="set"><summary>${ICON.gear} ${t('settings')}</summary>
       ${setrow('appLang', seg('lang', S.lang, [['auto', t('auto')], ...Object.entries(LANG_NAMES)]))}
@@ -1030,7 +1040,7 @@ function teacherView() {
       <button class="secondary small" data-action="images" data-id="${esc(d.id)}">${t('imgBtn')}</button>
       <button class="secondary small" data-action="tour" data-id="${esc(d.id)}">${t('tourBtn')}</button>
       <button class="secondary small" data-action="export" data-id="${esc(d.id)}">${t('exportBtn')}</button>
-      ${S.confirmDel === d.id ? `<button class="link danger" data-action="del-yes" data-id="${esc(d.id)}">${t('delSure')}</button>` : `<button class="link" data-action="del" data-id="${esc(d.id)}">${t('del')}</button>`}</span></li>`).join('')}</ul></section>
+      ${S.confirmDel === d.id ? `<button class="link danger" data-action="del-yes" data-id="${esc(d.id)}">${t('delSure')}</button>` : `<button class="link" data-action="name-ask" data-id="${esc(d.id)}">${t('renameShort')}</button><button class="link" data-action="del" data-id="${esc(d.id)}">${t('del')}</button>`}</span>${S.nameId === d.id ? nameAsk(d) : ''}</li>`).join('')}</ul></section>
     <details class="card more tfold import" data-k="timport"><summary>${t('openPacket')}</summary>
       <form data-submit="import">
         <label>${t('filesLabel')} <input name="files" type="file" multiple accept=".zip,.apkg,.json,.csv,.tsv,.txt,image/*,audio/*"><span class="sethint">${t('filesHint')}</span></label>
@@ -1520,7 +1530,7 @@ function tutoAction(action, b) {
 async function addDeck(text, name, lang, json = false, level) {
   try {
     const deck = json ? deckFromJSON(text, name, level) : deckFromCSV(text, name, lang, level);
-    await ensureProgress(deck.id); keepDoubts(deck);
+    await ensureProgress(deck.id); keepDoubts(deck); markOpen(deck.id);
     S.decks = [...S.decks.filter(d => d.id !== deck.id), deck];
     await saveDecks();
     S.notice = { text: t('imported', deck.name, deck.cards.length, deck.skipped), sort: sortNotice(deck) };
@@ -1599,7 +1609,7 @@ async function importPacket({ files = [], text = '', name = '', lang = 'fr', lev
       if ((deck.days && !typed) || (deck.seen && !seen)) fromFile = ' ' + t('importedRhythm', deck.days && !typed ? deck.days : '–', t(deck.seen && !seen ? 'rhYes' : 'rhNo'));
       deck.days = typed || deck.days || old?.days; if (seen || (deck.seen === undefined && old?.seen)) deck.seen = true;
     }
-    S.decks = [...S.decks.filter(d => d.id !== deck.id), deck];
+    myName(deck); S.decks = [...S.decks.filter(d => d.id !== deck.id), deck]; markOpen(deck.id);
     await saveDecks();
     // L'étudiant lit une seule phrase (décision du 3 décembre) ; l'enseignant lit le compte, et ce qui a été écarté par le contrôle.
     if (isDone(deck.id)) S.finOpen = true;      // paquet déjà fini, rouvert depuis un fichier : il reste fini, et l'accueil dit où le reprendre
@@ -2303,7 +2313,7 @@ function startRace(id) {
   const deck = S.decks.find(d => d.id === id), P = S.progress[id]; deck.help = helpFor(deck);
   const best = P._race?.best || 0;
   S.race = { deck, score: 0, miss: 0, missed: [], goal: Math.max(10, Math.min(30, best + 1)), best, startAt: Date.now(), over: false };
-  raceQuestion(S.race); S.view = 'race'; S.session = null; S.notice = null; window.scrollTo?.(0, 0); render();
+  markOpen(id); raceQuestion(S.race); S.view = 'race'; S.session = null; S.notice = null; window.scrollTo?.(0, 0); render();
   clearInterval(raceTimer);
   raceTimer = setInterval(() => {
     const r = S.race; if (!r || r.over || S.view !== 'race') return clearInterval(raceTimer);
@@ -2385,7 +2395,7 @@ function startSession(id, force = false, mode = '', asked = false) {
       plan = { fresh: T.freshLeft, dueBy: dayEnd(now), also: T.recap ? staleIds(deck, P, now) : [], again: small ? weak : [], chunk: small ? SMALL : null };
     }
   }
-  S.stageBefore = summary(deck, S.progress[id]).stage;
+  markOpen(id); S.stageBefore = summary(deck, S.progress[id]).stage;
   // Mode essai : ni frein sur les nouveaux mots, ni fin de session à l'heure (l'enseignant examine chaque écran à son rythme).
   S.session = new Session(deck, S.progress[id], { minutes: S.sandbox ? 600 : S.minutes, maxNew: newFor(id), force: force || S.sandbox, audio: canListen(deck), plan, scenes: true });
   S.view = 'session'; S.notice = null; S.stepAt = 0;
@@ -2423,13 +2433,22 @@ const canSay = deck => !S.quiet && 'speechSynthesis' in window && !(voices.lengt
 // Mots déjà vus hors de l'étape. Sur la page « Tester les défis », l'enseignant n'a pas de progression : tout compte comme vu.
 const knownFor = (D, ids) => D.deck.cards.filter(c => !ids.includes(c.id) && (D.lab || !isNew(D.P[c.id]))).map(c => c.id);
 function soloOffers(D) {
-  const ids = D.cards.map(c => c.id), known = knownFor(D, ids);
   return {
     cross: !!G.crossword(D.cards, Math.random),
-    pass: G.passRounds(D.deck, ids, known, Math.random).rounds.length > 0,
-    phrase: canSay(D.deck) && D.cards.filter(c => G.phraseFor(c)).length >= 3,
+    pass: passFor(D).rounds.length > 0,
+    phrase: phraseItems(D).length >= Math.min(3, D.cards.length),
+    stolen: D.cards.length > 0,      // toujours possible : le sens, puis le mot à écrire
   };
 }
+// Trois jeux à chaque étape, quel que soit le paquet (24 décembre 2026) : « Les mots volés » prend la place du jeu qui manque (par
+// exemple les mots croisés, impossibles avec une liste d'expressions).
+const SOLO = [['cross', 'gCross', 'gCrossSub'], ['pass', 'gPass', 'gPassSub'], ['phrase', 'gPhrase', 'gPhraseSub'], ['stolen', 'gStolen', 'gStolenSub']];
+const soloGames = D => { const o = soloOffers(D); return SOLO.filter(([k]) => o[k]).slice(0, 3).map(g => (g[0] === 'pass' && passFor(D).rounds[0].sentences ? ['pass', 'gPass', 'gPassSubS'] : g)); };
+function passFor(D) {
+  const ids = D.cards.map(c => c.id), known = knownFor(D, ids), sc = G.passRounds(D.deck, ids, known, Math.random);
+  return sc.rounds.length ? sc : G.sentenceRounds(D.deck, ids, known, Math.random, 3, c => kindOf(c, D.deck.lang));
+}
+const phraseItems = D => D.cards.map(c => G.phraseItem(c, lvl(D))).filter(Boolean);
 const lvl = D => D.level || D.deck.level;      // niveau du paquet, ou celui choisi pour l'essai (page « Tester les défis »)
 function startDefi(id, stage, preview = false, lab = null) {
   if (!preview && isDone(id)) return;
@@ -2439,6 +2458,7 @@ function startDefi(id, stage, preview = false, lab = null) {
   const P = preview ? structuredClone(S.progress[id] || {}) : S.progress[id];
   const cards = lab?.cards || (preview ? deck.cards.slice(0, 10) : defiCards(deck, P, stage));
   S.defi = { id, stage, preview, deck, P, cards, phase: 'mode', errors: new Set(), resolved: new Set(), missed: [], found: 0, total: 0, timer: true, ...(lab ? { lab: true, level: lab.level } : {}) };
+  if (!preview) markOpen(id);
   S.session = null; S.view = 'defi'; S.notice = null; window.scrollTo?.(0, 0);
   // Sur la page « Tester les défis », « Qui est-ce ? » et « Les mots glissés » se lancent comme chez les étudiants : chacun son
   // téléphone, avec un code (un second onglet sert de second téléphone).
@@ -2496,8 +2516,9 @@ function defiPlay(game) {
   D.game = game; D.phase = 'play'; D.acts = {}; D.slip = {}; D.left = [];
   const ids = D.cards.map(c => c.id), known = knownFor(D, ids);
   if (game === 'cross') { const set = G.crosswords(D.cards, Math.random); Object.assign(D, { grids: set.grids, gi: 0, left: set.left, done: {}, tries: {}, cur: set.grids[0]?.entries[0]?.id }); D.total = ids.length; }
-  else if (game === 'pass') { const pr = G.passRounds(D.deck, ids, known, Math.random); Object.assign(D, { rounds: pr.rounds, ri: 0, picked: [], shown: false, left: pr.left }); D.total = ids.length; }
-  else if (game === 'phrase') { const items = D.cards.map(c => ({ id: c.id, text: G.phraseFor(c) })).filter(x => x.text); Object.assign(D, { items, pi: 0, tries: 0, diff: null, pairs: [], draft: '', left: D.cards.filter(c => !G.phraseFor(c)).map(c => c.id) }); D.total = ids.length; }
+  else if (game === 'stolen') { D.left = shuffleIds(ids); D.total = ids.length; clearInterval(duoClock); defiLeft(); return; }
+  else if (game === 'pass') { const pr = passFor(D); Object.assign(D, { rounds: pr.rounds, ri: 0, picked: [], shown: false, left: pr.left }); D.total = ids.length; }
+  else if (game === 'phrase') { const items = phraseItems(D), got = new Set(items.map(x => x.id)); Object.assign(D, { items, pi: 0, tries: 0, diff: null, pairs: [], draft: '', hints: [], mute: !canSay(D.deck), left: ids.filter(id => !got.has(id)) }); D.total = ids.length; }
   else if (game === 'taboo' || game === 'mime') { const list = game === 'mime' ? G.mimable(D.cards) : D.cards; Object.assign(D, { list: shuffleIds(list.map(c => c.id)), li: 0, manche: 1, until: 0, swap: false, step: 'rules' }); D.total = D.list.length; }
   else if (game === 'who') { const w = G.whoRounds(ids, known, Math.random, 4); Object.assign(D, { grid: w.grid, secrets: w.secrets, wi: 0, down: [], step: 'how' }); D.total = w.secrets.length; }
   else if (game === 'slip') { const sets = G.slipSets(ids, lvl(D), Math.random); Object.assign(D, { sets, step: 'rules', glisse: [] }); D.total = sets[0].length + sets[1].length; }
@@ -2571,7 +2592,7 @@ function defiEnd() {
   clearInterval(duoClock); duoClock = null;
   const duo = ['taboo', 'mime', 'who', 'slip'].includes(D.game);
   D.won = duo ? (D.game === 'who' ? D.found >= D.total - 1 && D.total > 0 : G.duoWon(D.found, D.total)) : G.soloWon(D.errors.size);
-  if (D.won && !D.preview && !D.join) { (S.progress[D.id]._stages ??= {})[D.stage] = Date.now(); saveProgress(D.id); }
+  if (D.won && !D.preview && !D.join && !D.extra) { (S.progress[D.id]._stages ??= {})[D.stage] = Date.now(); saveProgress(D.id); }
   D.phase = 'done'; sfx(D.won ? 'trumpet' : 'birds'); window.scrollTo?.(0, 0); render();
 }
 // Passe aux mots restants (écrits un par un), ou termine.
@@ -2603,7 +2624,7 @@ function lianeBar(D) {
 const settle = (D, id) => D.resolved.add(id);
 
 // ---------- Écrans ----------
-const GAME_NAME = { cross: 'gCross', pass: 'gPass', phrase: 'gPhrase', taboo: 'duTaboo', mime: 'duMime', who: 'duWho', slip: 'duSlip' };
+const GAME_NAME = { stolen: 'gStolen', cross: 'gCross', pass: 'gPass', phrase: 'gPhrase', taboo: 'duTaboo', mime: 'duMime', who: 'duWho', slip: 'duSlip' };
 const dfName = D => { const g = D.phase === 'play' || D.phase === 'write' ? D.game : ['duo-game', 'tw-code', 'tw-join'].includes(D.phase) ? D.twGame || D.twPlan?.game : null; return g && GAME_NAME[g] ? `<span class="chip gname">${t(GAME_NAME[g])}</span>` : ''; };
 const dfBar = D => `<div class="bar"><button class="icon" data-action="defi-quit" aria-label="${t('dfQuit')}" title="${t('dfQuit')}">✕</button><p class="where"><span class="chip box">${D.join ? t('joinBar') : t('challengeN', D.stage)}</span>${dfName(D)}</p></div>`;
 // La progression du pluvier dans les jeux à deux (décision du 16 décembre 2026) : un galet par mot (ou par manche), le
@@ -2636,9 +2657,9 @@ function defiView() {
     <button class="choice" data-action="defi-mode" data-v="duo"><span class="hd">${plover(34)}<b>${t('dfDuo')}</b></span><span>${t('dfDuoSub')}</span></button>
     <p class="hintline">${t('dfWords', D.cards.length)}</p></section>`;
   if (D.phase === 'pick') {
-    const o = soloOffers(D), games = [['cross', 'gCross', 'gCrossSub'], ['pass', 'gPass', 'gPassSub'], ['phrase', 'gPhrase', 'gPhraseSub']];
+    const games = soloGames(D);
     return `${dfBar(D)}<section class="card defi"><h2>${t('dfSolo')}</h2><p>${t('dfPick')}</p>
-      ${games.map(([k, n, s]) => `<button class="choice" data-action="defi-game" data-v="${k}" ${o[k] ? '' : 'disabled'}><b>${t(n)}</b><span>${t(o[k] ? s : 'gOff')}</span></button>`).join('')}
+      ${games.map(([k, n, s]) => `<button class="choice" data-action="defi-game" data-v="${k}"><b>${t(n)}</b><span>${t(s)}</span></button>`).join('')}
       <p class="hintline">${t('dfSame')}</p><button class="link" data-action="defi-back">← ${t('dfBack')}</button></section>`;
   }
   if (D.phase === 'duo') {
@@ -2666,7 +2687,7 @@ function defiView() {
       <button class="link" data-action="${D.join ? 'defi-quit' : 'tw-back'}">← ${t('dfBack')}</button></section>`;
   if (D.phase === 'write') return `${dfBar(D)}${lianeBar(D)}${writeView(D)}`;
   if (D.phase === 'done') return defiDone(D);
-  return dfBar(D) + (['cross', 'pass', 'phrase'].includes(D.game) ? lianeBar(D) : '') + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: D.two ? twCardView : duoCardView, mime: D.two ? twCardView : duoCardView, who: D.two ? twWhoView : whoView, slip: slipView }[D.game] || (() => ''))(D, L);
+  return dfBar(D) + (['cross', 'pass', 'phrase', 'stolen'].includes(D.game) ? lianeBar(D) : '') + ({ cross: crossView, pass: passView, phrase: phraseView, taboo: D.two ? twCardView : duoCardView, mime: D.two ? twCardView : duoCardView, who: D.two ? twWhoView : whoView, slip: slipView }[D.game] || (() => ''))(D, L);
 }
 // Aide du second essai pour un groupe de plusieurs mots (décision du 19 décembre 2026) : les initiales de chaque mot, comme au
 // premier rattrapage des séances (« t… b… t… b… » pour « to be the breadwinner »). Rien pour un mot seul : ses lettres colorées suffisent.
@@ -2679,7 +2700,7 @@ function defiAid(D, card) {
 // Les mots qui restent (hors grille, hors scène, sans phrase) : un par un, le sens et le champ.
 function writeView(D) {
   const W = D.wstep, card = D.deck.byId[D.left[W.k]], L = D.deck.lang;
-  return `<section class="card defi study${W.second ? ' second' : ''}">${crocSays(t('wrBub'))}<p class="meta">${t('wrN', W.k + 1, D.left.length)}</p>
+  return `<section class="card defi study${W.second ? ' second' : ''}">${crocSays(t(D.game === 'stolen' ? 'stBub' : 'wrBub'))}<p class="meta">${t('wrN', W.k + 1, D.left.length)}</p>
     <p class="question">${esc(meaning(card, D.deck.help))}</p>
     ${W.fb === 'show' ? showWord(D, card) + `<button class="primary" data-action="defi-next" autofocus>${t('dfNext')}</button>` : `
     ${W.second ? (W.colours ? tilesHtml(W.colours) : '') + `<p class="again">${t(W.accent ? 'cwAccent' : W.near ? 'crNear' : W.colours ? 'crWrong' : 'wrAgain')}</p>` + defiAid(D, card) : ''}
@@ -2718,10 +2739,11 @@ function passView(D) {
   const tile = id => { const c = D.deck.byId[id]; let cls = picked.has(id) ? ' on' : '';
     if (res) cls = R.answer.includes(id) ? (picked.has(id) ? ' ok' : ' miss') : picked.has(id) ? ' no' : ' off';
     return `<button type="button" class="w${cls}" data-action="ps-pick" data-v="${esc(id)}" lang="${L}" aria-pressed="${picked.has(id)}" ${res ? 'disabled' : ''}>${esc(c.word)}</button>`; };
-  const scene = R.clue.map(p => (p.gap ? (res ? '' : `<span class="gap" aria-label="…">&nbsp;…&nbsp;</span>`) : esc(p.text))).join('');
-  const full = res ? D.deck.sceneList.find(s => s.id === R.sceneId).parts.map(p => (p.id && R.answer.includes(p.id) && !p.given ? `<mark${picked.has(p.id) ? '' : ' class="m2"'}>${esc(p.text)}</mark>` : esc(p.text))).join('') : '';
-  return `<section class="card defi">${crocSays(t('psBub', n))}<p class="meta">${t('psRound', D.ri + 1, D.rounds.length)}</p>
-    <p class="story" lang="${L}">${res ? full : scene}</p></section>
+  const lines = R.sentences?.map(x => `<li>${esc(x.before)}${res ? `<mark${picked.has(x.id) ? '' : ' class="m2"'}>${esc(x.hidden)}</mark>` : '<span class="gap" aria-label="…">&nbsp;…&nbsp;</span>'}${esc(x.after)}</li>`).join('');
+  const scene = lines ? '' : R.clue.map(p => (p.gap ? (res ? '' : `<span class="gap" aria-label="…">&nbsp;…&nbsp;</span>`) : esc(p.text))).join('');
+  const full = res && !lines ? D.deck.sceneList.find(s => s.id === R.sceneId).parts.map(p => (p.id && R.answer.includes(p.id) && !p.given ? `<mark${picked.has(p.id) ? '' : ' class="m2"'}>${esc(p.text)}</mark>` : esc(p.text))).join('') : '';
+  return `<section class="card defi">${crocSays(t(lines ? 'psBubS' : 'psBub', n))}<p class="meta">${t(lines ? 'psRoundS' : 'psRound', D.ri + 1, D.rounds.length)}</p>
+    ${lines ? `<ul class="story lines" lang="${L}">${lines}</ul>` : `<p class="story" lang="${L}">${res ? full : scene}</p>`}</section>
     <section class="card defi"><div class="grid3" role="group" aria-label="${esc(t('psPick', n))}">${R.grid.map(tile).join('')}</div>
     ${res ? `${res.ok ? `<p class="win">${t('psOk')}</p>` : `${res.wrong.length ? `<p class="again">${t('psWrong', res.wrong.map(id => t('quoted', esc(D.deck.byId[id].word))).join(', '))}</p>` : ''}${res.missed.length ? `<p class="again">${t('psMissed', res.missed.map(id => t('quoted', esc(D.deck.byId[id].word))).join(', '))}</p>` : ''}`}
       <button class="primary" data-action="ps-next" autofocus>${t('dfNext')}</button>`
@@ -2733,15 +2755,21 @@ function phraseView(D) {
   const cells = d => `<div class="wt" lang="${L}">${d.cells.map(c => `<span class="w2 ${c.st}">${esc(c.w)}</span>`).join('')}${d.missing ? `<span class="w2 miss">${tn('phMissing', d.missing)}</span>` : ''}</div>`;
   const recap = () => D.pairs.length ? `<div class="recap"><p class="label">${t('phRecap')}</p>${D.pairs.map(p => { const x = G.letterDiff(p.mine, p.good);
     return `<p class="rc" lang="${L}"><span class="rcm">${x.mine.map(z => (z.st === 'del' ? `<s>${esc(z.t)}</s>` : esc(z.t))).join('')}</span><span class="to" aria-hidden="true">→</span><span class="rcg">${x.good.map(z => (z.st === 'add' ? `<b>${esc(z.t)}</b>` : esc(z.t))).join('')}</span>${p.fixed ? `<span class="ok2">${t('phFixed')}</span>` : ''}</p>`; }).join('')}</div>` : '';
+  // La partie déjà écrite est affichée ; l'indice donne un mot à la fois, jamais celui de la fiche. Sans voix, les initiales la remplacent.
+  const toks = G.words(it.text), given = i => D.hints.includes(i), rest = toks.map((_, i) => i).filter(i => !it.keep.includes(i) && !given(i));
+  const dots = `<p class="phline" lang="${L}">${esc(it.before)}<span class="phgap">${toks.map((w, i) => (given(i) ? `<b>${esc(w)}</b>` : D.mute ? esc(hintOf(w, 'first')) : '…')).join(' ')}</span>${esc(it.after)}</p>`;
+  const whole = `<p class="ex" lang="${L}">${esc(it.before)}<mark>${esc(it.text)}</mark>${esc(it.after)}</p>`;
   if (D.fb === 'won' || D.fb === 'lost') return `<section class="card defi">
-    ${D.fb === 'won' ? `<p class="win">${tn('phFound', D.tries)}</p>` : `<p class="again">${t('phWas')}</p><p class="ex" lang="${L}">${esc(it.text)}</p>`}
-    ${last ? cells(last) : ''}${recap()}<p class="quip">${t(D.fb === 'won' && !D.pairs.length ? 'phPerfect' : 'phBack')}</p>
+    ${D.fb === 'won' ? `<p class="win">${tn('phFound', D.tries)}</p>` : `<p class="again">${t('phWas')}</p>`}${it.before || it.after || D.fb === 'lost' ? whole : ''}
+    ${last ? cells(last) : ''}${recap()}<p class="quip">${t(D.fb === 'won' && !D.pairs.length && D.tries === 1 ? 'phPerfect' : 'phBack')}</p>
     <button class="primary" data-action="ph-next" autofocus>${t('dfNext')}</button></section>`;
-  return `<section class="card defi study${D.tries ? ' second' : ''}"><div class="dfhead">${mascot(56, 'idle', 2)}<p class="bub">${t('phBub')}</p></div>
+  return `<section class="card defi study${D.tries ? ' second' : ''}"><div class="dfhead">${mascot(56, 'idle', 2)}<p class="bub">${t(D.mute ? 'phBubMute' : it.before || it.after ? 'phBubPart' : 'phBub')}</p></div>
     <p class="meta">${t('phItem', D.pi + 1, D.items.length)} · ${t('phTry', D.tries + 1)}</p>
-    <div class="row"><button type="button" class="secondary" data-action="ph-say">▶ ${t('phListen')}</button><button type="button" class="secondary" data-action="ph-slow">${t('phSlow')}</button></div>
+    ${D.mute ? `<p class="question">${esc(meaning(D.deck.byId[it.id], D.deck.help))}</p>` : `<div class="row"><button type="button" class="secondary" data-action="ph-say">▶ ${t('phListen')}</button><button type="button" class="secondary" data-action="ph-slow">${t('phSlow')}</button></div>`}
+    ${D.mute || it.before || it.after || D.hints.length ? dots : ''}
     ${last ? cells(last) + legend + `<p class="again">${t('phFix')}</p>` : `<p class="meta">${tn('phWords', n)}</p>`}
-    <form data-submit="ph" class="answer"><textarea name="mine" rows="3" lang="${L}" autocomplete="off" autocapitalize="sentences" spellcheck="false" maxlength="300" aria-label="${esc(t('phAria'))}" autofocus>${esc(D.draft || '')}</textarea>${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form></section>`;
+    <form data-submit="ph" class="answer"><textarea name="mine" rows="3" lang="${L}" autocomplete="off" autocapitalize="sentences" spellcheck="false" maxlength="300" aria-label="${esc(t('phAria'))}" autofocus>${esc(D.draft || '')}</textarea>${keyRow(D.deck, L)}<button class="primary">${t('validate')}</button></form>
+    ${rest.length ? `<button type="button" class="link" data-action="ph-hint">${t('phHint')}</button>` : ''}</section>`;
 }
 // Les règles d'abord, dans tous les jeux à deux (décision du 16 décembre 2026) : trois lignes courtes, puis on joue.
 const RULES = {
@@ -2825,6 +2853,11 @@ function slipView(D, L) {
   return `${ploverBar(D)}<section class="card defi"><p>${t('slReveal')}</p>${[0, 1].map(k => `<p class="label">${D.two ? t(k ? 'twTheirs' : 'twMine') : t('slMine', k + 1)}</p><div class="grid3">${D.sets[k].map(id => `<button type="button" class="w${on.has(id) ? ' ok' : ''}" data-action="sl-tick" data-v="${esc(id)}" lang="${L}" aria-pressed="${on.has(id)}">${esc(D.deck.byId[id].word)}</button>`).join('')}</div>`).join('')}
     <button class="primary" data-action="sl-done">${t('slDone')}</button></section>`;
 }
+// Un autre jeu avec les mêmes mots, défi déjà gagné (24 décembre 2026) : pour le plaisir, sans nouvelle paire de défenses.
+function defiAgain(id, stage) {
+  const P = S.progress[id], n = Math.round(+stage) || Math.max(0, ...Object.keys(P?._stages || {}).map(Number)); if (!P?._stages?.[n] || !S.decks.some(d => d.id === id)) return;
+  startDefi(id, n); if (S.defi) { S.defi.extra = true; S.defi.phase = 'mode'; render(); }
+}
 function defiDone(D) {
   if (D.join) return `<div class="card done">${plover(96)}<h2>${t('joinEnd')}</h2><p>${t('dfStatsDuo', D.found, D.total)}</p><p class="quip">${t('joinNote')}</p>
     <div class="row"><button class="primary" data-action="home" autofocus>${t('home')}</button></div></div>`;
@@ -2835,11 +2868,11 @@ function defiDone(D) {
     ${D.won ? `<div class="rain" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 11) % 96}%;animation-delay:${(i * 0.13).toFixed(2)}s;font-size:${1 + (i % 3) * 0.3}rem">${BLADE}</i>`).join('')}</div>` : ''}
     ${D.won ? pachyTusks(110) : mascot(104, 'idle', 2)}
     <h2>${t(D.won ? 'chDone' : 'chTried', D.stage)}</h2>
-    <p class="win tuskwin">${tusks(44, D.won)}<span>${D.won ? t('chWon') : duo ? t('dfDuoAlmost', need, D.total) : t('chAlmost')}</span></p>
+    <p class="win tuskwin">${tusks(44, D.won)}<span>${D.won ? t(D.extra ? 'chWonExtra' : 'chWon') : duo ? t('dfDuoAlmost', need, D.total) : t('chAlmost')}</span></p>
     <p>${stat}</p>
     ${!duo && D.missed.length ? `<p><span class="label">${t('doneAgain')}</span><br>${D.missed.map(id => `<span class="chip" lang="${deck.lang}">${esc(deck.byId[id].word)}</span>`).join(' ')}</p>` : ''}
     ${D.preview ? `<p class="quip">${t('pvNote')}</p>` : `<p class="quip">${t('chNote')}</p>`}
-    <div class="row">${D.won || D.preview ? '' : `<button class="secondary" data-action="challenge" data-id="${deck.id}" data-stage="${D.stage}">${t('chRetry')}</button>`}<button class="primary" data-action="${D.lab ? 'defis' : D.preview ? 'teacher' : 'home'}" autofocus>${t(D.lab ? 'labBack' : D.preview ? 'eBack' : 'home')}</button></div></div>`;
+    <div class="row">${D.won || D.preview ? '' : `<button class="secondary" data-action="challenge" data-id="${deck.id}" data-stage="${D.stage}">${t('chRetry')}</button>`}${D.won && !D.preview ? `<button class="secondary" data-action="defi-again" data-id="${esc(deck.id)}" data-stage="${D.stage}">${t('chOther')}</button>` : ''}<button class="primary" data-action="${D.lab ? 'defis' : D.preview ? 'teacher' : 'home'}" autofocus>${t(D.lab ? 'labBack' : D.preview ? 'eBack' : 'home')}</button></div></div>`;
 }
 
 
@@ -2857,14 +2890,14 @@ function labPick(deck, game) {
     const ids = []; for (const g of sc) for (const id of g) if (!ids.includes(id) && ids.length < 10) ids.push(id);
     return ten(ids.map(id => deck.byId?.[id] || all.find(c => c.id === id)).filter(Boolean));
   }
-  if (game === 'phrase') return ten(all.filter(c => G.phraseFor(c)));
+  if (game === 'phrase') return ten(all.filter(c => G.phraseItem(c, 'A2')));
   if (game === 'mime') return ten(G.mimable(all));
   if (game === 'cross') return ten(all.filter(c => !/\s/.test(String(c.bare || c.word || '').trim())));
   return all.slice(0, 10);
 }
 function labCan(deck, game) {
   const cards = labPick(deck, game), D = { deck, cards, P: {}, level: 'A1', lab: true };
-  if (['cross', 'pass', 'phrase'].includes(game)) return soloOffers(D)[game] ? cards : null;
+  if (['cross', 'pass', 'phrase', 'stolen'].includes(game)) return soloOffers(D)[game] ? cards : null;
   if (game === 'mime') return G.mimable(cards).length >= 4 ? cards : null;
   return cards.length >= 4 ? cards : null;
 }
@@ -2890,7 +2923,7 @@ function defisView() {
       <p class="label">${t('labLevel')}</p><div class="seg" role="group" aria-label="${esc(t('labLevel'))}">${LAB_LEVELS.map(l => `<button type="button" data-action="lab-level" data-v="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div>
       <button class="secondary" data-action="lab-go" data-v="">${t('labFull')}</button></section>
     <section class="card defi"><h2>${t('dfSolo')}</h2>
-      ${btn('cross', 'gCross', true, 'gCrossSub')}${btn('pass', 'gPass', true, 'gPassSub')}${btn('phrase', 'gPhrase', true, 'gPhraseSub')}</section>
+      ${btn('cross', 'gCross', true, 'gCrossSub')}${btn('pass', 'gPass', true, 'gPassSub')}${btn('phrase', 'gPhrase', true, 'gPhraseSub')}${btn('stolen', 'gStolen', true, 'gStolenSub')}</section>
     <section class="card defi"><div class="dfhead">${plover(40)}<h2>${t('dfDuo')}</h2></div>
       ${btn('taboo', 'duTaboo', true, adv ? 'labTabooB' : 'duTabooSub')}${btn('mime', 'duMime', true, 'duMimeSub')}
       ${btn('who', 'duWho', true, 'duWhoSub')}${btn('slip', 'duSlip', true, adv ? 'duSlipSubB' : 'duSlipSubA')}
@@ -2926,8 +2959,11 @@ function defiAction(action, b) {
     for (const id of R.answer) settle(D, id);      // chaque mot caché non trouvé ; un mauvais choix prend forcément sa place
     render(); return true; }
   if (action === 'ps-next') { D.ri++; D.picked = []; D.shown = false; if (D.ri >= D.rounds.length) defiLeft(); else render(); return true; }
-  if (action === 'ph-say' || action === 'ph-slow') { sayText(D.items[D.pi].text, D.deck.lang, { rate: action === 'ph-slow' ? 0.6 : 0.9 }); return true; }
-  if (action === 'ph-next') { D.pi++; D.tries = 0; D.diff = null; D.pairs = []; D.draft = ''; D.fb = null; if (D.pi >= D.items.length) defiLeft(); else { render(); sayText(D.items[D.pi].text, D.deck.lang, { auto: true }); } return true; }
+  if (action === 'ph-say' || action === 'ph-slow') { sayText(D.items[D.pi].full, D.deck.lang, { rate: action === 'ph-slow' ? 0.6 : 0.9 }); return true; }
+  if (action === 'ph-next') { D.pi++; D.tries = 0; D.diff = null; D.pairs = []; D.draft = ''; D.fb = null; D.hints = []; if (D.pi >= D.items.length) defiLeft(); else { render(); if (!D.mute) sayText(D.items[D.pi].full, D.deck.lang, { auto: true }); } return true; }
+  if (action === 'ph-hint') {      // un mot de plus, le plus long d'abord ; jamais le mot de la fiche. Cet indice ne retire rien.
+    const it = D.items[D.pi], toks = G.words(it.text), left = toks.map((_, i) => i).filter(i => !it.keep.includes(i) && !D.hints.includes(i)).sort((x, y) => toks[y].length - toks[x].length);
+    if (left.length) D.hints.push(left[0]); D.draft = app.querySelector('textarea[name=mine]')?.value ?? D.draft; render(); return true; }
   if (action === 'du-found' || action === 'du-pass') { if (action === 'du-found') D.found++; D.li++;
     if (D.li < D.list.length) { render(); return true; }
     if (!D.two) { defiEnd(); return true; }
@@ -2994,7 +3030,9 @@ function defiSubmit(kind, form) {
     if (D.tries === 1 && !G.headOk(d, head)) defiError(D, it.id);
     settle(D, it.id);
     D.diff = d;
-    if (d.ok) D.fb = 'won';
+    // Le mot de la fiche est juste, et il ne reste que des fautes d'une ou deux lettres dans les autres mots : la phrase est gagnée,
+    // le bilan montre les lettres à corriger (24 décembre 2026).
+    if (d.ok || (!d.missing && d.cells.every(c => c.st === 'g' || c.st === 'n') && G.headOk(d, head))) D.fb = 'won';
     else if (D.tries >= 3) D.fb = 'lost';
     render();
   }
@@ -3887,6 +3925,7 @@ app.addEventListener('click', e => {
   const menu = S.menuId; if (menu && action !== 'more') shutMenu();
   if (action !== 'fin-undo') S.finUndo = null;
   if (action !== 'drop' && action !== 'drop-yes') S.dropId = null;
+  if (action !== 'name-ask') S.nameId = null;
   if (action !== 'reset-ask' && action !== 'reset-yes') S.resetFrom = null;
   if (tutoAction(action, b)) return;
   if (labAction(action, b)) return;
@@ -4019,8 +4058,9 @@ app.addEventListener('click', e => {
   else if (action === 'fin-undo' || action === 'resume') { if (TEACHER || !S.done.includes(id)) return; S.done = S.done.filter(x => x !== id); S.notice = null; saveSettings(); render(); const m = moreBtn(id); m?.closest('.deck')?.scrollIntoView?.({ block: 'nearest' }); m?.focus({ preventScroll: true }); }
   else if (action === 'reset-ask') { if (TEACHER || !S.decks.some(x => x.id === id) || isDone(id)) return; S.confirmReset = id; S.resetFrom = id; S.armedAt = Date.now(); render(); focusAsk(); }
   else if (action === 'drop') { if (TEACHER || (S.view || 'home') !== 'home' || !S.decks.some(x => x.id === id)) return; S.dropId = id; S.confirmReset = null; S.armedAt = Date.now(); render(); focusAsk(); }
+  else if (action === 'name-ask') { if (!S.decks.some(x => x.id === id)) return; S.nameId = id; S.confirmReset = null; S.confirmDel = null; render(); const f = app.querySelector('form[data-submit=deck-name] input'); f?.focus({ preventScroll: true }); f?.select(); }
   else if (action === 'drop-yes') { if (TEACHER || S.dropId !== id || !armed()) return; dropDeck(id); }
-  else if (action === 'ask-no') { if (TEACHER) return; S.confirmReset = null; render(); (moreBtn(id) || [...app.querySelectorAll('[data-action="drop"]')].find(x => x.dataset.id === id))?.focus({ preventScroll: true }); }
+  else if (action === 'ask-no') { if (TEACHER) { render(); return; } S.confirmReset = null; render(); (moreBtn(id) || [...app.querySelectorAll('[data-action="drop"]')].find(x => x.dataset.id === id))?.focus({ preventScroll: true }); }
   else if (action === 'del') { S.confirmDel = id; S.armedAt = Date.now(); render(); }
   else if (action === 'del-yes') { if (S.confirmDel !== id || !armed()) return; S.decks = S.decks.filter(d => d.id !== id); S.confirmDel = null; if (S.imgId === id) { S.imgId = null; S.loose = []; S.sheets = []; } saveDecks(); render(); }
   else if (action === 'rescue-del') { if (!S.rescue) return; S.decks = S.decks.filter(d => d.id !== id); S.rescue = false; S.view = 'home'; saveDecks(); render(); }
@@ -4121,6 +4161,7 @@ app.addEventListener('click', e => {
     cheer(commit({ ok: !L.missed.length }, { missed: L.missed, assisted: !!L.again })); render();
   }
   else if (action === 'challenge') startDefi(id, +b.dataset.stage);
+  else if (action === 'defi-again') defiAgain(id, b.dataset.stage);
   else if (action === 'sort') { if (!TEACHER || !S.decks.some(d => d.id === id)) return; S.sortId = id; S.notice = null; S.view = 'sort'; window.scrollTo?.(0, 0); render(); }
   else if (action === 'sort-all') { const boxes = [...(b.closest('fieldset')?.querySelectorAll('input[type=checkbox]') ?? [])], on = boxes.some(x => !x.checked); for (const x of boxes) x.checked = on; }
   else if (action === 'sort-confirm' || action === 'sort-move' || action === 'sort-gender') {
@@ -4175,6 +4216,10 @@ app.addEventListener('submit', e => {
     // Jours conseillés : un nombre de 4 à 60, ou rien. Une valeur refusée n'est jamais enregistrée en silence : le message dit quoi écrire.
     if (raw && !days) { S.notice = { bad: true, text: t('errDays', PLAN_DAYS.min, PLAN_DAYS.max) }; toast(S.notice.text); return; }
     if (n) { d.name = n; d.lang = f.lang.value; d.level = f.level.value; d.days = days || undefined; d.seen = f.seen.checked ? true : undefined; d.demo = false; saveDecks(); S.notice = { text: t('saved') }; render(); }
+  }
+  else if (kind === 'deck-name') {
+    const d = S.decks.find(x => x.id === S.nameId && x.id === e.target.dataset.id), n = e.target.elements.name.value.replace(/\s+/g, ' ').trim().slice(0, 80); if (!d || !n) return;
+    S.nameId = null; if (n !== d.name) { d.name = n; saveDecks(); const P = S.progress[d.id]; if (P) { if (TEACHER) delete P._name; else P._name = { name: n }; saveProgress(d.id); } S.notice = { text: t('renamed', n) }; } render();
   }
   else if (kind === 'cw' || kind === 'defi-write' || kind === 'ph' || kind === 'twjoin') defiSubmit(kind, e.target);
   else if (kind === 'gap' && !S.feedback) submitGap(e.target.answer.value);
